@@ -166,6 +166,7 @@ namespace Listenarr.Application.Downloads.Import
                     List<UpgradeFile> upgrades = [], originals = [];
                     if (options?.FirstImportFileCount is not > 0 && ResolveBestExistingQuality(audiobook, profile) is { } existing)
                     {
+                        var anyBetter = false;
                         foreach (var chapter in plannedAudioFiles)
                         {
                             var source = chapter.FullPath;
@@ -183,8 +184,12 @@ namespace Listenarr.Application.Downloads.Import
                                     ? await metadataService.ExtractFileMetadataAsync(source)
                                     : null;
                                 var candidate = ImportQualityEvaluator.FromMetadata(metadata, source);
-                                // A replacement is judged as a whole below, not file by file.
-                                if (!replacing && !ImportQualityEvaluator.IsAcceptable(candidate, existing, profile))
+                                var acceptable = ImportQualityEvaluator.IsAcceptable(candidate, existing, profile);
+                                // A replacement is judged as a whole below, unless not one file is any better.
+                                anyBetter |= acceptable || profile?.Qualities is { Count: > 0 }
+                                    || metadata?.BitRate is not > 0 || existing.BitrateBitsPerSecond is not > 0;
+                                var isLast = chapter == plannedAudioFiles[^1];
+                                if (!approved && !acceptable && (!replacing || isLast && !anyBetter))
                                 {
                                     var reason = $"Batch skipped because candidate quality '{ImportQualityEvaluator.Describe(candidate, profile)}' " +
                                         $"is not better than existing '{ImportQualityEvaluator.Describe(existing, profile)}'";

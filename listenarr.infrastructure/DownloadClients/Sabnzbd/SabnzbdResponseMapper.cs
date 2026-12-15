@@ -18,7 +18,6 @@
 
 using System.Text.Json;
 using System.Globalization;
-using Listenarr.Infrastructure.Downloads.Cleanup;
 
 namespace Listenarr.Infrastructure.DownloadClients.Sabnzbd;
 
