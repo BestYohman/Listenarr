@@ -66,7 +66,7 @@ jobs:
         run: |
           set -o pipefail
           dotnet test tests/Listenarr.Tests.csproj -c Release --no-build 2>&1 | tee /tmp/tests.log || {
-            grep -E '^\s+Failed .*\[' /tmp/tests.log | head -8 | sed -E 's/^\s+/::error::/'
+            grep -E '^\s+Failed .*\[' -A6 /tmp/tests.log | tr -d '\r' | awk '/Failed .*\[/{if(l)print "::error::" l; l=$0; next}{l=l " | " $0}END{if(l)print "::error::" l}' | cut -c1-900 | head -8
             grep -E '^(Failed|Passed)!' /tmp/tests.log | head -1 | sed 's/^/::error::/'; exit 1; }
       - name: Web page tests
         if: ${{ !cancelled() }}
@@ -76,6 +76,25 @@ jobs:
           set -o pipefail
           npm test 2>&1 | tee /tmp/fe.log || {
             grep -E 'FAIL|AssertionError|TypeError' /tmp/fe.log | sort -u | head -9 | sed 's/^/::error::/'; exit 1; }
+
+  browser:
+    name: Browser tests with a real app
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+      - name: Run
+        working-directory: fe
+        shell: bash
+        run: |
+          set -o pipefail
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e -- --stacks=3 2>&1 | tee /tmp/e2e.log || {
+            sed 's/\x1b\[[0-9;]*m//g' /tmp/e2e.log | grep -E '^\s+[0-9]+\) |Error: |Expected|Received|^\s+[0-9]+ (failed|passed|flaky)' | sort -u | head -9 | sed 's/^/::error::/'
+            exit 1; }
 
   windows:
     name: Build for Windows

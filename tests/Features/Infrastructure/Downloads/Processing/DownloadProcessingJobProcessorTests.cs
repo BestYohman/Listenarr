@@ -418,6 +418,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
                         sourcePath)
                 ]);
             var download = await _downloadRepository.AddAsync(new DownloadBuilder()
+                .WithTitle("Author - Book MP3 320kbps")
                 .WithCompletedStatus(at: DateTime.UtcNow)
                 .WithDownloadClientConfiguration(await CreateDownloadClientConfiguration())
                 .WithAudiobook(audiobook)
