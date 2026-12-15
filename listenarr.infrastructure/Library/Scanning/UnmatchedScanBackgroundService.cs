@@ -177,7 +177,8 @@ namespace Listenarr.Infrastructure.Library.Scanning
     {
         private static readonly string[] AudioExtensions = { ".m4b", ".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".wav" };
         private sealed record StemGroup(string Stem, List<string> Files);
-        private sealed record GroupCandidate(string FilePath, string Stem, bool IsAncillary, string TitleKey, string AuthorKey);
+        private sealed record GroupCandidate(string FilePath, string Stem, bool IsAncillary, string TitleKey, string AuthorKey,
+            string? Asin);
         private sealed record UnmatchedScanOutcome(
             List<UnmatchedFileResult> Results,
             List<string> Warnings);
@@ -332,7 +333,8 @@ namespace Listenarr.Infrastructure.Library.Scanning
                 .ToList();
 
             // Two-level grouping:
-            // 1. Group by parent directory (folder = one audiobook in the common case).
+            // 1. Group by parent directory (folder = one audiobook in the common case). Disc folders
+            //    count as the folder above them, or each disc would be offered as its own book.
             // 2. Within each directory that has multiple files, sub-group by a normalized
             //    title stem extracted from the filename. Files that share the same stem
             //    are parts of the same audiobook. Distinct stems remain separate entries,
@@ -340,7 +342,7 @@ namespace Listenarr.Infrastructure.Library.Scanning
             //    attached when there is only one primary book group in the folder.
             var folderGroups = unmatched
                 .GroupBy(
-                    f => Path.GetFullPath(Path.GetDirectoryName(f) ?? canonicalRootFolderPath),
+                    f => BookFolderOf(Path.GetFullPath(Path.GetDirectoryName(f) ?? canonicalRootFolderPath), canonicalRootFolderPath, semantics),
                     semantics.Comparer)
                 .ToList();
 
@@ -363,7 +365,11 @@ namespace Listenarr.Infrastructure.Library.Scanning
                     var folderFiles = folderGroup.ToList();
                     IReadOnlyDictionary<string, PathParsedMetadata>? embeddedTagsByFile = null;
 
-                    var groupedFiles = BuildGroupedFilesForFolder(folderFiles, bookFolder, semantics);
+                    var isDiscSet = folderFiles.All(file => !semantics.Comparer.Equals(
+                        Path.GetFullPath(Path.GetDirectoryName(file) ?? bookFolder), bookFolder));
+                    var groupedFiles = isDiscSet
+                        ? [folderFiles]
+                        : BuildGroupedFilesForFolder(folderFiles, bookFolder, semantics);
                     if (!string.IsNullOrEmpty(ffprobePath))
                     {
                         embeddedTagsByFile = await ReadEmbeddedTagsForFilesAsync(
@@ -390,7 +396,7 @@ namespace Listenarr.Infrastructure.Library.Scanning
                         var orderedFiles = plans.Select(p => p.FullPath).ToList();
                         var representative = orderedFiles.First();
                         var parsed = PathMetadataParser.ParsePathOnly(
-                            representative,
+                            isDiscSet ? Path.Join(bookFolder, Path.GetFileName(representative)) : representative,
                             rootFolderPath,
                             semantics);
                         await ApplyPinnedFolderMetadataAsync(

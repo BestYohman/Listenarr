@@ -209,6 +209,43 @@
               </div>
             </div>
 
+            <!-- The groups above are split by codec, which hides how the codecs rank against each other -->
+            <div v-if="tickedQualities.length > 1" class="overall-order">
+              <h4 id="overall-order-title" class="subsection-title">Overall Order, Best First</h4>
+              <p class="info-text-small">
+                <PhInfo />
+                A copy is replaced by one higher in this list, as long as it also sounds at least as
+                good.
+              </p>
+              <button type="button" class="btn btn-secondary" @click="sortBySoundQuality">
+                Sort by sound quality
+              </button>
+              <ol aria-labelledby="overall-order-title">
+                <li v-for="(quality, index) in tickedQualities" :key="quality.id">
+                  <span>{{ quality.label }}</span>
+                  <button
+                    type="button"
+                    class="order-btn"
+                    :disabled="index === 0"
+                    :aria-label="`Move ${quality.label} up`"
+                    @click="moveQuality(quality, -1)"
+                  >
+                    <PhCaretUp />
+                  </button>
+                  <button
+                    type="button"
+                    class="order-btn"
+                    :disabled="index === tickedQualities.length - 1"
+                    :aria-label="`Move ${quality.label} down`"
+                    @click="moveQuality(quality, 1)"
+                  >
+                    <PhCaretDown />
+                  </button>
+                </li>
+              </ol>
+              <span class="visually-hidden" role="status">{{ orderAnnouncement }}</span>
+            </div>
+
             <!-- Cutoff Selection -->
             <div class="cutoff-selection">
               <h4 class="subsection-title">Upgrade Until</h4>
@@ -540,6 +577,8 @@ import {
   PhClockCounterClockwise,
   PhDotsSixVertical,
   PhMusicNotesSimple,
+  PhCaretUp,
+  PhCaretDown,
 } from '@phosphor-icons/vue'
 import type { QualityProfile, CodecDefinition, QualityItem, QualityDefinition } from '@/types'
 import { useToast } from '@/services/toastService'
@@ -606,8 +645,12 @@ const toggleCodec = (codec: string, enabled: boolean) => {
     addQualitiesForCodec(codec)
   } else {
     enabledCodecs.value.delete(codec)
-    // Remove qualities for this codec
-    qualityItems.value = qualityItems.value.filter((q) => q.codec !== codec)
+    // Keep them, unticked. A copy already in this format still has to be recognised.
+    qualityItems.value
+      .filter((q) => q.codec === codec)
+      .forEach((q) => {
+        q.enabled = false
+      })
     if (codec === 'AAC') {
       preferM4b.value = false
     }
@@ -615,54 +658,101 @@ const toggleCodec = (codec: string, enabled: boolean) => {
 }
 
 /**
- * Add quality items for a newly enabled codec
+ * How a quality sounds, as an MP3 bitrate. An AAC file sounds about as good as an MP3 with a third
+ * more bitrate. The server ranks copies with the same figures.
+ */
+const CODEC_EFFICIENCY: Record<string, number> = {
+  AAC: 1.3,
+  M4B: 1.3,
+  OPUS: 1.6,
+  'OGG Vorbis': 1.15,
+}
+const soundQuality = (quality: QualityItem): number =>
+  quality.isLossless
+    ? Number.POSITIVE_INFINITY
+    : (quality.bitrate ?? 200) * (CODEC_EFFICIENCY[quality.codec] ?? 1)
+
+const renumber = () => {
+  qualityItems.value.forEach((quality, index) => {
+    quality.priority = index
+  })
+}
+
+const orderAnnouncement = ref('')
+
+const sortBySoundQuality = () => {
+  qualityItems.value = [...qualityItems.value].sort((a, b) => soundQuality(b) - soundQuality(a))
+  renumber()
+  orderAnnouncement.value = 'Sorted by sound quality, best first.'
+}
+
+const tickedQualities = computed(() => qualityItems.value.filter((q) => q.enabled))
+
+/** Move a ticked quality one place among the ticked ones. */
+const moveQuality = (quality: QualityItem, step: -1 | 1) => {
+  const ticked = tickedQualities.value
+  const neighbour = ticked[ticked.findIndex((q) => q.id === quality.id) + step]
+  if (!neighbour) return
+  const items = [...qualityItems.value]
+  const from = items.findIndex((q) => q.id === quality.id)
+  const [moved] = items.splice(from, 1)
+  const to = items.findIndex((q) => q.id === neighbour.id)
+  items.splice(step === 1 ? to + 1 : to, 0, moved!)
+  qualityItems.value = items
+  renumber()
+  const place = tickedQualities.value.findIndex((q) => q.id === quality.id) + 1
+  orderAnnouncement.value = `${quality.label} is now number ${place} of ${ticked.length}.`
+}
+
+/**
+ * Add quality items for a newly enabled codec, each ahead of the first one that sounds worse.
+ * Adding a whole codec at the end would rank its best bitrate below another codec's worst.
  */
 const addQualitiesForCodec = (codecName: string) => {
   const codec = availableCodecs.find((c) => c.codec === codecName)
   if (!codec) return
 
-  const maxPriority =
-    qualityItems.value.length > 0 ? Math.max(...qualityItems.value.map((q) => q.priority)) : -1
-
-  if (codec.isLossless) {
-    // Add single lossless quality
-    qualityItems.value.push({
-      id: codec.codec,
-      codec: codec.codec,
-      label: codec.label,
-      isLossless: true,
-      enabled: true,
-      priority: maxPriority + 1,
-    })
-  } else {
-    // Add bitrate variants
-    codec.bitrates?.forEach((bitrate, index) => {
-      qualityItems.value.push({
+  const additions: QualityItem[] = codec.isLossless
+    ? [
+        {
+          id: codec.codec,
+          codec: codec.codec,
+          label: codec.label,
+          isLossless: true,
+          enabled: true,
+          priority: 0,
+        },
+      ]
+    : (codec.bitrates ?? []).map((bitrate) => ({
         id: `${codec.codec} ${bitrate}kbps`,
         codec: codec.codec,
         bitrate,
         label: `${codec.label} ${bitrate} kbps`,
         isLossless: false,
         enabled: true,
-        priority: maxPriority + 1 + index,
-      })
+        priority: 0,
+      }))
+  if (codec.supportsVBR) {
+    additions.push({
+      id: `${codec.codec} VBR`,
+      codec: codec.codec,
+      label: `${codec.label} Variable Bitrate`,
+      isLossless: false,
+      enabled: true,
+      priority: 0,
     })
-
-    // Add VBR if supported
-    if (codec.supportsVBR) {
-      qualityItems.value.push({
-        id: `${codec.codec} VBR`,
-        codec: codec.codec,
-        label: `${codec.label} Variable Bitrate`,
-        isLossless: false,
-        enabled: true,
-        priority: maxPriority + 1 + (codec.bitrates?.length || 0),
-      })
-    }
   }
 
-  // Sort by priority
-  qualityItems.value.sort((a, b) => a.priority - b.priority)
+  for (const addition of additions) {
+    const known = qualityItems.value.find((q) => q.id === addition.id)
+    if (known) {
+      known.enabled = true
+      continue
+    }
+    const worse = qualityItems.value.findIndex((q) => soundQuality(q) < soundQuality(addition))
+    qualityItems.value.splice(worse === -1 ? qualityItems.value.length : worse, 0, addition)
+  }
+  renumber()
 }
 
 /**
@@ -1241,6 +1331,49 @@ const handleSubmit = () => {
 </script>
 
 <style scoped>
+.overall-order {
+  margin-top: 1.25rem;
+}
+
+.overall-order ol {
+  margin: 0.75rem 0 0;
+  padding-left: 2rem;
+}
+
+.overall-order li {
+  padding: 0.25rem 0;
+}
+
+.overall-order li span {
+  display: inline-block;
+  min-width: 14rem;
+}
+
+.order-btn {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  margin-left: 0.25rem;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #333;
+  color: #fff;
+  cursor: pointer;
+}
+
+.order-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .modal-overlay {
   position: fixed;
   top: 0;

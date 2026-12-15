@@ -29,7 +29,9 @@ public static class ListenarrPipeline
         app.UseListenarrSwaggerUi();
         app.UseMiddleware<RequestTelemetryMiddleware>();
         app.UseListenarrExceptionHandler();
+        app.Use((context, next) => LocalOnlyMiddleware.RememberOriginAsync(context, next));
         app.UseForwardedHeaders();
+        app.UseMiddleware<LocalOnlyMiddleware>();
         app.MapListenarrStaticAssets();
         app.UseRouting();
         app.UseMiddleware<RequestBodyLoggingMiddleware>();

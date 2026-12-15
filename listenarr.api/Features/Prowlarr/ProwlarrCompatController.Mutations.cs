@@ -23,16 +23,8 @@ namespace Listenarr.Api.Features.Prowlarr
 
             try
             {
-                try
-                {
-                    var raw = payload.GetRawText();
-                    var redacted = LogRedaction.RedactText(raw, LogRedaction.GetSensitiveValuesFromEnvironment());
-                    _logger?.LogInformation("Prowlarr indexer update payload body: {Payload}", redacted);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
-                {
-                    System.Diagnostics.Debug.WriteLine($"ProwlarrCompatController payload logging failed (PUT indexer): {ex.Message}");
-                }
+                // The body holds the indexer's API key, so only its size is logged.
+                _logger?.LogInformation("Prowlarr indexer update payload received ({Length} characters)", payload.GetRawText().Length);
 
                 if (payload.ValueKind != System.Text.Json.JsonValueKind.Object)
                 {
@@ -77,17 +69,8 @@ namespace Listenarr.Api.Features.Prowlarr
         public async Task<IActionResult> PostIndexers([FromBody] System.Text.Json.JsonElement payload)
         {
             _logger?.LogInformation("Prowlarr indexers payload received: {Kind}", payload.ValueKind.ToString());
-            // Log raw request body (redacted) to aid debugging; truncate/sanitize sensitive values
-            try
-            {
-                var raw = payload.GetRawText();
-                var redacted = LogRedaction.RedactText(raw, LogRedaction.GetSensitiveValuesFromEnvironment());
-                _logger?.LogInformation("Prowlarr indexers payload body: {Payload}", redacted);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
-            {
-                System.Diagnostics.Debug.WriteLine($"ProwlarrCompatController payload logging failed (POST indexers): {ex.Message}");
-            }
+            // The body holds the indexer's API key, so only its size is logged.
+            _logger?.LogInformation("Prowlarr indexers payload received ({Length} characters)", payload.GetRawText().Length);
 
             if (HttpContext?.Response != null) HttpContext.Response.ContentType = "application/json";
 
@@ -211,16 +194,8 @@ namespace Listenarr.Api.Features.Prowlarr
         public async Task<IActionResult> PostIndexer([FromBody] System.Text.Json.JsonElement payload)
         {
             _logger?.LogInformation("Prowlarr indexer payload (single) received: {Kind}", payload.ValueKind.ToString());
-            try
-            {
-                var raw = payload.GetRawText();
-                var redacted = LogRedaction.RedactText(raw, LogRedaction.GetSensitiveValuesFromEnvironment());
-                _logger?.LogInformation("Prowlarr indexer payload body: {Payload}", redacted);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
-            {
-                System.Diagnostics.Debug.WriteLine($"ProwlarrCompatController payload logging failed (single indexer POST): {ex.Message}");
-            }
+            // The body holds the indexer's API key, so only its size is logged.
+            _logger?.LogInformation("Prowlarr indexer payload received ({Length} characters)", payload.GetRawText().Length);
 
             if (HttpContext?.Response != null) HttpContext.Response.ContentType = "application/json";
 

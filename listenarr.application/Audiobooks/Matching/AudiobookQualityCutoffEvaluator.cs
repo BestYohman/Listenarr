@@ -56,6 +56,13 @@ namespace Listenarr.Application.Audiobooks.Matching
                 return false;
             }
 
+            // Upgrades off means the copy on disk is the one to keep, whether or not a cutoff was ever
+            // chosen. Turning them off hides the cutoff, so many such profiles have none.
+            if (existingFiles.Any() && !profile.UpgradeAllowed)
+            {
+                return true;
+            }
+
             // Preserve the original guard: an unset or unknown cutoff means "keep searching".
             var cutoffQuality = profile.Qualities
                 .FirstOrDefault(q => q.Quality == profile.CutoffQuality);

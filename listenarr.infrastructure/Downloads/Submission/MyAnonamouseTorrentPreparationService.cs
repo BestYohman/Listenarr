@@ -355,7 +355,7 @@ namespace Listenarr.Infrastructure.Downloads.Submission
                     var announces = MyAnonamouseHelper.ExtractAnnounceUrls(torrentBytes);
                     if (announces != null && announces.Count > 0)
                     {
-                        _logger.LogDebug("Torrent announce URLs for '{Title}': {Announces}", title, string.Join(", ", announces.Distinct()));
+                        _logger.LogDebug("Torrent announce URLs for '{Title}': {Announces}", title, string.Join(", ", announces.Distinct().Select(LogRedaction.ServerOf).Distinct()));
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
@@ -381,7 +381,6 @@ namespace Listenarr.Infrastructure.Downloads.Submission
                 }
 
                 var normalizedMamId = MyAnonamouseHelper.NormalizeMamId(mamId);
-                _logger.LogInformation("MyAnonamouse: normalizing mam_id from '{Raw}' to '{Normalized}' for '{Title}'", LogRedaction.RedactText(mamId, LogRedaction.GetSensitiveValuesFromEnvironment()), LogRedaction.RedactText(normalizedMamId, LogRedaction.GetSensitiveValuesFromEnvironment()), title);
 
                 var currentAnnounces = MyAnonamouseHelper.ExtractAnnounceUrls(torrentBytes);
                 var updatedAnnounces = new List<string>();
@@ -393,7 +392,7 @@ namespace Listenarr.Infrastructure.Downloads.Submission
                 {
                     if (!announce.Contains("/announce", StringComparison.OrdinalIgnoreCase) && !announce.Contains("/tracker", StringComparison.OrdinalIgnoreCase))
                     {
-                        _logger.LogDebug("Skipping non-tracker URL for mam_id append: {Url}", announce);
+                        _logger.LogDebug("Skipping non-tracker URL for mam_id append: {Url}", LogRedaction.ServerOf(announce));
                         continue;
                     }
 
@@ -419,7 +418,7 @@ namespace Listenarr.Infrastructure.Downloads.Submission
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
                     {
-                        _logger.LogDebug(ex, "Non-fatal failure while attempting to append mam_id to announce {Ann} for '{Title}'", announce, title);
+                        _logger.LogDebug(ex, "Non-fatal failure while attempting to append mam_id to announce {Ann} for '{Title}'", LogRedaction.ServerOf(announce), title);
                         updatedAnnounces.Add(announce);
                     }
                 }

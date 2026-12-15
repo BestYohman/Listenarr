@@ -143,7 +143,9 @@ namespace Listenarr.Infrastructure.Ffmpeg.Metadata
                 }
                 if (s.TryGetProperty("bit_rate", out var sbr) && sbr.ValueKind == JsonValueKind.String && int.TryParse(sbr.GetString(), out var sbit))
                 {
-                    metadata.BitRate = metadata.BitRate == 0 ? sbit : metadata.BitRate;
+                    // The whole-file figure includes cover art, which can make a short chapter look half as
+                    // good again as it is. What matters is the audio.
+                    metadata.BitRate = sbit > 0 ? sbit : metadata.BitRate;
                 }
                 if (s.TryGetProperty("codec_name", out var codecName) && codecName.ValueKind == JsonValueKind.String)
                 {

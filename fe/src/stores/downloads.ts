@@ -183,7 +183,11 @@ export const useDownloadsStore = defineStore('downloads', () => {
               startedAt: downloadItem.startedAt || existingDownload.startedAt,
               errorMessage: downloadItem.errorMessage ?? existingDownload.errorMessage,
               downloadClientId: downloadItem.downloadClientId || existingDownload.downloadClientId,
-              status: downloadItem.status,
+              // The client only knows the transfer finished. An import that was held or skipped
+              // stays that way until Listenarr itself says otherwise.
+              status: ['ImportBlocked', 'QualitySkipped'].includes(existingDownload.status)
+                ? existingDownload.status
+                : downloadItem.status,
             }
           }
         } else {
@@ -239,6 +243,10 @@ export const useDownloadsStore = defineStore('downloads', () => {
       const status = (d.status || '').toString().toLowerCase()
       return status === 'failed' || status === 'importblocked'
     }),
+  )
+
+  const skippedDownloads = computed(() =>
+    downloads.value.filter((d) => (d.status || '').toString().toLowerCase() === 'qualityskipped'),
   )
 
   const loadDownloads = async () => {
@@ -310,6 +318,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
     activeDownloads,
     completedDownloads,
     failedDownloads,
+    skippedDownloads,
     loadDownloads,
     startDownload,
     cancelDownload,

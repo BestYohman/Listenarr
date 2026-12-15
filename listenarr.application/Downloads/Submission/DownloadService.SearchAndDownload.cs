@@ -65,6 +65,13 @@ namespace Listenarr.Application.Downloads.Submission
                 return new SearchAndDownloadResult { Success = false, Message = "The existing copy already meets the quality profile" };
             }
 
+            var earlierDownloads = await downloadRepository.GetByAudiobookIdAsync(audiobookId) ?? [];
+            if (UpgradeCandidatePolicy.ReasonNotToUpgrade(audiobook, existingFiles, earlierDownloads) is { } reason)
+            {
+                logger.LogInformation("Not looking for an upgrade of '{Title}': {Reason}", LogRedaction.SanitizeText(audiobook.Title), reason);
+                return new SearchAndDownloadResult { Success = false, Message = reason };
+            }
+
             // Build search query from audiobook metadata
             var searchQuery = DownloadSearchQueryBuilder.Build(audiobook);
             logger.LogInformation("Searching for audiobook '{Title}' with query: {Query}", LogRedaction.SanitizeText(audiobook.Title), LogRedaction.SanitizeText(searchQuery));
@@ -103,6 +110,10 @@ namespace Listenarr.Application.Downloads.Submission
             {
                 UpgradeCandidatePolicy.ApplyEstimatedQuality(searchResults, audiobook, existingFiles);
             }
+            else
+            {
+                searchResults = UpgradeCandidatePolicy.ExcludeAlreadyTried(searchResults, earlierDownloads);
+            }
 
             var assessment = await automaticScoring.ScoreAsync(audiobook, searchResults, audiobook.QualityProfile);
             var scoredResults = assessment.Candidates;
@@ -129,7 +140,7 @@ namespace Listenarr.Application.Downloads.Submission
                     assessment,
                     audiobook.QualityProfile,
                     existingFiles,
-                    await downloadRepository.GetByAudiobookIdAsync(audiobookId));
+                    earlierDownloads);
                 foreach (var rejection in upgrade.Rejections)
                 {
                     logger.LogInformation("  Not an upgrade: {Title}: {Reason}", LogRedaction.SanitizeText(rejection.Title), rejection.Reason);

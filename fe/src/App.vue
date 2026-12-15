@@ -477,7 +477,7 @@
         <div v-if="version && version.length > 0" class="sidebar-footer">
           <span class="sidebar-version-text">v{{ version }}</span>
           <a
-            href="https://github.com/Listenarrs/Listenarr"
+            href="https://github.com/BestYohman/Listenarr"
             target="_blank"
             rel="noopener noreferrer"
             class="sidebar-source-link"

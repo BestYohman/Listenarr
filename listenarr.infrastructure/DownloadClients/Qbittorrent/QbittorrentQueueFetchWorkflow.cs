@@ -51,7 +51,7 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                 // Limit fields returned to reduce memory usage.
                 var fields = ignoreCategory
                     ? "hash"
-                    : "name,progress,size,downloaded,dlspeed,eta,state,hash,added_on,num_seeds,num_leechs,ratio,save_path";
+                    : "name,progress,size,downloaded,amount_left,dlspeed,eta,state,hash,added_on,num_seeds,num_leechs,ratio,save_path";
                 // Tracked lookups for orphan cleanup ignore the category, so a tracked
                 // torrent stays visible after its category changes. Display and
                 // discovery keep the category filter.

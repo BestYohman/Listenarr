@@ -251,7 +251,9 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
   const destinationFolderId = ref<number | null>(null)
   // The quality profile for new books; null until one is chosen
   const qualityProfileId = ref<number | null>(null)
-  const monitor = ref<'none' | 'all'>('all')
+  // Monitored books are searched for better copies, so importing a whole library should not quietly
+  // start that for all of it.
+  const monitor = ref<'none' | 'all'>('none')
   const metadataFetchCount = ref(0)
   const importErrors = ref<string[]>([])
 
@@ -522,7 +524,19 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
         const results = await searchInRegion(searchParams)
         metadataFetchCount.value++
         // ASIN results are authoritative — take the first result directly without author comparison
-        const outcome = byAsin
+        const outcome = byAsin && runningTimeDiffers(item, results[0])
+          ? {
+              match: null,
+              assessment: {
+                decision: 'low-confidence',
+                confidence: 0,
+                localDurationSeconds: item.detectedDurationSeconds,
+                catalogueDurationSeconds: catalogueDurationSeconds(results[0]!),
+                reasons: ['The ASIN in these files belongs to a book with a different running time'],
+              } as ImportMatchAssessment,
+              suggestions: [] as RankedCandidate[],
+            }
+          : byAsin
           ? {
               match: results[0] ?? null,
               assessment: {
@@ -591,6 +605,13 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
       }
     }
     if (run === currentMatchingRun) isProcessing.value = false
+  }
+
+  // Files copied or joined with the wrong tags carry another book's ASIN.
+  function runningTimeDiffers(item: LibraryImportItem, match?: SearchResult) {
+    const local = item.detectedDurationSeconds
+    const listed = match ? catalogueDurationSeconds(match) : undefined
+    return Boolean(local && listed && Math.abs(local - listed) > listed * 0.1)
   }
 
   async function verifiedAutomaticMatch(

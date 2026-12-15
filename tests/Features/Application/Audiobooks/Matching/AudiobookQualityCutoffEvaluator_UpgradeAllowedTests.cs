@@ -22,12 +22,8 @@ using Listenarr.Tests.Common;
 namespace Listenarr.Tests.Features.Application.Audiobooks.Matching
 {
     /// <summary>
-    /// AudiobookQualityCutoffEvaluator is deliberately not changed by the UpgradeAllowed flag, and
-    /// these pin that. Its guard on a blank cutoff is the subject of separate work, so this branch
-    /// has to leave the answer for a blank-cutoff profile exactly where it found it, and only then
-    /// make sure the state the flag newly allows, upgrades off with a cutoff still named, is
-    /// answered through QualityMatcher rather than by comparing against a cutoff nobody is
-    /// upgrading towards.
+    /// Turning upgrades off must stop searches for a book that already has files, whether or not the
+    /// profile still names a cutoff.
     /// </summary>
     [Trait("Name", nameof(AudiobookQualityCutoffEvaluator_UpgradeAllowedTests))]
     [Trait("Category", "Application")]
@@ -37,25 +33,18 @@ namespace Listenarr.Tests.Features.Application.Audiobooks.Matching
             new QualityProfileBuilder().WithName("Structured").WithStructuredDefaults();
 
         /// <summary>
-        /// A profile that recorded upgrades-off the old way, by blanking the cutoff, gets the same
-        /// answer it got before this branch. The migration leaves exactly this shape behind, so
-        /// this is the case that must not move.
+        /// Turning upgrades off hides the cutoff and older versions recorded it as a blank one, so this
+        /// is the usual shape of such a profile. It must not be searched or replaced.
         /// </summary>
         [Fact]
-        public async Task BlankCutoff_WithUpgradesOff_AnswersTheSameAsABlankCutoffAlone()
+        public async Task BlankCutoff_WithUpgradesOff_IsMet()
         {
-            var withFlag = await EvaluateAsync(
-                StructuredProfile().WithCutoff("").WithUpgradesDisabled().Build());
-            var withoutFlag = await EvaluateAsync(StructuredProfile().WithCutoff("").Build());
-
-            // Named, not merely compared. Asserting only that the two agree would still pass if
-            // the blank-cutoff answer itself moved, which is exactly what this is meant to catch.
-            Assert.False(withoutFlag);
-            Assert.Equal(withoutFlag, withFlag);
+            Assert.True(await EvaluateAsync(StructuredProfile().WithCutoff("").WithUpgradesDisabled().Build()));
+            Assert.False(await EvaluateAsync(StructuredProfile().WithCutoff("").Build()));
         }
 
         /// <summary>
-        /// The state only this branch can produce. The profile names a cutoff the file is well
+        /// The profile names a cutoff the file is well
         /// below, but upgrades are off, so there is nothing to search for and the cutoff counts as
         /// met.
         /// </summary>

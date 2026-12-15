@@ -27,6 +27,9 @@ namespace Listenarr.Domain.Configuration
     {
         public const int MaxCleanupDays = 3650;
 
+        /// <summary>The most that can be entered for <see cref="MaxActiveDownloads"/>.</summary>
+        public const int MaxActiveDownloadsLimit = 100;
+
         /// <summary>
         /// Folders that receive replaced audio. Several are allowed because a library can span
         /// drives: the folder on the same drive as the book is used, so nothing is copied across.
@@ -36,5 +39,11 @@ namespace Listenarr.Domain.Configuration
 
         /// <summary>Days before a replaced copy is deleted for good. Zero keeps it forever.</summary>
         public int RecycleBinCleanupDays { get; init; }
+
+        /// <summary>
+        /// Scheduled searches stop looking for upgrades while this many downloads are active, so a large
+        /// library is worked through gradually. Zero means no limit. Missing books are not affected.
+        /// </summary>
+        public int MaxActiveDownloads { get; init; } = 5;
     }
 }

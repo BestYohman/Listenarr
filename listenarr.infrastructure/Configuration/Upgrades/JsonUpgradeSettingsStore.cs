@@ -63,27 +63,37 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
                 problems.Add($"Days to keep replaced copies must be between 0 and {UpgradeSettings.MaxCleanupDays}.");
             }
 
+            if (settings.MaxActiveDownloads is < 0 or > UpgradeSettings.MaxActiveDownloadsLimit)
+            {
+                problems.Add($"Downloads at once must be between 0 and {UpgradeSettings.MaxActiveDownloadsLimit}.");
+            }
+
             using var scope = scopeFactory.CreateScope();
             var roots = await scope.ServiceProvider.GetRequiredService<IRootFolderRepository>().GetAllAsync();
+            // A folder that is already saved may be on a drive that is unplugged just now. That must not
+            // stop anything else from being changed.
+            var saved = (await GetAsync(ct)).RecycleBinPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var path in Clean(settings).RecycleBinPaths)
             {
                 if (!Path.IsPathFullyQualified(path))
                 {
                     problems.Add($"'{path}' is not a full folder path.");
                 }
-                else if (!Directory.Exists(path))
+                else if (!saved.Contains(path) && !Directory.Exists(path))
                 {
                     problems.Add($"'{path}' does not exist or cannot be reached.");
                 }
-                else if (roots.Any(root => IsSameOrInside(path, root.Path)))
+                else if (roots.Any(root => RecycleBinPaths.Overlap(path, root.Path)))
                 {
-                    // A library scan would import the replaced copies again.
-                    problems.Add($"'{path}' is inside a library folder. Choose a folder outside your library.");
+                    problems.Add($"'{path}' overlaps a library folder. Choose a folder outside your library.");
                 }
             }
 
             return problems;
         }
+
+        public async Task<string?> FindOverlappingBinAsync(string libraryPath, CancellationToken ct = default) =>
+            (await GetAsync(ct)).RecycleBinPaths.FirstOrDefault(bin => RecycleBinPaths.Overlap(bin, libraryPath));
 
         public async Task SaveAsync(UpgradeSettings settings, CancellationToken ct = default)
         {
@@ -108,23 +118,12 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
             RecycleBinPaths = [.. (settings.RecycleBinPaths ?? [])
                 .Where(path => !string.IsNullOrWhiteSpace(path))
                 .Select(path => path.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)]
+                .Distinct(StringComparer.OrdinalIgnoreCase)],
+            // The file can be edited by hand, and a wrong number here must never shorten the keep period.
+            RecycleBinCleanupDays = settings.RecycleBinCleanupDays is > 0 and <= UpgradeSettings.MaxCleanupDays
+                ? settings.RecycleBinCleanupDays
+                : 0,
+            MaxActiveDownloads = Math.Clamp(settings.MaxActiveDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit)
         };
-
-        private static bool IsSameOrInside(string path, string root)
-        {
-            if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root))
-            {
-                return false;
-            }
-
-            // Ignoring case can only refuse more, which is the safe direction here.
-            var relative = Path.GetRelativePath(
-                Path.GetFullPath(root).ToUpperInvariant(),
-                Path.GetFullPath(path).ToUpperInvariant());
-            return relative == "." || !Path.IsPathRooted(relative)
-                && relative != ".."
-                && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-        }
     }
 }

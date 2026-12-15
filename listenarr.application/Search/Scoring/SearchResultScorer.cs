@@ -25,6 +25,9 @@ namespace Listenarr.Application.Search.Scoring
         private readonly IIndexerRepository? _indexerRepository;
         private readonly ILogger _logger;
 
+        /// <summary>The reason given when deductions alone used up the score.</summary>
+        public const string NoScoreLeft = "Computed score <= 0 (rejected)";
+
         // Configurable weights (tune as needed)
         public int BaseScore { get; set; } = 100;
         public int FormatMatchBonus { get; set; } = 5;
@@ -434,7 +437,7 @@ namespace Listenarr.Application.Search.Scoring
             // Final rejection check
             if (score.TotalScore <= 0)
             {
-                score.RejectionReasons.Add("Computed score <= 0 (rejected)");
+                score.RejectionReasons.Add(NoScoreLeft);
                 return score;
             }
 

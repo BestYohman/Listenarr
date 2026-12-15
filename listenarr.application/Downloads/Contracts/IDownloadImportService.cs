@@ -1,12 +1,17 @@
 
 namespace Listenarr.Application.Downloads.Contracts
 {
+    /// <param name="FirstImportFileCount">
+    /// How many audio files this download started importing while the book had none, or 0. A later
+    /// attempt then adds what is missing instead of being compared with its own half-finished copy.
+    /// </param>
     public sealed record DownloadImportOptions(
         bool ForceArchiveExtraction = false,
         Guid? CompatibilityBatchId = null,
         bool ForceCopyAndRetainSource = false,
         DownloadProcessingJob? ProcessingJob = null,
-        bool ReplacementApproved = false);
+        bool ReplacementApproved = false,
+        int FirstImportFileCount = 0);
 
     public sealed record UpgradeFile(string Source, string Destination, FilePublicationSourceProof Proof, AudioMetadata Metadata);
 

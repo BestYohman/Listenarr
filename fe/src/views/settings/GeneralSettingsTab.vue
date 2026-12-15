@@ -34,7 +34,7 @@
           :settings="localSettings"
           @update:settings="(val) => Object.assign(localSettings, val)"
         ></FileManagementSection>
-        <ReplacedCopiesSection />
+        <ReplacedCopiesSection ref="replacedCopies" />
         <DownloadSettingsSection
           :settings="localSettings"
           @update:settings="(val) => Object.assign(localSettings, val)"
@@ -66,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { ApplicationSettings, StartupConfig } from '@/types'
 // icons not used directly in this view
 
@@ -85,6 +85,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const replacedCopies = ref<InstanceType<typeof ReplacedCopiesSection> | null>(null)
 const emit = defineEmits<{
   'update:authEnabled': [value: boolean]
   'update:startupConfig': [value: StartupConfig]
@@ -154,6 +155,9 @@ const validationErrors = computed(() => {
 })
 
 // proxy config removed; nothing to expose here
+
+// These settings are stored apart from the rest, but the page has one Save button.
+defineExpose({ saveReplacedCopies: async () => (await replacedCopies.value?.saveChanges()) ?? null })
 </script>
 
 <style scoped>

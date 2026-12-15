@@ -25,6 +25,9 @@ namespace Listenarr.Application.Configuration.Contracts
         /// <summary>Problems that would make the settings unsafe or unusable. Empty when they are fine.</summary>
         Task<IReadOnlyList<string>> ValidateAsync(UpgradeSettings settings, CancellationToken ct = default);
 
+        /// <summary>The recycle bin folder a library folder would overlap, or null when there is none.</summary>
+        Task<string?> FindOverlappingBinAsync(string libraryPath, CancellationToken ct = default);
+
         Task SaveAsync(UpgradeSettings settings, CancellationToken ct = default);
     }
 }

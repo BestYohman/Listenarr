@@ -17,6 +17,7 @@ internal static class ListenarrDatabaseMigrationPreflight
         ListenArrDbContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        AdoptRenamedUpgradeAllowedMigration(context);
 
         var applied = context.Database.GetAppliedMigrations()
             .ToHashSet(StringComparer.Ordinal);
@@ -43,6 +44,30 @@ internal static class ListenarrDatabaseMigrationPreflight
         transaction.Commit();
 
         return new ListenarrDatabaseMigrationPreflightResult(defaultRootsNormalized);
+    }
+
+    /// <summary>
+    /// The migration that adds QualityProfiles.UpgradeAllowed comes from an open pull request, and has
+    /// been given a new id more than once. A database that has the column under an earlier id must not be
+    /// asked to add it again: that fails, and the app would not start.
+    /// </summary>
+    internal static bool AdoptRenamedUpgradeAllowedMigration(ListenArrDbContext context)
+    {
+        var pending = context.Database.GetPendingMigrations()
+            .FirstOrDefault(id => id.EndsWith("_AddQualityProfileUpgradeAllowed", StringComparison.Ordinal));
+        if (pending == null
+            || context.Database.SqlQueryRaw<int>(
+                """SELECT COUNT(*) AS "Value" FROM pragma_table_info('QualityProfiles') WHERE "name" = 'UpgradeAllowed'""")
+                .AsEnumerable().Single() == 0)
+        {
+            return false;
+        }
+
+        context.Database.ExecuteSqlRaw(
+            """INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ({0}, {1})""",
+            pending,
+            "10.0.0");
+        return true;
     }
 
     public static ListenarrDatabasePostMigrationRepairResult RepairPostMigrationData(

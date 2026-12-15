@@ -18,15 +18,35 @@
 <template>
   <div class="form-group">
     <label v-if="label" :for="labelFor" class="form-row-label">{{ label }}</label>
-    <div class="form-row-control">
+    <div ref="control" class="form-row-control">
       <slot />
     </div>
-    <span v-if="help" class="form-help">{{ help }}</span>
+    <span v-if="help" :id="helpId" class="form-help">{{ help }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
-defineProps<{ label?: string; help?: string; labelFor?: string }>()
+import { computed, onMounted, onUpdated, ref } from 'vue'
+
+const props = defineProps<{ label?: string; help?: string; labelFor?: string }>()
+const control = ref<HTMLElement | null>(null)
+const helpId = computed(() => (props.labelFor ? `${props.labelFor}-help` : undefined))
+
+// The field comes in through a slot, so the help text is tied to it here. Without this a screen
+// reader announces only the label.
+const describeField = () => {
+  if (!props.labelFor || !control.value) return
+  const field = Array.from(control.value.querySelectorAll('input, select, textarea')).find(
+    (element) => element.id === props.labelFor,
+  )
+  if (!field) return
+  if (props.help && !field.hasAttribute('aria-describedby')) {
+    field.setAttribute('aria-describedby', `${props.labelFor}-help`)
+  }
+}
+
+onMounted(describeField)
+onUpdated(describeField)
 </script>
 
 <style scoped>

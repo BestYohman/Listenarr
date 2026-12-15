@@ -200,6 +200,8 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
 
             await using var ctx = await _dbFactory.CreateDbContextAsync(cancellationToken);
             var removed = 0;
+            // A job that still holds an unfinished swap is the only record of where the originals are.
+            var kept = new List<string>();
 
             while (true)
             {
@@ -207,7 +209,8 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
                     .Where(j =>
                         statuses.Contains(j.Status) &&
                         j.CompletedAt.HasValue &&
-                        j.CompletedAt < cutoffUtc)
+                        j.CompletedAt < cutoffUtc &&
+                        !kept.Contains(j.Id))
                     .OrderBy(j => j.CompletedAt)
                     .ThenBy(j => j.Id)
                     .Take(CleanupBatchSize)
@@ -218,6 +221,9 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
                     return removed;
                 }
 
+                var unfinished = oldJobs.Where(job => job.JobData.ContainsKey(DownloadProcessingJob.PendingSwapKey)).ToList();
+                kept.AddRange(unfinished.Select(job => job.Id));
+                oldJobs = [.. oldJobs.Except(unfinished)];
                 ctx.DownloadProcessingJobs.RemoveRange(oldJobs);
                 await ctx.SaveChangesAsync(cancellationToken);
 

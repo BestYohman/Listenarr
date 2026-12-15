@@ -109,7 +109,9 @@ internal static class SabnzbdResponseMapper
         {
             "completed" => "completed",
             "failed" => "failed",
-            _ => "completed"
+            // A job is listed in history while it is still being checked, repaired, unpacked or moved.
+            // It has no files to import yet, and it can still fail.
+            _ => "downloading"
         };
 
         var histBytes = slot.TryGetProperty("bytes", out var hb) && hb.TryGetInt64(out var hbl) ? hbl : 0L;
@@ -127,9 +129,10 @@ internal static class SabnzbdResponseMapper
             Title = GetString(slot, "name", "Unknown"),
             Quality = histCategory,
             Status = mappedStatus,
-            Progress = mappedStatus == "completed" ? 100 : 0,
+            Progress = mappedStatus == "completed" ? 100 : mappedStatus == "downloading" ? 99 : 0,
             Size = histBytes,
-            Downloaded = histBytes,
+            // Nothing is left to download, but reporting that would count as finished.
+            Downloaded = mappedStatus == "downloading" ? Math.Max(0, histBytes - 1) : histBytes,
             DownloadSpeed = 0,
             Eta = null,
             DownloadClient = client.Name,
@@ -142,6 +145,44 @@ internal static class SabnzbdResponseMapper
             RemotePath = remotePath,
             LocalPath = remotePath,
             ContentPath = remotePath
+        };
+    }
+
+    /// <summary>A finished job. SABnzbd is done with its files, so they may be moved or removed.</summary>
+    public static DownloadClientItem? MapHistorySlotToDownloadClientItem(
+        DownloadClientConfiguration client,
+        JsonElement slot,
+        string configuredCategory)
+    {
+        var category = GetString(slot, "category");
+        var nzoId = GetString(slot, "nzo_id");
+        if (string.IsNullOrEmpty(nzoId)
+            || !string.Equals(GetString(slot, "status"), "Completed", StringComparison.OrdinalIgnoreCase)
+            || !DownloadClientCategoryFilter.Matches(configuredCategory, category))
+        {
+            return null;
+        }
+
+        return new DownloadClientItem
+        {
+            DownloadId = nzoId.ToUpperInvariant(),
+            Title = GetString(slot, "name", "Unknown"),
+            Category = category,
+            Status = DownloadItemStatus.Completed,
+            TotalSize = slot.TryGetProperty("bytes", out var bytes) && bytes.TryGetInt64(out var size) ? size : 0,
+            OutputPath = GetString(slot, "storage"),
+            Message = "Completed",
+            Progress = 100,
+            CanBeRemoved = true,
+            CanMoveFiles = true,
+            DownloadClientInfo = DownloadClientItemClientInfo.FromClient(
+                clientId: client.Id,
+                clientName: client.Name,
+                clientType: "sabnzbd",
+                protocol: DownloadProtocol.Usenet,
+                removeCompletedDownloads: client.Settings?.TryGetValue("removeCompletedDownloads", out var remove) is true
+                    && remove is true,
+                hasPostImportCategory: !string.IsNullOrEmpty(client.Settings?.GetValueOrDefault("postImportCategory")?.ToString()))
         };
     }
 

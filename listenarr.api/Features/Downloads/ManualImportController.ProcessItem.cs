@@ -108,6 +108,10 @@ public partial class ManualImportController
                 if (!FileSystemPathIdentity.StoredPathMayIdentifySamePath(
                         audiobook.BasePath,
                         sourceDirectory,
+                        sourceSemantics)
+                    && !FileSystemPathIdentity.StoredPathMayIdentifySamePath(
+                        audiobook.BasePath,
+                        DiscFolders.BookFolderOf(sourceDirectory),
                         sourceSemantics))
                 {
                     return ManualImportResultDto.FailureResult(

@@ -63,7 +63,9 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
                     .Where(f => f.Id > lastSeenId)
                     // A size that is missing, or is the proc-link lstat sentinel an
                     // earlier registration recorded, is missing metadata too.
-                    .Where(f => f.DurationSeconds == null || f.Format == null || f.SampleRate == null
+                    // Zero is what a probe that failed wrote down, so it counts as missing as well.
+                    .Where(f => f.DurationSeconds == null || f.DurationSeconds <= 0 || f.Format == null
+                        || f.SampleRate == null || f.Bitrate == null || f.Bitrate <= 0
                         || f.Size == null || f.Size == AudiobookFile.ProcLinkLstatSize)
                     .Where(f => f.PathSyntax == null || f.PathSyntax == hostSyntax)
                     .OrderBy(f => f.Id)

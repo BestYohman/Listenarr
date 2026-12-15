@@ -15,6 +15,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Listenarr.Domain.Configuration
@@ -39,7 +40,14 @@ namespace Listenarr.Domain.Configuration
 
         // This is the new flag the user asked for. Accept both boolean or string-like values via JSON.
         [JsonPropertyName("AuthenticationRequired")]
+        [JsonConverter(typeof(TextOrBooleanConverter))]
         public string? AuthenticationRequired { get; set; }
+
+        /// <summary>
+        /// Whether other devices may use Listenarr while no login is required. New installs say no.
+        /// Missing means the install is older than this setting, and keeps working as it did.
+        /// </summary>
+        public bool? AllowNetworkAccessWithoutLogin { get; set; }
 
         public string? SslCertPath { get; set; }
         public string? SslCertPassword { get; set; }
@@ -61,6 +69,26 @@ namespace Listenarr.Domain.Configuration
             }
 
             return value.Trim().ToLowerInvariant() is "enabled" or "true" or "yes" or "1";
+        }
+
+        /// <summary>Whether only the computer Listenarr runs on may use it.</summary>
+        public bool IsLocalOnly() => !IsAuthenticationEnabled() && AllowNetworkAccessWithoutLogin == false;
+
+        /// <summary>Accepts true as well as "true", because both are natural to type in a settings file.</summary>
+        private sealed class TextOrBooleanConverter : JsonConverter<string?>
+        {
+            public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+                reader.TokenType switch
+                {
+                    JsonTokenType.True => "true",
+                    JsonTokenType.False => "false",
+                    JsonTokenType.Number => reader.TryGetInt64(out var number) && number != 0 ? "true" : "false",
+                    JsonTokenType.Null => null,
+                    _ => reader.GetString()
+                };
+
+            public override void Write(Utf8JsonWriter writer, string? value, JsonSerializerOptions options) =>
+                writer.WriteStringValue(value);
         }
     }
 }

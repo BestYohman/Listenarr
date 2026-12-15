@@ -123,6 +123,13 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 logger.LogError($"Job {job.Id} failed: {exception.Message}");
                 await downloadProcessingJobService.UpdateJobAsync(job.MarkAsFailed(exception.Message));
             }
+            catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException or StackOverflowException))
+            {
+                // Left as it was, the job would look busy until the next restart and block searches for the book.
+                logger.LogError(exception, "Import job {JobId} stopped unexpectedly", job.Id);
+                await downloadProcessingJobService.UpdateJobAsync(
+                    job.ScheduleRetry($"The import stopped unexpectedly: {exception.Message}"));
+            }
 
             if (job.Status == ProcessingJobStatus.Failed)
             {
@@ -255,10 +262,10 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                     queueItem = await downloadItemService.GetImportItemAsync(download, cancellationToken);
                     if (queueItem?.SourceFiles == null)
                     {
-                        await ScheduleRetryAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
+                        await RetryOrWaitAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
                             correlationId, isDirectDownload
                                 ? "Unable to resolve the local direct-download file"
-                                : "Unable to fetch the download from the download client", cancellationToken);
+                                : "Unable to fetch the download from the download client", queueItem, cancellationToken);
                         return;
                     }
 
@@ -268,8 +275,8 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 }
                 catch (DownloadProcessingException exception)
                 {
-                    await ScheduleRetryAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
-                        correlationId, exception.Message, cancellationToken);
+                    await RetryOrWaitAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
+                        correlationId, exception.Message, null, cancellationToken);
                     return;
                 }
 
@@ -278,11 +285,12 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                     var reason = files.Count == 0
                         ? "No importable files found"
                         : "Files reported by the download client and files on disk do not match";
-                    await ScheduleRetryAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
-                        correlationId, reason, cancellationToken);
+                    await RetryOrWaitAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
+                        correlationId, reason, queueItem, cancellationToken);
                     return;
                 }
 
+                job.SourceReached();
                 List<ImportResult> results;
                 try
                 {
@@ -300,6 +308,8 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                         await downloadProcessingJobService.UpdateJobAsync(job);
                         await downloadService.UpdateAsync(download);
                     }
+                    var (existingFiles, firstImportFiles) = await DescribeExistingCopyAsync(
+                        scope.ServiceProvider, downloadService, download, audiobook, files, cancellationToken);
                     var importOptions = new DownloadImportOptions(
                         ForceArchiveExtraction: isDirectDownload && string.Equals(
                             download.GetMetadataString(DirectDownloadMetadataKeys.RequiresArchiveExtraction),
@@ -307,7 +317,9 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                             StringComparison.OrdinalIgnoreCase),
                         CompatibilityBatchId: ResolveCompatibilityBatchId(job.Id),
                         ForceCopyAndRetainSource: retainSource, ProcessingJob: job,
-                        ReplacementApproved: bool.TryParse(download.GetMetadataString(Download.ReplacementApprovedMetadataKey), out var approved) && approved);
+                        ReplacementApproved: existingFiles.Length > 0
+                            && download.GetMetadataString(Download.ReplacementApprovedMetadataKey) == existingFiles,
+                        FirstImportFileCount: firstImportFiles);
                     results = await downloadImportService.ImportDownloadFilesAsync(
                         audiobook,
                         files,
@@ -322,9 +334,13 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 }
                 catch (ApplicationConflictException exception)
                 {
+                    if (ReplacementOutcome.CanBeApproved(exception.Code))
+                    {
+                        await OfferApprovalAsync(scope.ServiceProvider, download, audiobook, cancellationToken);
+                    }
                     await HandleImportConflictAsync(exception, job, downloadProcessingJobService, historyRepository,
                         downloadService, download, audiobook, correlationId, cancellationToken);
-                    if (exception.Code == "replacement_review")
+                    if (exception.Code == ReplacementOutcome.Review)
                     {
                         await BlockRejectedReleaseAsync(scope.ServiceProvider, download, exception.Message);
                     }

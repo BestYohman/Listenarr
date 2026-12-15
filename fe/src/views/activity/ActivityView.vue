@@ -140,7 +140,16 @@
             </div>
             <div class="col-actions">
               <button
-                v-if="item.status === 'importblocked'"
+                v-if="isHeld(item)"
+                class="btn-icon"
+                @click="retryHeldImport(item)"
+                title="Retry import"
+                :aria-label="`Retry importing ${getDisplayTitle(item)}`"
+              >
+                <PhArrowClockwise />
+              </button>
+              <button
+                v-if="isHeld(item) && item.canApprove"
                 class="btn-icon"
                 @click="importAnyway(item)"
                 title="Import anyway"
@@ -496,6 +505,9 @@ const convertDownloadToQueueItem = (download: Download): QueueItem => {
     downloadClientType:
       (download.downloadClientId || '').toString().toUpperCase() === 'DDL' ? 'DDL' : 'external',
     addedAt: download.startedAt,
+    canApprove: Boolean(
+      download.metadata?.['ReplacementReview'] ?? download.metadata?.['replacementReview'],
+    ),
     canPause: false,
     canRemove: true,
   }
@@ -603,7 +615,18 @@ const allActivityItems = computed(() => {
   }
   for (const it of combined) finalMap.set(it.id, it)
   for (const it of completedExternal) if (!finalMap.has(it.id)) finalMap.set(it.id, it)
-  for (const it of failedFromDownloads) if (!finalMap.has(it.id)) finalMap.set(it.id, it)
+  for (const it of failedFromDownloads) {
+    const listed = finalMap.get(it.id)
+    if (!listed) {
+      finalMap.set(it.id, it)
+    } else if (it.status === 'importblocked') {
+      // Also still listed by its download client, which can only say that it finished.
+      finalMap.set(it.id, { ...listed, status: it.status, canApprove: it.canApprove })
+    }
+  }
+  for (const download of downloadsStore.skippedDownloads || []) {
+    finalMap.set(download.id, convertDownloadToQueueItem(download))
+  }
 
   // An unavailable client's rows stay hidden until its next live poll, even
   // when the downloads store still holds them. The queue health warning names it.
@@ -670,6 +693,39 @@ const refreshQueue = async () => {
   }
 }
 
+const isHeld = (item: QueueItem) =>
+  item.status === 'importblocked' || item.status === 'qualityskipped'
+
+// The server explains why it refused, and that is more use than a general message.
+const serverMessage = (err: unknown, fallback: string): string => {
+  const body = (err as { body?: unknown })?.body
+  if (typeof body !== 'string') return fallback
+  try {
+    const parsed = JSON.parse(body) as { error?: string; message?: string }
+    return parsed.error || parsed.message || fallback
+  } catch {
+    return fallback
+  }
+}
+
+const retryHeldImport = async (item: QueueItem) => {
+  const toast = useToast()
+  try {
+    await apiService.retryImport(item.id)
+    toast.success('Import queued', getDisplayTitle(item))
+    await refreshQueue()
+  } catch (err) {
+    errorTracking.captureException(err as Error, {
+      component: 'ActivityView',
+      operation: 'retryHeldImport',
+    })
+    toast.error(
+      'Import failed to start',
+      serverMessage(err, 'Try again, or check the log for details.'),
+    )
+  }
+}
+
 // An import stops when the new files could not be shown to match the book, for example when the
 // running time differs. The reason is shown so the choice is an informed one.
 const importAnyway = async (item: QueueItem) => {
@@ -682,7 +738,7 @@ const importAnyway = async (item: QueueItem) => {
     const reason =
       details?.importBlockMessages?.[0] || details?.importBlockReason || 'The import was stopped.'
     const confirmed = await showConfirm(
-      `${reason} Import it anyway? If this book already has a copy, the new one replaces it.`,
+      `${reason} Import it anyway? It replaces the copy you have now.`,
       'Import anyway',
       { confirmText: 'Import anyway', danger: true },
     )
@@ -696,7 +752,10 @@ const importAnyway = async (item: QueueItem) => {
       component: 'ActivityView',
       operation: 'importAnyway',
     })
-    toast.error('Import failed to start', 'Try again, or check the log for details.')
+    toast.error(
+      'Import failed to start',
+      serverMessage(err, 'Try again, or check the log for details.'),
+    )
   }
 }
 

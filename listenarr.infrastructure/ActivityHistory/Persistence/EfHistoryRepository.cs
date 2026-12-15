@@ -206,9 +206,14 @@ namespace Listenarr.Infrastructure.ActivityHistory.Persistence
             await _db.SaveChangesAsync(ct);
         }
 
+        // An upgrade's entry is the only record of where the replaced copy is hidden, so it stays until
+        // that copy has reached the recycle bin.
+        private static readonly System.Linq.Expressions.Expression<Func<History, bool>> NotTrackingACopy = history =>
+            history.EventType != "ReleaseUpgraded" || history.Data == null || history.Data.Contains("\"RecycledTo\"");
+
         public async Task<bool> DeleteAsync(int id, CancellationToken ct = default)
         {
-            var entry = await _db.History.FindAsync(new object[] { id }, ct);
+            var entry = await _db.History.Where(NotTrackingACopy).SingleOrDefaultAsync(history => history.Id == id, ct);
             if (entry == null) return false;
 
             _db.History.Remove(entry);
@@ -218,7 +223,7 @@ namespace Listenarr.Infrastructure.ActivityHistory.Persistence
 
         public async Task DeleteAllAsync(CancellationToken ct = default)
         {
-            var deletable = await _db.History.ToListAsync(ct);
+            var deletable = await _db.History.Where(NotTrackingACopy).ToListAsync(ct);
             _db.History.RemoveRange(deletable);
             await _db.SaveChangesAsync(ct);
         }
@@ -227,6 +232,7 @@ namespace Listenarr.Infrastructure.ActivityHistory.Persistence
         {
             var old = await _db.History
                 .Where(history => history.Timestamp < cutoff)
+                .Where(NotTrackingACopy)
                 .ToListAsync(ct);
             _db.History.RemoveRange(old);
             await _db.SaveChangesAsync(ct);

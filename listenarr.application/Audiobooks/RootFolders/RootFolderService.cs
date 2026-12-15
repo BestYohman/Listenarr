@@ -32,6 +32,7 @@ namespace Listenarr.Application.Audiobooks.RootFolders
         private readonly IDirectoryObjectIdentityResolver? _directoryObjectIdentityResolver;
         private readonly IFileRegistrationRecoveryProbe? _fileRegistrationRecoveryProbe;
         private readonly IFileRenameRecoveryProbe? _fileRenameRecoveryProbe;
+        private readonly IUpgradeSettingsStore? _upgradeSettings;
 
         public RootFolderService(
             IRootFolderRepository repo,
@@ -43,7 +44,8 @@ namespace Listenarr.Application.Audiobooks.RootFolders
             IAudiobookOperationCoordinator audiobookOperationCoordinator,
             IDirectoryObjectIdentityResolver? directoryObjectIdentityResolver = null,
             IFileRegistrationRecoveryProbe? fileRegistrationRecoveryProbe = null,
-            IFileRenameRecoveryProbe? fileRenameRecoveryProbe = null)
+            IFileRenameRecoveryProbe? fileRenameRecoveryProbe = null,
+            IUpgradeSettingsStore? upgradeSettings = null)
         {
             _repo = repo;
             _logger = logger;
@@ -56,6 +58,7 @@ namespace Listenarr.Application.Audiobooks.RootFolders
             _directoryObjectIdentityResolver = directoryObjectIdentityResolver;
             _fileRegistrationRecoveryProbe = fileRegistrationRecoveryProbe;
             _fileRenameRecoveryProbe = fileRenameRecoveryProbe;
+            _upgradeSettings = upgradeSettings;
         }
 
         public async Task<RootFolder?> GetDefaultAsync()
@@ -85,6 +88,12 @@ namespace Listenarr.Application.Audiobooks.RootFolders
             if (conflict != null)
             {
                 throw new InvalidOperationException(BuildRootFolderConflictMessage(conflict));
+            }
+
+            if (_upgradeSettings != null && await _upgradeSettings.FindOverlappingBinAsync(root.Path) is { } bin)
+            {
+                throw new InvalidOperationException(
+                    $"Root folder path overlaps the recycle bin folder '{bin}', which is emptied automatically. Change one of them first.");
             }
 
             await CaptureInitialDirectoryObjectIdentityAsync(root);

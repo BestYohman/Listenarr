@@ -7,8 +7,10 @@ on:
     branches: [ 'feature/sonarr-style-upgrades' ]
   workflow_dispatch:
 
+# Package scripts from npm and NuGet run in most of these jobs, so only the two short jobs that have to
+# write to the repository are allowed to, and they run none.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: fork-windows-${{ github.ref }}
@@ -24,6 +26,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -46,20 +50,18 @@ jobs:
           set -o pipefail
           dotnet build listenarr.slnx -c Release 2>&1 | tee /tmp/build.log || {
             grep -E ': error ' /tmp/build.log | sed -E 's#^.*/listenarr/##I' | sort -u | head -9 | sed 's/^/::error::/'; exit 1; }
-      - name: Keep formatting and generated API types in step
-        env:
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      - name: Tidy formatting and generated API types
         run: |
           dotnet format listenarr.slnx --no-restore --verbosity minimal
           (cd fe && npm run format:prettier --silent && npm run api-types:generate)
-          if ! git diff --quiet; then
-            git diff --stat
-            git commit -qam "Update formatting and generated API types"
-            git push || echo "::warning::The branch moved on, so the tidy-up was not saved"
-          fi
+          git diff --stat
+          git diff --binary > /tmp/tidy.patch
+      - name: Pass on the tidy-up
+        uses: actions/upload-artifact@v4
+        with:
+          name: tidy
+          path: /tmp/tidy.patch
+          retention-days: 1
       - name: Backend tests
         if: ${{ !cancelled() }}
         shell: bash
@@ -77,11 +79,42 @@ jobs:
           npm test 2>&1 | tee /tmp/fe.log || {
             grep -E 'FAIL|AssertionError|TypeError' /tmp/fe.log | sort -u | head -9 | sed 's/^/::error::/'; exit 1; }
 
+  tidy:
+    name: Save the tidy-up
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        id: patch
+        continue-on-error: true
+        with:
+          name: tidy
+          path: /tmp/tidy
+      - name: Commit it
+        if: ${{ steps.patch.outcome == 'success' }}
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          if [ -s /tmp/tidy/tidy.patch ]; then
+            git apply --index /tmp/tidy/tidy.patch
+            git commit -qm "Update formatting and generated API types"
+            git push || echo "::warning::The branch moved on, so the tidy-up was not saved"
+          fi
+
   browser:
     name: Browser tests with a real app
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
@@ -102,6 +135,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -113,18 +148,40 @@ jobs:
         run: |
           set -eo pipefail
           trap 'echo "::error::Stopped at: $BASH_COMMAND"; { grep -E "error|rror:" /tmp/publish.log || true; } | sort -u | head -6 | sed "s/^/::error::/"' ERR
+          # Shown in the app, so it is clear which build is running.
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' listenarr.api/Listenarr.Api.csproj)-upgrades.${{ github.run_number }}"
           dotnet restore listenarr.slnx 2>&1 | tee /tmp/publish.log
           dotnet build listenarr.slnx -c Release --no-restore 2>&1 | tee /tmp/publish.log
-          dotnet publish listenarr.api/Listenarr.Api.csproj -c Release -r win-x64 --no-restore --self-contained true /p:PublishSingleFile=true -o listenarr.api/publish/win-x64 2>&1 | tee /tmp/publish.log
+          dotnet publish listenarr.api/Listenarr.Api.csproj -c Release -r win-x64 --no-restore --self-contained true /p:PublishSingleFile=true "/p:InformationalVersion=$version" /p:IncludeSourceRevisionInInformationalVersion=false -o listenarr.api/publish/win-x64 2>&1 | tee /tmp/publish.log
           test -f listenarr.api/publish/win-x64/Listenarr.Api.exe
           test -f listenarr.api/publish/win-x64/ffprobe.exe
           test -f listenarr.api/publish/win-x64/wwwroot/index.html
           mkdir -p out
-          mv listenarr.api/publish/win-x64 out/listenarr-win-x64
-          cp LICENSE FORK.md out/listenarr-win-x64/
+          cp LICENSE FORK.md listenarr.api/publish/win-x64/
+          # The files are at the top of the zip, as in the official one, so unzipping over an existing
+          # install updates it instead of adding a second, empty one inside it.
+          (cd listenarr.api/publish/win-x64 && zip -qr "$GITHUB_WORKSPACE/out/listenarr-upgrades-win-x64.zip" .)
           cd out
-          zip -qr listenarr-upgrades-win-x64.zip listenarr-win-x64
           sha256sum listenarr-upgrades-win-x64.zip > listenarr-upgrades-win-x64.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/
+          retention-days: 1
+
+  release:
+    name: Publish the download
+    needs: windows
+    # Every push is tested and built, but only a commit that asks for it becomes a release.
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: out
       - name: Create the download
         env:
           GH_TOKEN: ${{ github.token }}
@@ -133,4 +190,4 @@ jobs:
             out/listenarr-upgrades-win-x64.zip out/listenarr-upgrades-win-x64.zip.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Upgrade build ${{ github.run_number }}" \
-            --notes "Unofficial Windows build of this fork. See FORK.md for what it changes. Try it on copies of books first."
+            --notes "Unofficial Windows build of this fork. See FORK.md for what it changes and how to install or update. Try it on copies of books first."

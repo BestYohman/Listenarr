@@ -225,7 +225,8 @@ namespace Listenarr.Infrastructure.Downloads.Monitoring
                         ScheduleNextOrphanCleanup(client);
                     }
                 }
-                catch (DownloadClientAdapterPollingException exception)
+                // Trouble with one client must not keep the others from being polled.
+                catch (Exception exception) when (exception is DownloadClientAdapterPollingException or InvalidOperationException)
                 {
                     logger.LogWarning(exception.Message);
                     ScheduleNextClientPollOnFailure(client);

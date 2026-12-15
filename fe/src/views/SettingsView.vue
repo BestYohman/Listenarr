@@ -814,7 +814,12 @@ const saveSettings = async () => {
     // payload cannot race itself and produce a false stale-write conflict.
     const savedSettings = await configStore.saveApplicationSettings(settingsToSave)
     settings.value = savedSettings
-    toast.success('Settings', 'Settings saved successfully')
+    const replacedCopiesProblem = await generalSettingsRef.value?.saveReplacedCopies?.()
+    if (replacedCopiesProblem) {
+      toast.error('Upgrades and replaced copies were not saved', replacedCopiesProblem)
+    } else {
+      toast.success('Settings', 'Settings saved successfully')
+    }
     // If user toggled the authEnabled, attempt to save to startup config
     try {
       // Refuse to post a startup config that was never loaded. The body posted here is

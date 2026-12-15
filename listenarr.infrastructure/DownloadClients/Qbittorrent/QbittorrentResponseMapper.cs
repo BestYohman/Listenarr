@@ -50,7 +50,7 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                 Status = status,
                 Progress = progress,
                 Size = size,
-                Downloaded = downloaded,
+                Downloaded = VerifiedBytes(torrent, state, size, downloaded, progress),
                 DownloadSpeed = dlspeed,
                 Eta = eta >= 8640000 ? null : eta,
                 DownloadClient = client.Name,
@@ -62,6 +62,7 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                 Ratio = ratio,
                 CanPause = status == "downloading" || status == "queued",
                 CanRemove = true,
+                ErrorMessage = ProblemOf(state),
                 RemotePath = savePath,
                 LocalPath = savePath,
                 SourceFiles = TorrentClientPathMapper.BuildQbittorrentSourceFiles(savePath, files),
@@ -159,8 +160,10 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                 "forcedUP" => DownloadItemStatus.Downloading,
                 "checkingResumeData" => DownloadItemStatus.Downloading,
                 "moving" => DownloadItemStatus.Downloading,
-                "error" => DownloadItemStatus.Failed,
-                "missingFiles" => DownloadItemStatus.Failed,
+                // A full or unplugged disk, which says nothing about the torrent. Calling it failed would
+                // have it removed and its release blocked.
+                "error" => DownloadItemStatus.Warning,
+                "missingFiles" => DownloadItemStatus.Warning,
                 _ => DownloadItemStatus.Warning
             };
 
@@ -192,14 +195,41 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                 "forcedUP" => "seeding",
                 "checkingResumeData" => "downloading",
                 "moving" => "downloading",
-                "error" => "failed",
-                "missingFiles" => "failed",
+                "error" => "paused",
+                "missingFiles" => "paused",
                 _ => "unknown"
             };
 
             return progress >= 100.0 && (status == "seeding" || state is "uploading" or "stalledUP" or "checkingUP" or "forcedUP" or "stoppedUP" or "pausedUP")
                 ? "completed"
                 : status;
+        }
+
+        private static string? ProblemOf(string state) => state switch
+        {
+            "error" => "qBittorrent has stopped this torrent because of an error, often a full disk. Fix it there and it will carry on.",
+            "missingFiles" => "qBittorrent cannot find this torrent's files. Check that the disk they are on is connected.",
+            _ => null
+        };
+
+        /// <summary>
+        /// Bytes that are complete and in place. "downloaded" counts everything received, including pieces
+        /// thrown away and fetched again, so it can pass the full size before the torrent is finished.
+        /// </summary>
+        private static long VerifiedBytes(
+            Dictionary<string, JsonElement> torrent,
+            string state,
+            long size,
+            long downloaded,
+            double progress)
+        {
+            var left = GetNullableInt64(torrent, "amount_left");
+            var complete = left is >= 0
+                ? Math.Max(0, size - left.Value)
+                : progress >= 100 ? downloaded : Math.Min(downloaded, (long)(size * progress / 100));
+            // Files being moved to their final folder, checked or missing cannot be imported yet.
+            var settled = state is not ("moving" or "checkingDL" or "checkingResumeData" or "error" or "missingFiles");
+            return settled || size <= 0 ? complete : Math.Min(complete, size - 1);
         }
 
         private static string GetString(Dictionary<string, JsonElement> values, string key, string defaultValue = "")

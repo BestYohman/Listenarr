@@ -17,10 +17,13 @@
  */
 
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Listenarr.Infrastructure.Configuration.Upgrades;
 using Listenarr.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Listenarr.Infrastructure.Downloads.Import
@@ -34,24 +37,30 @@ namespace Listenarr.Infrastructure.Downloads.Import
     /// cycle. Everything goes in a "Listenarr" subfolder and only folders carrying this class's own
     /// marker are ever deleted, so a bin shared with other tools is safe.
     /// </summary>
-    public sealed class ReplacedReleaseRecycler(
+    public sealed partial class ReplacedReleaseRecycler(
         IDbContextFactory<ListenArrDbContext> dbFactory,
         IUpgradeSettingsStore settingsStore,
         IAudiobookOperationCoordinator audiobookOperations,
         IFilesystemMutationCoordinator filesystemMutations,
         ILibraryFilesystemReadiness filesystemReadiness,
-        ILogger<ReplacedReleaseRecycler> logger) : IReplacedReleaseRecycler
+        ILogger<ReplacedReleaseRecycler> logger,
+        IMoveQueueService? moves = null) : IReplacedReleaseRecycler
     {
-        public const string BinFolderName = "Listenarr";
+        public const string BinFolderName = RecycleBinPaths.FolderName;
         public const string MarkerFileName = "replaced-copy.json";
         private const string UpgradeEvent = "ReleaseUpgraded";
         private const string RecycledProperty = "RecycledTo";
         private readonly HashSet<int> _reported = [];
+        private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
 
-        private sealed record OldFile(string Path, string Temporary);
+        private const string DestinationProperty = "RecyclingTo";
+        private const string UpgradePrefix = ".listenarr-upgrade-";
+
+        private sealed record OldFile(string Path, string Temporary, long Length = 0, string? Digest = null);
         private sealed record UpgradeRecord(int Book, string Root, OldFile[] Old);
         private sealed record Marker(int AudiobookId, string? Title, DateTime RecycledAtUtc, MarkerFile[] Files);
         private sealed record MarkerFile(string OriginalPath, string StoredAs);
+        private sealed record PlannedFile(string? Backup, string Target, OldFile File, MarkerFile Record);
 
         public async Task RunCycleAsync(CancellationToken cancellationToken = default)
         {
@@ -63,6 +72,18 @@ namespace Listenarr.Infrastructure.Downloads.Import
 
             await filesystemReadiness.WaitUntilReadyAsync(cancellationToken);
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+            // Checked every time and not only when the setting is saved: a library folder can be added
+            // over a bin later, and from then on nothing here may move or delete.
+            var libraries = await db.RootFolders.AsNoTracking().Select(root => root.Path).ToListAsync(cancellationToken);
+            var bins = settings.RecycleBinPaths
+                .Where(bin => !libraries.Any(library => RecycleBinPaths.Overlap(bin, library)))
+                .ToList();
+            foreach (var bin in settings.RecycleBinPaths.Except(bins).Where(bin => _refused.Add(bin)))
+            {
+                logger.LogWarning("Recycle bin folder {Bin} overlaps a library folder, so it is not used", LogRedaction.SanitizeFilePath(bin));
+            }
+
             var marker = $"\"{RecycledProperty}\"";
             var pending = await db.History
                 .Where(entry => entry.EventType == UpgradeEvent && entry.Data != null && !entry.Data.Contains(marker))
@@ -72,10 +93,11 @@ namespace Listenarr.Infrastructure.Downloads.Import
             {
                 try
                 {
-                    await RecycleAsync(db, entry, settings, cancellationToken);
+                    await RecycleAsync(db, entry, bins, cancellationToken);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or DbUpdateException)
+                catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException or StackOverflowException))
                 {
+                    // One book's trouble must not hold up the rest or the cleanup below.
                     if (_reported.Add(entry.Id))
                     {
                         logger.LogWarning(ex, "Could not move the replaced copy of '{Title}' to the recycle bin; it stays beside the book and will be tried again", entry.AudiobookTitle);
@@ -85,11 +107,11 @@ namespace Listenarr.Infrastructure.Downloads.Import
 
             if (settings.RecycleBinCleanupDays > 0)
             {
-                RemoveExpired(settings, DateTime.UtcNow.AddDays(-settings.RecycleBinCleanupDays), cancellationToken);
+                await RemoveExpiredAsync(db, bins, DateTime.UtcNow.AddDays(-settings.RecycleBinCleanupDays), cancellationToken);
             }
         }
 
-        private async Task RecycleAsync(ListenArrDbContext db, History entry, UpgradeSettings settings, CancellationToken ct)
+        private async Task RecycleAsync(ListenArrDbContext db, History entry, IReadOnlyList<string> bins, CancellationToken ct)
         {
             var upgrade = JsonSerializer.Deserialize<UpgradeRecord>(entry.Data!);
             if (upgrade?.Old is not { Length: > 0 } || string.IsNullOrWhiteSpace(upgrade.Root))
@@ -100,90 +122,180 @@ namespace Listenarr.Infrastructure.Downloads.Import
             await filesystemMutations.ExecuteExclusiveAsync(
                 outer => audiobookOperations.ExecuteExclusiveAsync(upgrade.Book, async inner =>
                 {
-                    var (destination, moved) = Move(entry, upgrade, settings);
-                    if (destination == null)
+                    if (moves != null)
                     {
-                        return;
+                        // A queued move has listed this book's files; taking one away would make it fail.
+                        await moves.EnsureFilesystemMutationAllowedAsync(upgrade.Book, inner);
                     }
 
-                    var data = JsonNode.Parse(entry.Data!)!.AsObject();
-                    data[RecycledProperty] = moved > 0 ? destination : "missing";
-                    entry.Data = data.ToJsonString();
-                    entry.Message = moved > 0
-                        ? $"Previous copy moved to {destination}"
-                        : "Previous copy is no longer beside the book.";
-                    await db.SaveChangesAsync(inner);
+                    await StoreAsync(db, entry, upgrade, bins, inner);
                 }, outer),
                 ct);
         }
 
-        /// <summary>The folder used and how many files are in it, or a null folder to try again later.</summary>
-        private (string? Destination, int Stored) Move(History entry, UpgradeRecord upgrade, UpgradeSettings settings)
+        private async Task StoreAsync(
+            ListenArrDbContext db,
+            History entry,
+            UpgradeRecord upgrade,
+            IReadOnlyList<string> bins,
+            CancellationToken ct)
         {
-            var bin = ChooseBin(settings.RecycleBinPaths, upgrade.Root);
-            if (bin == null)
+            var book = await db.Audiobooks.AsNoTracking()
+                .Where(candidate => candidate.Id == upgrade.Book)
+                .Select(candidate => new { candidate.BasePath })
+                .SingleOrDefaultAsync(ct);
+            var data = JsonNode.Parse(entry.Data!)!.AsObject();
+            var destination = data[DestinationProperty]?.GetValue<string>();
+            if (destination == null || !bins.Any(bin => RecycleBinPaths.IsSameOrInside(destination, Path.Combine(bin, BinFolderName))))
             {
-                if (_reported.Add(entry.Id))
+                var bin = ChooseBin(bins, upgrade.Root);
+                if (bin == null)
                 {
-                    logger.LogWarning("No recycle bin folder can be reached for '{Title}'; its replaced copy stays beside the book", entry.AudiobookTitle);
-                }
-                return (null, 0);
-            }
-
-            var destination = Path.Combine(bin, BinFolderName, FolderName(entry));
-            var planned = new List<(string Backup, string Target, MarkerFile Record)>();
-            foreach (var old in upgrade.Old)
-            {
-                // These names come from a database row, so they are checked before any file is touched.
-                var relative = Path.GetRelativePath(upgrade.Root, old.Path);
-                if (Path.IsPathRooted(relative) || relative.StartsWith("..", StringComparison.Ordinal)
-                    || Path.GetFileName(old.Temporary) != old.Temporary
-                    || !old.Temporary.StartsWith(".listenarr-upgrade-", StringComparison.Ordinal)
-                    || !old.Temporary.EndsWith(".bak", StringComparison.Ordinal))
-                {
-                    throw new IOException("The upgrade history names an unexpected file.");
+                    if (_reported.Add(entry.Id))
+                    {
+                        logger.LogWarning("No recycle bin folder can be reached for '{Title}'; its replaced copy stays beside the book", entry.AudiobookTitle);
+                    }
+                    return;
                 }
 
-                planned.Add((
-                    Path.Combine(Path.GetDirectoryName(old.Path)!, old.Temporary),
-                    Path.Combine(destination, relative),
-                    new MarkerFile(old.Path, relative)));
+                destination = Path.Combine(bin, BinFolderName, FolderName(entry));
             }
 
-            if (!planned.Any(file => File.Exists(file.Backup) || File.Exists(file.Target)))
+            var planned = upgrade.Old.Select(old => Plan(old, upgrade.Root, book?.BasePath, destination)).ToList();
+            if (!planned.Any(file => file.Backup != null || File.Exists(file.Target)))
             {
-                // An unreachable drive looks the same as a missing file, so only believe the second
-                // when the book's folder can be seen.
-                return Directory.Exists(upgrade.Root) ? (destination, 0) : (null, 0);
+                // An unplugged drive looks the same as a missing file, so only believe the second when
+                // the book's folder can be seen, or when the book is gone and the folder above can.
+                var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(upgrade.Root));
+                if (Directory.Exists(upgrade.Root) || book == null && Directory.Exists(parent))
+                {
+                    data[RecycledProperty] = "missing";
+                    entry.Data = data.ToJsonString();
+                    entry.Message = "Previous copy is no longer beside the book.";
+                    await db.SaveChangesAsync(ct);
+                }
+                return;
             }
+
+            // Written down first, so a second attempt continues in the same place.
+            data[DestinationProperty] = destination;
+            entry.Data = data.ToJsonString();
+            await db.SaveChangesAsync(ct);
 
             Directory.CreateDirectory(destination);
             var markerPath = Path.Combine(destination, MarkerFileName);
             if (!File.Exists(markerPath))
             {
-                File.WriteAllText(markerPath, JsonSerializer.Serialize(new Marker(
-                    upgrade.Book, entry.AudiobookTitle, DateTime.UtcNow, [.. planned.Select(file => file.Record)])));
+                var partial = markerPath + ".partial";
+                await File.WriteAllTextAsync(partial, JsonSerializer.Serialize(new Marker(
+                    upgrade.Book, entry.AudiobookTitle, DateTime.UtcNow, [.. planned.Select(file => file.Record)])), ct);
+                File.Move(partial, markerPath, overwrite: true);
             }
 
-            foreach (var (backup, target, _) in planned)
+            foreach (var file in planned.Where(file => file.Backup != null))
             {
-                if (File.Exists(backup) && !File.Exists(target))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    File.Move(backup, target);
-                }
+                Directory.CreateDirectory(Path.GetDirectoryName(file.Target)!);
+                await MoveFileAsync(file.Backup!, file.Target, file.File.Length, file.File.Digest,
+                    string.Equals(Path.GetPathRoot(file.Backup), Path.GetPathRoot(file.Target), StringComparison.OrdinalIgnoreCase), ct);
             }
 
+            var stored = planned.Count(file => File.Exists(file.Target));
+            data.Remove(DestinationProperty);
+            data[RecycledProperty] = destination;
+            entry.Data = data.ToJsonString();
+            entry.Message = stored == planned.Count
+                ? $"Previous copy moved to {destination}"
+                : $"Previous copy moved to {destination}, but only {stored} of its {planned.Count} files were still there.";
+            await db.SaveChangesAsync(ct);
             logger.LogInformation("Moved the replaced copy of '{Title}' to {Destination}", entry.AudiobookTitle, destination);
-            return (destination, planned.Count);
+        }
+
+        private static PlannedFile Plan(OldFile old, string root, string? currentRoot, string destination)
+        {
+            // These names come from a database row, so they are checked before any file is touched.
+            var relative = Path.GetRelativePath(root, old.Path);
+            if (Path.IsPathRooted(relative) || relative.StartsWith("..", StringComparison.Ordinal)
+                || Path.GetFileName(old.Temporary) != old.Temporary
+                || !old.Temporary.StartsWith(UpgradePrefix, StringComparison.Ordinal)
+                || !old.Temporary.EndsWith(".bak", StringComparison.Ordinal))
+            {
+                throw new IOException("The upgrade history names an unexpected file.");
+            }
+
+            var folder = Path.GetDirectoryName(relative) ?? string.Empty;
+            // The book may have been moved or renamed since, taking the hidden copy along.
+            var backup = new[] { root, currentRoot }
+                .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
+                .Select(candidate => Path.Combine(candidate!, folder, old.Temporary))
+                .FirstOrDefault(File.Exists);
+            return new PlannedFile(backup, Path.Combine(destination, relative), old, new MarkerFile(old.Path, relative));
+        }
+
+        /// <summary>
+        /// Move one file into the bin. Within a drive that is a rename. Between drives it is a copy, which
+        /// can be cut off, so the original goes only once the copy has been read back and matches.
+        /// </summary>
+        internal static async Task MoveFileAsync(
+            string backup,
+            string target,
+            long length,
+            string? digest,
+            bool sameDrive,
+            CancellationToken ct)
+        {
+            if (File.Exists(target))
+            {
+                // Left by an attempt that was cut off before it removed the original.
+                if (await MatchesAsync(target, length, digest, ct))
+                {
+                    File.Delete(backup);
+                    return;
+                }
+
+                File.Delete(target);
+            }
+
+            if (sameDrive)
+            {
+                File.Move(backup, target);
+                return;
+            }
+
+            var partial = target + ".partial";
+            await using (var read = new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, useAsync: true))
+            await using (var write = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 131072, useAsync: true))
+            {
+                await read.CopyToAsync(write, ct);
+                write.Flush(flushToDisk: true);
+            }
+
+            if (!await MatchesAsync(partial, length, digest, ct))
+            {
+                File.Delete(partial);
+                throw new IOException("The copy in the recycle bin did not match the original, so the original was kept.");
+            }
+
+            File.Move(partial, target);
+            File.Delete(backup);
+        }
+
+        private static async Task<bool> MatchesAsync(string path, long length, string? digest, CancellationToken ct)
+        {
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, useAsync: true);
+            return file.Length == length
+                && string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(file, ct)), digest, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string? ChooseBin(IReadOnlyList<string> bins, string root)
         {
-            var reachable = bins.Where(Directory.Exists).ToList();
-            return reachable.FirstOrDefault(bin => string.Equals(
-                    Path.GetPathRoot(bin), Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase))
-                ?? reachable.FirstOrDefault();
+            // With a bin on the book's own drive, wait for it: the old copy is safe where it is, and
+            // sending it across drives instead would be a slow copy nobody asked for.
+            var sameDrive = bins.FirstOrDefault(bin => string.Equals(
+                Path.GetPathRoot(bin), Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase)
+                && (Directory.Exists(bin) || Path.GetPathRoot(bin) != "/"));
+            return sameDrive != null
+                ? Directory.Exists(sameDrive) ? sameDrive : null
+                : bins.FirstOrDefault(Directory.Exists);
         }
 
         private static string FolderName(History entry)
@@ -193,55 +305,33 @@ namespace Listenarr.Infrastructure.Downloads.Import
             title = title.Length > 80 ? title[..80] : title;
             return string.Create(CultureInfo.InvariantCulture, $"{entry.Timestamp:yyyy-MM-dd HHmm} {title.Trim(' ', '.')} ({entry.Id})");
         }
-
-        private void RemoveExpired(UpgradeSettings settings, DateTime cutoffUtc, CancellationToken ct)
-        {
-            foreach (var bin in settings.RecycleBinPaths)
-            {
-                var folder = new DirectoryInfo(Path.Combine(bin, BinFolderName));
-                if (!folder.Exists || folder.LinkTarget != null)
-                {
-                    continue;
-                }
-
-                foreach (var stored in folder.EnumerateDirectories())
-                {
-                    ct.ThrowIfCancellationRequested();
-                    try
-                    {
-                        var markerPath = Path.Combine(stored.FullName, MarkerFileName);
-                        if (stored.LinkTarget != null || !File.Exists(markerPath))
-                        {
-                            continue;
-                        }
-
-                        var marker = JsonSerializer.Deserialize<Marker>(File.ReadAllText(markerPath));
-                        if (marker == null || marker.RecycledAtUtc == default || marker.RecycledAtUtc > cutoffUtc)
-                        {
-                            continue;
-                        }
-
-                        stored.Delete(recursive: true);
-                        logger.LogInformation("Deleted the replaced copy in {Folder} after its keep period", stored.FullName);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-                    {
-                        logger.LogWarning(ex, "Could not clean up {Folder} in the recycle bin", stored.FullName);
-                    }
-                }
-            }
-        }
     }
 
     public sealed class ReplacedReleaseRecyclerService(
         IReplacedReleaseRecycler recycler,
+        IServiceScopeFactory scopeFactory,
+        IFilesystemMutationCoordinator filesystemMutations,
+        ILibraryFilesystemReadiness filesystemReadiness,
         IWorkerCycleRunner cycleRunner) : BackgroundService
     {
         protected override Task ExecuteAsync(CancellationToken stoppingToken) => cycleRunner.RunPeriodicAsync(
             nameof(ReplacedReleaseRecyclerService),
             TimeSpan.FromMinutes(1),
             () => TimeSpan.FromMinutes(2),
-            recycler.RunCycleAsync,
+            RunAsync,
             stoppingToken);
+
+        private async Task RunAsync(CancellationToken cancellationToken)
+        {
+            await filesystemReadiness.WaitUntilReadyAsync(cancellationToken);
+            using (var scope = scopeFactory.CreateScope())
+            {
+                // A swap runs under this same lock, so any record found here was left by one that was cut off.
+                var imports = scope.ServiceProvider.GetRequiredService<IImportFinalizationService>();
+                await filesystemMutations.ExecuteExclusiveAsync(imports.RecoverReplacementsAsync, cancellationToken);
+            }
+
+            await recycler.RunCycleAsync(cancellationToken);
+        }
     }
 }

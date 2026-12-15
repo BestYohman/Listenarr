@@ -30,7 +30,8 @@ public sealed class ImportDestinationPlanner(
         string destination,
         ISet<string> usedDestinations,
         FileSystemPathSemantics destinationSemantics,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlySet<string>? releasedPaths = null)
     {
         sourceProof.Validate();
         if (destinationSemantics.CaseSensitivity == FileSystemCaseSensitivity.Unknown)
@@ -54,7 +55,8 @@ public sealed class ImportDestinationPlanner(
                             ? StringComparison.Ordinal
                             : StringComparison.OrdinalIgnoreCase)
                 })
-                .Where(candidate => candidate.Suffix.HasValue)
+                // A copy being replaced gives up its names, so the new one need not take "Book (1)".
+                .Where(candidate => candidate.Suffix.HasValue && releasedPaths?.Contains(candidate.Path) != true)
                 .OrderBy(candidate => candidate.Suffix)
                 .ToArray()
             : [];

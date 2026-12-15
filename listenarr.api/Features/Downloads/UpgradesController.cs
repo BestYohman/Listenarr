@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+using Listenarr.Api.Attributes;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Listenarr.Api.Features.Downloads;
@@ -24,6 +25,7 @@ namespace Listenarr.Api.Features.Downloads;
 [ApiController]
 [Route("api/v{version:apiVersion}/upgrades")]
 [Tags("Upgrades")]
+[RequireAdminOrApiKey]
 public class UpgradesController(IUpgradeSettingsStore settingsStore) : ControllerBase
 {
     [HttpGet("settings")]

@@ -179,24 +179,73 @@ namespace Listenarr.Application.Configuration.Core
                     return;
                 }
 
-                var json = _fileSystem.ReadAllText(_configPath);
-                _config = JsonSerializer.Deserialize<StartupConfig>(json, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
+                _config = Parse(_configPath);
 
                 // Auto-generate API key if missing from existing config
-                if (_config != null && string.IsNullOrWhiteSpace(_config.ApiKey))
+                if (string.IsNullOrWhiteSpace(_config.ApiKey))
                 {
                     _config.ApiKey = GenerateApiKey();
                     SaveConfigFile(_config); // Save the updated config with new API key
                     _logger.LogInformation("Auto-generated API key for existing configuration");
                 }
+                else if (!_fileSystem.FileExists(BackupPath))
+                {
+                    SaveBackup(_config);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
             {
                 _logger.LogError(ex, "Failed to load startup config from {Path}", _configPath);
-                _config = new StartupConfig();
+                _config = RecoverConfig();
+            }
+        }
+
+        private string BackupPath => _configPath + ".bak";
+
+        private StartupConfig Parse(string path) =>
+            JsonSerializer.Deserialize<StartupConfig>(_fileSystem.ReadAllText(path), new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            }) ?? throw new JsonException("The settings file is empty.");
+
+        /// <summary>
+        /// What to run with when the settings file is damaged. Guessing must never open the app up: the
+        /// last good copy is used but only from this computer, and without one a login is required.
+        /// </summary>
+        private StartupConfig RecoverConfig()
+        {
+            try
+            {
+                if (_fileSystem.FileExists(BackupPath))
+                {
+                    var saved = Parse(BackupPath);
+                    saved.AllowNetworkAccessWithoutLogin = false;
+                    _logger.LogError(
+                        "{Path} is damaged. Using the last good copy until it is fixed. If no login is set, only this computer can open Listenarr",
+                        _configPath);
+                    return saved;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
+            {
+                _logger.LogError(ex, "The last good copy of the startup config could not be read either");
+            }
+
+            _logger.LogError(
+                "{Path} is damaged and there is no good copy, so a login is required until it is fixed. Correct the file, or rename it to start again with default settings",
+                _configPath);
+            return new StartupConfig { AuthenticationRequired = "true", AllowNetworkAccessWithoutLogin = false };
+        }
+
+        private void SaveBackup(StartupConfig config)
+        {
+            try
+            {
+                _fileSystem.WriteAllText(BackupPath, JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
+            {
+                _logger.LogWarning(ex, "Could not keep a spare copy of the startup config");
             }
         }
 
@@ -204,6 +253,8 @@ namespace Listenarr.Application.Configuration.Core
 
         public bool IsAuthenticationRequired()
             => (_config ?? new StartupConfig()).IsAuthenticationEnabled();
+
+        public bool IsLocalOnly() => _config?.IsLocalOnly() == true;
 
         public string GetEffectiveApiVersion(string? requestedApiVersion = null)
             => NormalizeApiVersion(_config?.ApiVersion, requestedApiVersion);
@@ -229,6 +280,7 @@ namespace Listenarr.Application.Configuration.Core
                 // Update in-memory config first so callers observe the change immediately.
                 // If the file write fails we revert to the previous config to avoid
                 // leaving the service in an inconsistent in-memory state.
+                config.AllowNetworkAccessWithoutLogin ??= previous?.AllowNetworkAccessWithoutLogin;
                 _config = config;
 
                 // Accept whatever value the caller provides for AuthenticationRequired.
@@ -275,6 +327,9 @@ namespace Listenarr.Application.Configuration.Core
                 // Authentication: Set to "true" to require login, "false" for open access
                 // When enabled, browser clients authenticate via secure session cookies
                 AuthenticationRequired = "false",
+                // Until then only this computer gets in. A container sees every visitor as another
+                // device, and its ports are opened deliberately, so it is left reachable.
+                AllowNetworkAccessWithoutLogin = IsRunningInContainer(),
                 UpdateMechanism = "BuiltIn",
                 LaunchBrowser = true,
                 Branch = "main",
@@ -294,6 +349,10 @@ namespace Listenarr.Application.Configuration.Core
             };
         }
 
+        private static bool IsRunningInContainer() =>
+            bool.TryParse(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), out var dotnet) && dotnet
+            || bool.TryParse(Environment.GetEnvironmentVariable("DOCKER_ENV"), out var docker) && docker;
+
         private static string GenerateApiKey()
         {
             var bytes = new byte[32];
@@ -310,7 +369,7 @@ namespace Listenarr.Application.Configuration.Core
             {
                 SaveConfigFile(_config);
                 _logger.LogInformation("Default config.json created at {Path}", _configPath);
-                _logger.LogInformation("Authentication is DISABLED by default. Set 'AuthenticationRequired' to 'true' in config.json to enable secure login.");
+                _logger.LogInformation("No login is set yet, so only this computer can open Listenarr. Turn on the login in Settings to use it from other devices.");
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
             {
@@ -350,6 +409,7 @@ namespace Listenarr.Application.Configuration.Core
             {
                 _fileSystem.WriteAllText(safeConfigPath, json);
                 _logger.LogInformation("[StartupConfigService] Config write succeeded for {Path}", safeConfigPath);
+                SaveBackup(config);
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
             {

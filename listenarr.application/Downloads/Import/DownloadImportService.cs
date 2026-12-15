@@ -133,7 +133,7 @@ namespace Listenarr.Application.Downloads.Import
                 var planByPath = plannedAudioFiles.ToDictionary(p => p.FullPath, sourcePathComparer);
                 var diskNumbersForNaming = MultiFileImportPlanner.BuildStableNamingNumbers(plannedAudioFiles, p => p.DiskNumberHint, sourcePathComparer);
                 var chapterNumbersForNaming = MultiFileImportPlanner.BuildStableNamingNumbers(plannedAudioFiles, p => p.ChapterNumberHint, sourcePathComparer);
-                var isMultiFileBatch = plannedAudioFiles.Count > 1;
+                var isMultiFileBatch = plannedAudioFiles.Count > 1 || options?.FirstImportFileCount > 1;
                 var usedDestinations = new HashSet<string>(destinationSemantics.Comparer);
                 var orderedFiles = plannedAudioFiles.Select(p => p.FullPath)
                     .Concat(sourceFiles.Where(f => !planByPath.ContainsKey(f)))
@@ -152,7 +152,10 @@ namespace Listenarr.Application.Downloads.Import
                     // Only the worker has a durable job to journal a replacement. Standalone
                     // publication and recovery calls must never retire an existing release.
                     var replacing = options?.ProcessingJob != null && plannedAudioFiles.Count > 0 &&
-                        audiobook.Files is { Count: > 0 } && recoveredResults.Count == 0;
+                        audiobook.Files is { Count: > 0 } && recoveredResults.Count == 0 &&
+                        // Finishing an interrupted first import adds the missing parts. Comparing the
+                        // release with its own half-copied files would reject it or throw those away.
+                        options.FirstImportFileCount == 0;
                     var approved = replacing && options!.ReplacementApproved;
                     List<UpgradeFile> upgrades = [], originals = [];
                     if (ResolveBestExistingQuality(audiobook, profile) is { } existing)
@@ -197,13 +200,14 @@ namespace Listenarr.Application.Downloads.Import
                     if (replacing)
                     {
                         originals = await InspectOriginalsAsync(audiobook, settings.EnableMetadataProcessing, ct);
-                        if (!CanReplace(originals, [.. inspected.Values.Select(x => x.Metadata)], profile, options, approved))
+                        if (!CanReplace(audiobook, originals, [.. inspected.Values.Select(x => x.Metadata)], profile, options, approved))
                         {
                             return [.. orderedFiles.Select(path => ImportResult.QualitySkip(
                                 "Batch skipped because the entire release is not a strict quality upgrade", path))];
                         }
                     }
 
+                    var releasedPaths = originals.Select(file => file.Source).ToHashSet(destinationSemantics.Comparer);
                     foreach (var file in orderedFiles)
                     {
                         if (replacing && !FileUtils.IsAudioFile(file)) continue;
@@ -214,91 +218,11 @@ namespace Listenarr.Application.Downloads.Import
                                 ct);
                         if (!FileUtils.IsAudioFile(file))
                         {
-                            var hasSuccessfulAudioImport = results.Any(r => r.Success && !string.IsNullOrWhiteSpace(r.FinalPath) && !string.IsNullOrWhiteSpace(r.SourcePath) && FileUtils.IsAudioFile(r.SourcePath!));
-                            if (!hasSuccessfulAudioImport || string.IsNullOrWhiteSpace(audiobook.BasePath))
-                            {
-                                results.Add(ImportResult.Skipped(
-                                    "No successful audio import in batch",
-                                    file));
-                                logger.LogDebug("ImportFilesFromDirectory: Skipping companion file {File} because no successful audio import was recorded for the batch", file);
-                                continue;
-                            }
-
-                            try
-                            {
-                                var companionPlaced = ImportCompanionDestinationResolver.TryResolveRelativeDestination(companionSourceRoots, file, audiobook.BasePath, results, fileSourceSemantics, destinationSemantics, out var relativePath);
-                                if (!companionPlaced || !destinationPlanner.TryResolve(audiobook.BasePath, relativePath, destinationSemantics, out var destination))
-                                {
-                                    results.Add(companionPlaced ? ImportResult.ImportFailure(completedFileAction, file, audiobook.BasePath) : ImportResult.Skipped($"Companion file {Path.GetFileName(file)} has no destination inside the audiobook folder: it came from neither the batch's source directory nor an archive, and no audio file was imported from its own directory"));
-                                    logger.LogWarning("Companion import not placed inside the audiobook base path. Audiobook {AudiobookId}, Source {Source}, Placed {Placed}, Relative {Relative}, BasePath {BasePath}", audiobook.Id, file, companionPlaced, relativePath, audiobook.BasePath);
-                                    continue;
-                                }
-
-                                var sourceProof =
-                                    await ResolvePublishableSourceProofAsync(
-                                        file,
-                                        ct);
-                                if (!sourceProof.HasValue)
-                                {
-                                    results.Add(ImportResult.ImportFailure(completedFileAction, file, destination));
-                                    continue;
-                                }
-                                var destinationReservation = await destinationPlanner.PlanIdempotentOrUniqueAsync(
-                                    sourceProof.Value,
-                                    destination,
-                                    usedDestinations,
-                                    destinationSemantics,
-                                    ct);
-                                destination = destinationReservation.Path;
-                                var companionPublication =
-                                    await PerformOwnedFileActionAsync(
-                                        completedFileAction,
-                                        file,
-                                        destination,
-                                        destinationOwnershipBoundary,
-                                        destinationSemantics,
-                                        FileMoveOperationIdentity.CreateForPaths(
-                                            operationScope,
-                                            audiobook.Id,
-                                            completedFileAction,
-                                            file,
-                                            fileSourceSemantics,
-                                            sourceProof.Value,
-                                            destination,
-                                            destinationSemantics),
-                                        sourceProof.Value,
-                                        audiobook.Id,
-                                        compatibilityBatchId,
-                                        compatibilityBatchManifest,
-                                        forceCopyAndRetainSource,
-                                        ct);
-                                if (companionPublication == null)
-                                {
-                                    results.Add(ImportResult.ImportFailure(completedFileAction, file, destination));
-                                    continue;
-                                }
-
-                                ImportDestinationPlanner.Commit(destinationReservation, usedDestinations);
-                                results.Add(ImportResult.ImportSuccess(
-                                    completedFileAction,
-                                    companionPublication.EffectiveAction,
-                                    companionPublication.SourceDisposition
-                                        == FilePublicationSourceDisposition.Retained
-                                            ? ImportSourceDisposition.Retained
-                                            : companionPublication.SourceDisposition
-                                                == FilePublicationSourceDisposition.Retired
-                                                    ? ImportSourceDisposition.Retired
-                                                    : ImportSourceDisposition.Unchanged,
-                                    file,
-                                    destination,
-                                    warningCode: companionPublication.ReasonCode,
-                                    message: companionPublication.Message));
-                            }
-                            catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException or StackOverflowException))
-                            {
-                                results.Add(ImportResult.Exception(exception, file));
-                                logger.LogWarning(exception, $"Failed companion-file import {file}");
-                            }
+                            await ImportCompanionAsync(
+                                audiobook, file, results, companionSourceRoots, usedDestinations,
+                                fileSourceSemantics, destinationSemantics, destinationOwnershipBoundary,
+                                completedFileAction, operationScope, compatibilityBatchId,
+                                compatibilityBatchManifest, forceCopyAndRetainSource, ct);
                             continue;
                         }
 
@@ -358,7 +282,8 @@ namespace Listenarr.Application.Downloads.Import
                                     requestedDestination,
                                     usedDestinations,
                                     destinationSemantics,
-                                    ct);
+                                    ct,
+                                    releasedPaths);
                                 destination = destinationReservation.Path;
                                 ownership = await audiobookFileService.CheckAudiobookFileOwnershipAsync(
                                     audiobook,
@@ -406,8 +331,10 @@ namespace Listenarr.Application.Downloads.Import
                             if (replacing)
                             {
                                 if (destinationReservation.ReusesExistingFile ||
-                                    ownership.Outcome != AudiobookFileOwnershipCheckOutcome.Available)
+                                    ownership.Outcome != AudiobookFileOwnershipCheckOutcome.Available && !releasedPaths.Contains(destination))
                                     throw new InvalidOperationException("Replacement destination is occupied.");
+                                await directoryOwnershipStore.EnsureAdditiveHierarchyAsync(
+                                    Path.GetDirectoryName(destination)!, destinationOwnershipBoundary, destinationSemantics, ct);
                                 upgrades.Add(new(file, destination, sourceProof.Value, candidateMetadata!));
                                 ImportDestinationPlanner.Commit(destinationReservation, usedDestinations);
                                 continue;

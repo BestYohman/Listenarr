@@ -35,6 +35,59 @@ namespace Listenarr.Application.Search.Upgrades
     /// </summary>
     public static class UpgradeCandidatePolicy
     {
+        // Beyond this the copy on disk is incomplete, abridged, a different edition or there twice, and
+        // sizes and running times can no longer be compared with it.
+        private const double RunningTimeTolerance = 0.10;
+
+        private const string UnknownQuality = "Unknown";
+
+        /// <summary>
+        /// Why this book's copy should be left alone for now, or null when a better one may be looked
+        /// for. Asked before searching, so books that cannot be upgraded cost no indexer requests.
+        /// </summary>
+        public static string? ReasonNotToUpgrade(
+            Audiobook audiobook,
+            IReadOnlyCollection<AudiobookFile> files,
+            IReadOnlyCollection<Download> earlierDownloads)
+        {
+            ArgumentNullException.ThrowIfNull(audiobook);
+            if (files.Count == 0)
+            {
+                return null;
+            }
+
+            if (audiobook.QualityProfile is not { UpgradeAllowed: true } profile)
+            {
+                return "Upgrades are switched off in its quality profile";
+            }
+
+            var copyArrived = files.Max(file => file.CreatedAt);
+            if (earlierDownloads.Any(download => download.Status == DownloadStatus.ImportBlocked
+                && (download.GetMetadataString(Download.ReplacementReviewMetadataKey) != null
+                    || download.StartedAt > copyArrived)))
+            {
+                // Sonarr does the same: one held import stops further grabs, or every release would
+                // be downloaded and held in turn.
+                return "A downloaded copy is waiting for a decision in Activity";
+            }
+
+            var ranks = files.Select(file => QualityMatcher.RankForUpgrade(ImportQualityEvaluator.FromFile(file), profile)).ToList();
+            if (ranks.Any(rank => rank.EffectiveKbps is null))
+            {
+                return "Its existing files have not been measured yet";
+            }
+
+            if (profile.Qualities is { Count: > 0 } && ranks.Any(rank => rank.Rung == null))
+            {
+                return "Its quality profile does not list the format of the existing copy";
+            }
+
+            return RunningTime(audiobook, files) is { Listed: { } listed, Measured: { } measured }
+                && Math.Abs(measured - listed) > listed * RunningTimeTolerance
+                    ? "The existing copy's running time does not match the book, so it may be incomplete or there twice"
+                    : null;
+        }
+
         /// <summary>
         /// Replace labels that are missing or contradicted by the release's size, so scoring,
         /// selection and the download record all see the same quality.
@@ -47,11 +100,11 @@ namespace Listenarr.Application.Search.Upgrades
             ArgumentNullException.ThrowIfNull(results);
             ArgumentNullException.ThrowIfNull(audiobook);
 
-            var runtime = RuntimeSeconds(audiobook, files);
+            var (listed, measured) = RunningTime(audiobook, files);
             foreach (var result in results)
             {
-                result.Quality = ReleaseQualityEstimator.Estimate(result, runtime, audiobook.QualityProfile)
-                    ?? result.Quality;
+                var (label, ruledOut) = ReleaseQualityEstimator.Judge(result, measured ?? listed, audiobook.QualityProfile);
+                result.Quality = label ?? (ruledOut ? UnknownQuality : result.Quality);
             }
         }
 
@@ -64,35 +117,39 @@ namespace Listenarr.Application.Search.Upgrades
             ArgumentNullException.ThrowIfNull(assessment);
 
             var existing = files
-                .Select(file => QualityMatcher.Match(ImportQualityEvaluator.FromFile(file), profile))
-                .Where(match => match.IsMatch)
-                .Select(match => match.Rung!)
-                .MinBy(rung => rung.Priority);
+                .Select(file => (File: file, Rank: QualityMatcher.RankForUpgrade(ImportQualityEvaluator.FromFile(file), profile)))
+                .ToList();
+            var best = existing
+                .Where(file => file.Rank.Rung != null)
+                .OrderBy(file => Order(file.Rank))
+                .Select(file => (UpgradeRank?)file.Rank)
+                .FirstOrDefault();
+            if (!profile.UpgradeAllowed || existing.Any(file => file.Rank.Rung == null || file.Rank.EffectiveKbps == null))
+            {
+                // Without knowing what is there, nothing can be shown to be better.
+                return new(null, best?.Rung?.Quality, []);
+            }
 
-            // A failed download is the blocklist's business: it may have failed for a reason that
-            // has since been fixed, and the entry can be removed.
-            var tried = earlierDownloads
-                .Where(download => download.Status != DownloadStatus.Failed)
-                .Select(ReleaseIdentity.ForGrabbed)
-                .OfType<string>()
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
+            var sound = AverageKbps(existing);
+            var tried = AlreadyTried(earlierDownloads);
             var rejections = new List<UpgradeRejection>();
             var accepted = new List<(AutomaticCandidateScore Score, int Priority)>();
-            foreach (var candidate in assessment.Candidates.Where(candidate => !candidate.IsRejected))
+            foreach (var candidate in assessment.Candidates.Where(IsEligible))
             {
                 var release = candidate.SearchResult;
-                var priority = QualityMatcher.PriorityOf(release.Quality, profile);
-                var reason = priority is null
+                var rank = QualityMatcher.RankLabelForUpgrade(release.Quality, profile);
+                var reason = rank.Rung is not { Allowed: true }
                     ? "Quality could not be worked out from the listing"
-                    : existing != null && priority >= existing.Priority
-                        ? $"'{release.Quality}' is not better than the existing '{existing.Quality}'"
-                        : ReleaseIdentity.For(release) is { } identity && tried.Contains(identity)
-                            ? "This release was already downloaded for this book"
-                            : null;
+                    : best is { } current && Order(rank) >= Order(current)
+                        ? $"'{release.Quality}' is not better than the existing '{current.Rung!.Quality}'"
+                        : best != null && !QualityMatcher.SoundsAtLeastAsGood(rank.EffectiveKbps, sound)
+                            ? $"'{release.Quality}' would not sound as good as the existing copy"
+                            : WasTried(release, tried)
+                                ? "This release was already downloaded for this book"
+                                : null;
                 if (reason == null)
                 {
-                    accepted.Add((candidate, priority!.Value));
+                    accepted.Add((candidate, rank.Rung!.Priority));
                 }
                 else
                 {
@@ -100,28 +157,68 @@ namespace Listenarr.Application.Search.Upgrades
                 }
             }
 
-            var best = accepted
+            var chosen = accepted
                 .OrderBy(candidate => candidate.Priority)
                 .ThenByDescending(candidate => candidate.Score.TotalScore)
                 .ThenBy(candidate => candidate.Score.SearchResult.IndexerId)
                 .ThenBy(candidate => candidate.Score.SearchResult.Id, StringComparer.Ordinal)
                 .Select(candidate => candidate.Score)
                 .FirstOrDefault();
-            return new(best, existing?.Quality, rejections);
+            return new(chosen, best?.Rung?.Quality, rejections);
         }
 
-        private static double? RuntimeSeconds(Audiobook audiobook, IReadOnlyCollection<AudiobookFile> files)
+        /// <summary>
+        /// Leave out releases already downloaded for a book that still has no files. They could not be
+        /// imported, and fetching the same one every day will not change that.
+        /// </summary>
+        public static List<SearchResult> ExcludeAlreadyTried(
+            IReadOnlyCollection<SearchResult> results,
+            IReadOnlyCollection<Download> earlierDownloads)
         {
-            double? listed = audiobook.Runtime is > 0 ? audiobook.Runtime.Value * 60d : null;
-            if (files.Count == 0 || files.Any(file => file.DurationSeconds is not > 0))
+            var tried = AlreadyTried(earlierDownloads.Where(download => download.Status == DownloadStatus.ImportBlocked));
+            return tried.Count == 0 ? [.. results] : [.. results.Where(result => !WasTried(result, tried))];
+        }
+
+        // A failed download is the blocklist's business: it may have failed for a reason that has
+        // since been fixed, and the entry can be removed.
+        private static HashSet<string> AlreadyTried(IEnumerable<Download> downloads) => downloads
+            .Where(download => download.Status != DownloadStatus.Failed)
+            .Select(ReleaseIdentity.ForGrabbed)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        private static bool WasTried(SearchResult release, HashSet<string> tried) =>
+            ReleaseIdentity.For(release) is { } identity && tried.Contains(identity);
+
+        // The score takes points off for age and for a modest bitrate, so a good old torrent can end
+        // up at zero. Quality is compared properly here, so that alone is not a reason to drop one.
+        private static bool IsEligible(AutomaticCandidateScore candidate) =>
+            candidate.Identity.IsConfirmed
+            && candidate.Compatibility.IsCompatible
+            && candidate.SourceIsCurrent
+            && candidate.Quality.RejectionReasons.All(reason => reason == SearchResultScorer.NoScoreLeft);
+
+        private static int Order(UpgradeRank rank) => rank.BelowLowestRung ? int.MaxValue : rank.Rung!.Priority;
+
+        private static double? AverageKbps(IReadOnlyCollection<(AudiobookFile File, UpgradeRank Rank)> files)
+        {
+            var lossy = files.Where(file => !file.Rank.IsLossless).ToList();
+            if (lossy.Count == 0)
             {
-                return listed;
+                return double.PositiveInfinity;
             }
 
-            var measured = files.Sum(file => file.DurationSeconds!.Value);
+            var timed = lossy.All(file => file.File.DurationSeconds is > 0);
+            return lossy.Sum(file => file.Rank.EffectiveKbps!.Value * (timed ? file.File.DurationSeconds!.Value : 1))
+                / lossy.Sum(file => timed ? file.File.DurationSeconds!.Value : 1);
+        }
 
-            // Two copies left side by side by an older version would double the running time.
-            return listed is { } expected && measured > expected * 1.5 ? expected : measured;
+        private static (double? Listed, double? Measured) RunningTime(Audiobook audiobook, IReadOnlyCollection<AudiobookFile> files)
+        {
+            double? listed = audiobook.Runtime is > 0 ? audiobook.Runtime.Value * 60d : null;
+            return files.Count == 0 || files.Any(file => file.DurationSeconds is not > 0)
+                ? (listed, null)
+                : (listed, files.Sum(file => file.DurationSeconds!.Value));
         }
     }
 }

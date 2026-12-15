@@ -194,6 +194,19 @@ public class DownloadsController : ControllerBase
                 });
             }
 
+            var reviewed = download.GetMetadataString(Download.ReplacementReviewMetadataKey);
+            if (replace && string.IsNullOrEmpty(reviewed))
+            {
+                // Nothing was compared, so there is nothing to approve. Replacing here could swap a
+                // nearly complete book for the parts that were left over.
+                return Conflict(new
+                {
+                    error = "This import was not stopped by a comparison with your existing copy, so it can only be retried.",
+                    id,
+                    status = download.Status.ToString()
+                });
+            }
+
             if (download.IsBlocked() || download.Status == DownloadStatus.QualitySkipped)
             {
                 // Conditional update: a snapshot loaded above may be stale by now, and a whole-row save would
@@ -229,7 +242,7 @@ public class DownloadsController : ControllerBase
 
             if (replace)
             {
-                current.SetMetadata(Download.ReplacementApprovedMetadataKey, true);
+                current.SetMetadata(Download.ReplacementApprovedMetadataKey, reviewed!);
                 await _downloadRepository.UpdateAsync(current);
             }
 

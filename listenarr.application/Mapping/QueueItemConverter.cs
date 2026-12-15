@@ -27,6 +27,7 @@ namespace Listenarr.Application.Mapping
             }
 
             download.SetMetadata("CanBeRemoved", item.CanRemove);
+            download.ErrorMessage = item.ErrorMessage;
 
             // Contract gate: a live queue item can be valid even when some
             // telemetry is incomplete. Treat size/downloaded bytes as trusted

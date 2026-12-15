@@ -68,38 +68,42 @@ namespace Listenarr.Application.Audiobooks.Quality
             return profile;
         }
 
+        // Best first by how they sound, not by codec: an AAC file sounds about as good as an MP3 with a
+        // third more bitrate.
+        private static readonly string[] RequiredQualities =
+        [
+            "AAC 320kbps",
+            "AAC 256kbps",
+            "MP3 320kbps",
+            "MP3 256kbps",
+            "AAC 192kbps",
+            "MP3 VBR",
+            "MP3 192kbps",
+            "AAC 128kbps",
+            "MP3 128kbps",
+            "AAC 64kbps",
+            "MP3 64kbps"
+        ];
+
         private async Task EnsureProfileHasRequiredQualitiesAsync(QualityProfile profile)
         {
-            var requiredQualities = new Dictionary<string, int>
-            {
-                { "AAC 320kbps", 0 },
-                { "AAC 256kbps", 1 },
-                { "AAC 192kbps", 2 },
-                { "AAC 128kbps", 3 },
-                { "AAC 64kbps", 4 },
-                { "MP3 320kbps", 5 },
-                { "MP3 256kbps", 6 },
-                { "MP3 VBR", 7 },
-                { "MP3 192kbps", 8 },
-                { "MP3 128kbps", 9 },
-                { "MP3 64kbps", 10 }
-            };
-
+            // Only a profile with no qualities at all gets them switched on. In any other, a missing one
+            // was taken out on purpose, so it comes back unticked and last.
+            var isNew = profile.Qualities.Count == 0;
+            var next = isNew ? 0 : profile.Qualities.Max(quality => quality.Priority) + 1;
             var updated = false;
-            foreach (var (qualityName, priority) in requiredQualities)
+            foreach (var quality in RequiredQualities
+                .Where(name => !profile.Qualities.Any(existing => existing.Quality == name))
+                .ToList())
             {
-                if (!profile.Qualities.Any(q => q.Quality == qualityName))
+                profile.Qualities.Add(new QualityDefinition
                 {
-                    // Add missing quality - all enabled by default
-                    profile.Qualities.Add(new QualityDefinition
-                    {
-                        Quality = qualityName,
-                        Allowed = true,
-                        Priority = priority
-                    });
-                    updated = true;
-                    _logger.LogInformation("Added missing quality '{Quality}' to profile '{ProfileName}'", qualityName, profile.Name);
-                }
+                    Quality = quality,
+                    Allowed = isNew,
+                    Priority = next++
+                });
+                updated = true;
+                _logger.LogInformation("Added missing quality '{Quality}' to profile '{ProfileName}'", quality, profile.Name);
             }
 
             if (updated)

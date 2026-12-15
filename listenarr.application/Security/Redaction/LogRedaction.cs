@@ -126,6 +126,10 @@ namespace Listenarr.Application.Security.Redaction
             }
         }
 
+        // A tracker address can carry the passkey in its path as well as its query, so only the server is kept.
+        public static string ServerOf(string? url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var uri) ? $"{uri.Scheme}://{uri.Authority.Split('@')[^1]}" : "[invalid-url]";
+
         // Sanitize user-provided text for logging (prevent log injection)
         public static string SanitizeText(string? text, int maxLength = 200)
         {

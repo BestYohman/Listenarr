@@ -1106,6 +1106,8 @@ public sealed class BackendArchitectureTests : BaseTests
                 ".listenarr-organize-",
             ["listenarr.infrastructure/Downloads/Import/ImportFinalizationService.cs"] =
                 ".listenarr-upgrade-",
+            ["listenarr.infrastructure/Downloads/Import/ImportFinalizationService.Recovery.cs"] =
+                ".listenarr-upgrade-",
             ["listenarr.infrastructure/Downloads/Import/ReplacedReleaseRecycler.cs"] =
                 ".listenarr-upgrade-"
         };

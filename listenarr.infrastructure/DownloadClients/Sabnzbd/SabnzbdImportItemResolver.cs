@@ -104,7 +104,11 @@ namespace Listenarr.Infrastructure.DownloadClients.Sabnzbd
                 var historyUrl = requestBuilder.BuildUrl(requestContext, new Dictionary<string, string>
                 {
                     ["mode"] = "history",
-                    ["output"] = "json"
+                    ["output"] = "json",
+                    // Asked for by name. Otherwise only the newest few jobs come back, and this one may
+                    // have finished a while ago. Older servers ignore the name, hence the limit as well.
+                    ["nzo_ids"] = nzoId,
+                    ["limit"] = "500"
                 });
                 var http = httpFactory.CreateClient(clientType);
                 var historyResp = await http.GetAsync(historyUrl, ct);

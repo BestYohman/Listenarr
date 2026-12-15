@@ -17,7 +17,7 @@
 -->
 <template>
   <div class="form-section">
-    <h3><PhRecycle /> Replaced Copies</h3>
+    <h3><PhRecycle /> Upgrades and Replaced Copies</h3>
     <div class="form-body">
       <FormRow
         label="Recycle bin folders"
@@ -29,7 +29,7 @@
           v-model="paths"
           rows="3"
           spellcheck="false"
-          placeholder="F:\Books\_Deleted"
+          placeholder="F:\_Deleted"
         />
       </FormRow>
 
@@ -38,12 +38,34 @@
         label-for="recycle-bin-days"
         help="Older ones are deleted for good. 0 keeps them forever. Only copies Listenarr put there are ever deleted."
       >
-        <input id="recycle-bin-days" v-model.number="days" type="number" min="0" max="3650" />
+        <input
+          id="recycle-bin-days"
+          v-model.number="days"
+          type="number"
+          min="0"
+          max="3650"
+          step="1"
+        />
+      </FormRow>
+
+      <FormRow
+        label="Pause upgrades at this many active downloads"
+        label-for="max-active-downloads"
+        help="Scheduled searches stop looking for better copies while this many downloads are active, so a large library is not fetched all at once. 0 means no limit. Books you do not have yet are not affected."
+      >
+        <input
+          id="max-active-downloads"
+          v-model.number="maxActive"
+          type="number"
+          min="0"
+          max="100"
+          step="1"
+        />
       </FormRow>
 
       <div class="save-row">
         <button type="button" class="btn btn-primary" :disabled="saving || !loaded" @click="save">
-          {{ saving ? 'Saving...' : 'Save replaced copy settings' }}
+          {{ saving ? 'Saving...' : 'Save upgrade settings' }}
         </button>
         <span role="status" aria-live="polite" :class="['save-message', { error: failed }]">{{
           message
@@ -54,21 +76,37 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { PhRecycle } from '@phosphor-icons/vue'
 import FormRow from '@/components/settings/FormRow.vue'
 import { apiService } from '@/services/api'
+import type { UpgradeSettings } from '@/types'
 
 const paths = ref('')
 const days = ref<number | ''>(0)
+const maxActive = ref<number | ''>(5)
+const saved = ref('')
 const loaded = ref(false)
 const saving = ref(false)
 const failed = ref(false)
 const message = ref('')
 
-const show = (settings: { recycleBinPaths: string[]; recycleBinCleanupDays: number }) => {
+const entered = computed<UpgradeSettings>(() => ({
+  recycleBinPaths: paths.value
+    .split(/\r?\n/)
+    .map((path) => path.trim())
+    .filter(Boolean),
+  recycleBinCleanupDays: Number(days.value) || 0,
+  maxActiveDownloads: Number(maxActive.value) || 0,
+}))
+
+const isChanged = computed(() => loaded.value && JSON.stringify(entered.value) !== saved.value)
+
+const show = (settings: UpgradeSettings) => {
   paths.value = settings.recycleBinPaths.join('\n')
   days.value = settings.recycleBinCleanupDays
+  maxActive.value = settings.maxActiveDownloads
+  saved.value = JSON.stringify(entered.value)
 }
 
 const report = (text: string, isError = false) => {
@@ -80,8 +118,9 @@ const errorText = (error: unknown): string => {
   const body = (error as { body?: unknown })?.body
   if (typeof body === 'string') {
     try {
-      const parsed = JSON.parse(body) as { message?: string }
+      const parsed = JSON.parse(body) as { message?: string; errors?: unknown }
       if (parsed.message) return parsed.message
+      if (parsed.errors) return 'Enter whole numbers for the days and the number of downloads.'
     } catch {
       // Not JSON, so fall through to the general message.
     }
@@ -98,26 +137,26 @@ onMounted(async () => {
   }
 })
 
-const save = async () => {
+const save = async (): Promise<string | null> => {
   saving.value = true
   report('')
   try {
-    show(
-      await apiService.saveUpgradeSettings({
-        recycleBinPaths: paths.value
-          .split(/\r?\n/)
-          .map((path) => path.trim())
-          .filter(Boolean),
-        recycleBinCleanupDays: Number(days.value) || 0,
-      }),
-    )
+    show(await apiService.saveUpgradeSettings(entered.value))
     report('Saved.')
+    return null
   } catch (error) {
-    report(errorText(error), true)
+    const problem = errorText(error)
+    report(problem, true)
+    return problem
   } finally {
     saving.value = false
   }
 }
+
+/** Save only when something was changed. Returns what went wrong, or null. Used by the page's own Save. */
+const saveChanges = async () => (isChanged.value ? save() : null)
+
+defineExpose({ saveChanges })
 </script>
 
 <style scoped>

@@ -17,6 +17,7 @@
  */
 
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Text.Json;
 
 namespace Listenarr.Domain.Downloads
@@ -130,6 +131,12 @@ namespace Listenarr.Domain.Downloads
         /// </summary>
         public List<string> ProcessingLog { get; set; } = new();
 
+        /// <summary>Holds the record of a file swap that has not finished or been undone.</summary>
+        public const string PendingSwapKey = "PendingReleaseSwap";
+
+        private const string WaitingSinceKey = "WaitingForSourceSince";
+        private static readonly TimeSpan MaxSourceWait = TimeSpan.FromDays(14);
+
         public string GetOrCreateCorrelationId()
         {
             if (TryGetJobDataString("CorrelationId", out var existing))
@@ -199,6 +206,7 @@ namespace Listenarr.Domain.Downloads
             Status = ProcessingJobStatus.Pending;
             RetryCount = 0;
             NextRetryAt = null;
+            JobData.Remove(WaitingSinceKey);
             ErrorMessage = null;
             CompletedAt = null;
             AddLogEntry(message);
@@ -265,5 +273,32 @@ namespace Listenarr.Domain.Downloads
             AddLogEntry($"Scheduled for retry #{RetryCount} at {NextRetryAt}");
             return this;
         }
+
+        /// <summary>
+        /// Wait for a computer, drive or share that cannot be reached. This is nobody's fault and fixes
+        /// itself when the machine comes back, so it does not use up the retries meant for real failures.
+        /// </summary>
+        public DownloadProcessingJob WaitForSource(string reason, DateTime nowUtc)
+        {
+            AddLogEntry(reason);
+            ErrorMessage = reason;
+            var since = TryGetJobDataString(WaitingSinceKey, out var text)
+                && DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var started)
+                    ? started
+                    : nowUtc;
+            if (nowUtc - since > MaxSourceWait)
+            {
+                return MarkAsFailed($"{reason} This went on for {MaxSourceWait.Days} days.");
+            }
+
+            JobData[WaitingSinceKey] = since.ToString("O", CultureInfo.InvariantCulture);
+            // Soon at first, then settling at once an hour.
+            var delay = TimeSpan.FromMinutes(Math.Clamp((nowUtc - since).TotalMinutes, 1, 60));
+            Status = ProcessingJobStatus.Pending;
+            NextRetryAt = nowUtc + delay;
+            return this;
+        }
+
+        public void SourceReached() => JobData.Remove(WaitingSinceKey);
     }
 }

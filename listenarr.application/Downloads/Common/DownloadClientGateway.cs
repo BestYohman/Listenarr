@@ -93,7 +93,7 @@ namespace Listenarr.Application.Downloads.Common
         {
             var adapter = ResolveAdapter(client);
             var items = await adapter.GetQueueAsync(client, ct);
-            var tasks = items.Select(item => TranslateQueueItemPathsAsync(client, item));
+            var tasks = items.Select(item => TranslateForListingAsync(client, item));
             return [.. await Task.WhenAll(tasks)];
         }
 
@@ -101,7 +101,7 @@ namespace Listenarr.Application.Downloads.Common
         {
             var adapter = ResolveAdapter(client);
             var snapshot = await adapter.GetQueueSnapshotAsync(client, ct);
-            var tasks = snapshot.Items.Select(item => TranslateQueueItemPathsAsync(client, item));
+            var tasks = snapshot.Items.Select(item => TranslateForListingAsync(client, item));
             return snapshot with { Items = [.. await Task.WhenAll(tasks)] };
         }
 
@@ -211,7 +211,7 @@ namespace Listenarr.Application.Downloads.Common
                     ex);
             }
 
-            var tasks = items.Select(item => TranslateQueueItemPathsAsync(client, item));
+            var tasks = items.Select(item => TranslateForListingAsync(client, item));
             items = [.. await Task.WhenAll(tasks)];
 
             var updatedIds = new HashSet<string>(StringComparer.Ordinal);
@@ -271,6 +271,36 @@ namespace Listenarr.Application.Downloads.Common
                 .Where(id => id != null)
                 .ToHashSet()
                 .ToList()!;
+        }
+
+        /// <summary>
+        /// The same mapping when listing many downloads. One saved somewhere the mappings do not cover is
+        /// shown with its problem, instead of stopping every other download from being followed.
+        /// </summary>
+        private async Task<QueueItem> TranslateForListingAsync(DownloadClientConfiguration client, QueueItem item)
+        {
+            try
+            {
+                return await TranslateQueueItemPathsAsync(client, item);
+            }
+            catch (InvalidOperationException exception)
+            {
+                logger.LogWarning("'{Title}': {Problem}", LogRedaction.SanitizeText(item.Title), exception.Message);
+                item.ErrorMessage = exception.Message;
+                item.LocalPath = null;
+                item.ContentPath = null;
+                item.SourceFiles = [];
+                if (item.Status is "completed" or "seeding")
+                {
+                    // Not importable until the mapping is corrected, when it is picked up again.
+                    item.Status = "paused";
+                }
+                if (item.Size > 0)
+                {
+                    item.Downloaded = Math.Min(item.Downloaded, item.Size - 1);
+                }
+                return item;
+            }
         }
 
         /// <summary>

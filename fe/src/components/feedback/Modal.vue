@@ -27,6 +27,8 @@
         role="dialog"
         aria-modal="true"
         :aria-labelledby="ariaLabelledBy"
+        :aria-describedby="ariaDescribedBy"
+        tabindex="-1"
       >
         <div class="modal-header">
           <slot name="header">
@@ -83,6 +85,8 @@ const sizeClass = computed(() => {
 
 const contentRef = ref<HTMLElement | null>(null)
 const ariaLabelledBy = ref<string | undefined>(undefined)
+const ariaDescribedBy = ref<string | undefined>(undefined)
+let openedFrom: HTMLElement | null = null
 let modalObserver: MutationObserver | null = null
 
 // Synchronously inspect slot VNodes to decide whether to render default wrappers.
@@ -157,11 +161,58 @@ function ensureHeaderLabel() {
     }
     ariaLabelledBy.value = heading.id
   }
+  const message = el.querySelector('.modal-body p') as HTMLElement | null
+  if (message) {
+    if (!message.id) {
+      message.id = `modal-message-${Math.random().toString(36).slice(2, 9)}`
+    }
+    ariaDescribedBy.value = message.id
+  }
+}
+
+// Move into the dialog when it opens, so a screen reader reads its title and message, and back to
+// where the user was when it closes. A dialog that focuses a field of its own keeps that focus.
+function takeFocus() {
+  const el = contentRef.value
+  if (!el || el.contains(document.activeElement)) return
+  openedFrom = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  el.focus()
+}
+
+function returnFocus() {
+  if (openedFrom?.isConnected) openedFrom.focus()
+  openedFrom = null
+}
+
+function keepFocusInside(e: KeyboardEvent) {
+  const el = contentRef.value
+  if (!el || !el.contains(document.activeElement)) return
+  const stops = Array.from(
+    el.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  )
+  const first = stops[0]
+  const last = stops[stops.length - 1]
+  if (!first || !last) {
+    e.preventDefault()
+    return
+  }
+  const current = document.activeElement
+  if (e.shiftKey && (current === first || current === el)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && current === last) {
+    e.preventDefault()
+    first.focus()
+  }
 }
 
 function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'Escape' && props.visible) {
     onClose()
+  } else if (e.key === 'Tab' && props.visible) {
+    keepFocusInside(e)
   }
 }
 
@@ -174,11 +225,13 @@ onMounted(() => {
       modalObserver = new MutationObserver(() => detectCustomRegions())
       modalObserver.observe(contentRef.value, { childList: true, subtree: true })
     }
+    if (props.visible) takeFocus()
   })
   document.addEventListener('keydown', onKeyDown)
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeyDown)
+  returnFocus()
   if (modalObserver) {
     modalObserver.disconnect()
     modalObserver = null
@@ -192,7 +245,9 @@ watch(
       nextTick().then(() => {
         ensureHeaderLabel()
         detectCustomRegions()
+        takeFocus()
       })
+    else returnFocus()
   },
 )
 </script>

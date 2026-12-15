@@ -169,7 +169,7 @@ namespace Listenarr.Api.Features.ActivityHistory
             var deleted = await _history.DeleteAsync(id);
             if (!deleted)
             {
-                return NotFound(new { message = "History entry not found" });
+                return NotFound(new { message = "History entry not found, or it still records where a replaced copy is kept" });
             }
 
             _logger.LogInformation("Deleted history entry ID {Id}", id);
@@ -184,8 +184,9 @@ namespace Listenarr.Api.Features.ActivityHistory
         [RequireAdministratorSession]
         public async Task<IActionResult> ClearAll()
         {
-            var count = await _history.CountAsync();
+            var before = await _history.CountAsync();
             await _history.DeleteAllAsync();
+            var count = before - await _history.CountAsync();
 
             _logger.LogInformation("Cleared all {Count} history entries", count);
 

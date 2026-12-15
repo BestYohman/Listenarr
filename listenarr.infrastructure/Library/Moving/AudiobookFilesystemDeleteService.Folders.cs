@@ -160,6 +160,45 @@ namespace Listenarr.Infrastructure.Library.Moving
             };
         }
 
+        /// <summary>
+        /// Whether the folder holds audio this book does not track. A loose book's folder is often
+        /// the author's folder, so a recursive delete there would take other books with it.
+        /// </summary>
+        private bool ContainsAudioOfAnotherBook(
+            DeleteFolderTarget deleteTarget,
+            IReadOnlyCollection<string> trackedFilePaths)
+        {
+            if (!Directory.Exists(deleteTarget.FolderPath))
+            {
+                return false;
+            }
+
+            var tracked = trackedFilePaths.ToHashSet(deleteTarget.Semantics.Comparer);
+            try
+            {
+                // Links are left for the recursive delete's own preflight, which refuses them.
+                return Directory.EnumerateFiles(
+                        deleteTarget.FolderPath,
+                        "*",
+                        new EnumerationOptions
+                        {
+                            RecurseSubdirectories = true,
+                            IgnoreInaccessible = false,
+                            AttributesToSkip = FileAttributes.ReparsePoint
+                        })
+                    .Any(path => FileUtils.IsAudioFile(path) && !tracked.Contains(path));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // What cannot be listed cannot be shown to belong to this book.
+                _logger.LogWarning(
+                    exception,
+                    "Could not list audiobook folder {FolderPath} before deletion; only tracked files will be deleted",
+                    LogRedaction.SanitizeFilePath(deleteTarget.FolderPath));
+                return true;
+            }
+        }
+
         private async Task TryDeleteAudiobookFolderAsync(
             Audiobook audiobook,
             DeleteFolderTarget deleteTarget,

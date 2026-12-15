@@ -93,7 +93,7 @@ namespace Listenarr.Application.Downloads.Submission
         public void LogCachedAnnounces(string title, IReadOnlyCollection<string>? announces)
         {
             var count = announces?.Count ?? 0;
-            var unique = count > 0 ? string.Join(", ", announces?.Take(10) ?? Enumerable.Empty<string>()) : "(none)";
+            var unique = count > 0 ? string.Join(", ", announces?.Take(10).Select(LogRedaction.ServerOf).Distinct() ?? []) : "(none)";
             _logger.LogInformation(
                 "Cached MyAnonamouse torrent announces for '{Title}' - count={Count}: {Announces}",
                 title,

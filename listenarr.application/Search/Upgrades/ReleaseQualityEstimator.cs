@@ -34,21 +34,29 @@ namespace Listenarr.Application.Search.Upgrades
         private const double MaximumPlausibleKbps = 500;
 
         // A listing's size is not all audio. Usenet posts carry recovery files and encoding
-        // overhead; torrents usually carry only a cover and text files.
-        private const double UsenetAudioShare = 0.90;
-        private const double TorrentAudioShare = 0.98;
+        // overhead; torrents usually carry only a cover and text files. Landing on a rung allows a few
+        // percent either way, so these are typical figures and not worst cases.
+        private const double UsenetAudioShare = 0.93;
+        private const double TorrentAudioShare = 1.0;
 
         // A claim is believed unless the size falls well short of it.
         private const double ClaimTolerance = 0.70;
-
-        // Estimates land a little under the nominal bitrate, and rungs round down.
-        private const double EstimateAllowance = 1.08;
 
         /// <summary>
         /// The allowed profile rung the release most likely belongs on, or null when nothing
         /// reliable can be said about it.
         /// </summary>
-        public static string? Estimate(SearchResult result, double? runtimeSeconds, QualityProfile? profile)
+        public static string? Estimate(SearchResult result, double? runtimeSeconds, QualityProfile? profile) =>
+            Judge(result, runtimeSeconds, profile).Label;
+
+        /// <summary>
+        /// The same estimate, saying apart "nothing to go on" from "the size rules the claim out". The
+        /// second must not fall back to the listing's own label, which is the thing being doubted.
+        /// </summary>
+        public static (string? Label, bool RuledOut) Judge(
+            SearchResult result,
+            double? runtimeSeconds,
+            QualityProfile? profile)
         {
             ArgumentNullException.ThrowIfNull(result);
 
@@ -56,7 +64,7 @@ namespace Listenarr.Application.Search.Upgrades
             if (estimated < MinimumPlausibleKbps)
             {
                 // Far too small to be the whole book: a sample, one chapter or an ebook.
-                return null;
+                return (null, true);
             }
 
             var codec = CodecOf(result);
@@ -65,16 +73,14 @@ namespace Listenarr.Application.Search.Upgrades
             {
                 var stated = StatedKbps(result);
                 var plausible = estimated is <= MaximumPlausibleKbps ? estimated : null;
-                kbps = stated is { } claim
-                    ? plausible < claim * ClaimTolerance ? plausible * EstimateAllowance : claim
-                    : plausible * EstimateAllowance;
+                kbps = stated is { } claim && !(plausible < claim * ClaimTolerance) ? claim : plausible;
                 if (kbps is null)
                 {
-                    return null;
+                    return (null, false);
                 }
             }
 
-            var match = QualityMatcher.Match(
+            var rank = QualityMatcher.RankForUpgrade(
                 new AudioQualityInput
                 {
                     Codec = codec,
@@ -82,7 +88,9 @@ namespace Listenarr.Application.Search.Upgrades
                     BitrateBitsPerSecond = kbps is { } value ? (int)(value * 1000) : null
                 },
                 profile);
-            return match.IsMatch ? match.Rung!.Quality : null;
+            return rank.Rung is { Allowed: true } rung && !rank.BelowLowestRung
+                ? (rung.Quality, false)
+                : (null, true);
         }
 
         private static double? AudioKbps(SearchResult result, double? runtimeSeconds)

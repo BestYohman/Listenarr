@@ -107,6 +107,14 @@ namespace Listenarr.Infrastructure.Library.Moving
                     result,
                     cancellationToken);
 
+            if (deleteTarget != null
+                && ContainsAudioOfAnotherBook(deleteTarget, trackedFilePaths))
+            {
+                result.Warnings.Add(
+                    "The audiobook folder also holds audio files that do not belong to this book, so only this book's files were deleted.");
+                deleteTarget = null;
+            }
+
             var folderIsOwned = deleteTarget != null && IsFolderDurablyOwned(deleteTarget);
             // A tracked path with no live proof was renamed or removed outside Listenarr, so an
             // unowned folder can no longer be identified safely. Delete only the proven tracked

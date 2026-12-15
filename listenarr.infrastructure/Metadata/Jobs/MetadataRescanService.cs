@@ -15,6 +15,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
+using System.Collections.Concurrent;
 using AsyncKeyedLock;
 using Listenarr.Domain.Common;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,13 +53,31 @@ namespace Listenarr.Infrastructure.Metadata.Jobs
         IMoveQueueService moveQueueService,
         ILogger<MetadataRescanProcessor> logger) : IMetadataRescanProcessor
     {
+        private const int BatchSize = 20;
+        private static readonly TimeSpan RestAfterAttempt = TimeSpan.FromHours(6);
+        private readonly ConcurrentDictionary<int, DateTime> _resting = new();
         private readonly AsyncNonKeyedLocker _sem = new(2); // bound concurrent extractions
 
         public async Task RunCycleAsync(CancellationToken cancellationToken)
         {
             using var scope = scopeFactory.CreateScope();
             var fileRepository = scope.ServiceProvider.GetRequiredService<IAudiobookFileRepository>();
-            var candidates = await fileRepository.GetMissingMetadataAsync(20, cancellationToken);
+            var now = DateTime.UtcNow;
+            foreach (var (id, tried) in _resting)
+            {
+                if (now - tried > RestAfterAttempt) _resting.TryRemove(id, out _);
+            }
+
+            // Ask past the files tried recently. A few that can never be read would otherwise fill every
+            // batch, and the rest of the library would never be measured.
+            var candidates = (await fileRepository.GetMissingMetadataAsync(BatchSize + _resting.Count, cancellationToken))
+                .Where(file => !_resting.ContainsKey(file.Id))
+                .Take(BatchSize)
+                .ToList();
+            foreach (var file in candidates)
+            {
+                _resting[file.Id] = now;
+            }
 
             if (candidates.Any())
             {

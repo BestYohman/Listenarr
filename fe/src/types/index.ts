@@ -170,12 +170,15 @@ export interface Download {
 export interface UpgradeSettings {
   recycleBinPaths: string[]
   recycleBinCleanupDays: number
+  maxActiveDownloads: number
 }
 
 export interface QueueItem {
   id: string
   title: string
   audiobookId?: number
+  /** A held replacement that was compared with the existing copy and can be approved by hand. */
+  canApprove?: boolean
   author?: string
   series?: string
   seriesNumber?: string

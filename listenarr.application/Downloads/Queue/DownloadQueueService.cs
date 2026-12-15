@@ -133,6 +133,12 @@ namespace Listenarr.Application.Downloads.Queue
                                 // instead of leaking the raw external client row or hiding work
                                 // that we already proved belongs to Listenarr.
                                 queueItem.Id = matchedDownload.Id;
+                                if (matchedDownload.Status == DownloadStatus.ImportBlocked)
+                                {
+                                    // The client only knows it finished. That the import needs a decision
+                                    // is what the user has to see.
+                                    queueItem.Status = ToQueueStatus(matchedDownload.Status);
+                                }
 
                                 await PersistDiscoveredClientIdentifiersAsync(matchedDownload, client, originalClientId, allKnownClientItemIds);
 

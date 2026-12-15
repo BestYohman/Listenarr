@@ -41,9 +41,17 @@ namespace Listenarr.Domain.Downloads
     {
         public static string METADATA_EXTERNAL_ID_KEY = "ClientDownloadId";
         public const string SourceRetainedMetadataKey = "SourceRetained";
+        /// <summary>The existing files a held replacement was compared with, when it can be approved by hand.</summary>
+        public const string ReplacementReviewMetadataKey = "ReplacementReview";
+        /// <summary>The existing files the user agreed to replace. It does not cover any others.</summary>
         public const string ReplacementApprovedMetadataKey = "ReplacementApproved";
+        /// <summary>How many files this download began importing, and when, while the book had none.</summary>
+        public const string FirstImportMetadataKey = "FirstImport";
         public const string ImportSourceRetentionRequiredMetadataKey = "ImportSourceRetentionRequired";
         public static int MaxImportAttempts = 3;
+
+        /// <summary>Identifies a set of library files, for tying an approval to exactly those.</summary>
+        public static string FileSignature(IEnumerable<int> fileIds) => string.Join(',', fileIds.Order());
 
         public string Id { get; set; } = Guid.NewGuid().ToString();
         public int? AudiobookId { get; set; } // Link to Audiobook record for metadata

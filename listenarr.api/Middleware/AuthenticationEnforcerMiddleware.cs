@@ -16,6 +16,9 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.SignalR;
+
 namespace Listenarr.Api.Middleware
 {
     public class AuthenticationEnforcerMiddleware
@@ -94,7 +97,12 @@ namespace Listenarr.Api.Middleware
             // Serve SPA assets and client-side routes anonymously: if the request is not for an API or realtime hub,
             // let the static file middleware or SPA fallback handle it. This avoids returning 401 for '/'.
             // Keep API and hub routes protected.
-            if (!path.StartsWith("/api") && !path.StartsWith("/hubs"))
+            // The path is compared without case because routing ignores it too, and the endpoint itself is
+            // checked so that no other spelling of an address can reach one unnoticed.
+            if (!context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+                && !context.Request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
+                && endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>() == null
+                && endpoint?.Metadata.GetMetadata<HubMetadata>() == null)
             {
                 await _next(context);
                 return;

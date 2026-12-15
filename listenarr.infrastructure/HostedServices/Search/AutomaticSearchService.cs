@@ -111,6 +111,10 @@ namespace Listenarr.Infrastructure.HostedServices.Search
 
             var processedCount = 0;
             var downloadsQueued = 0;
+            var postponedUpgrades = 0;
+            var upgradeSettings = scope.ServiceProvider.GetService<IUpgradeSettingsStore>() is { } store
+                ? await store.GetAsync(stoppingToken)
+                : new UpgradeSettings();
 
             var isFirstBook = true;
             foreach (var audiobook in monitoredAudiobooks)
@@ -120,6 +124,13 @@ namespace Listenarr.Infrastructure.HostedServices.Search
 
                 try
                 {
+                    if (await MustUpgradeWaitAsync(audiobook, upgradeSettings, downloadRepository, fileRepository, stoppingToken))
+                    {
+                        // Not marked as searched, so it comes round again once there is room.
+                        postponedUpgrades++;
+                        continue;
+                    }
+
                     // Pause between books so a large wanted list does not hammer the indexers.
                     if (!isFirstBook && timing.BookDelay > TimeSpan.Zero)
                     {
@@ -154,8 +165,36 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                 }
             }
 
+            if (postponedUpgrades > 0)
+            {
+                _logger.LogInformation(
+                    "Postponed looking for upgrades of {Count} audiobooks because {Limit} or more downloads are already active",
+                    postponedUpgrades, upgradeSettings.MaxActiveDownloads);
+            }
+
             _logger.LogInformation("Automatic search cycle completed. Processed {ProcessedCount} audiobooks, queued {DownloadsQueued} total downloads",
                 processedCount, downloadsQueued);
+        }
+
+        /// <summary>
+        /// Whether a book that already has files must wait for its upgrade search. A library of old MP3s
+        /// can have thousands of books below the cutoff, and they must not all be fetched at once.
+        /// </summary>
+        private static async Task<bool> MustUpgradeWaitAsync(
+            Audiobook audiobook,
+            UpgradeSettings settings,
+            IDownloadRepository downloadRepository,
+            IAudiobookFileRepository fileRepository,
+            CancellationToken stoppingToken)
+        {
+            if (settings.MaxActiveDownloads <= 0
+                || (await fileRepository.GetByAudiobookIdAsync(audiobook.Id, stoppingToken)).Count == 0)
+            {
+                return false;
+            }
+
+            var active = await downloadRepository.GetActiveAsync() ?? [];
+            return active.Count(download => download.Status != DownloadStatus.Moved) >= settings.MaxActiveDownloads;
         }
 
         private async Task<int> ProcessAudiobookAsync(
@@ -200,6 +239,13 @@ namespace Listenarr.Infrastructure.HostedServices.Search
             if (cutoffMet)
             {
                 _logger.LogInformation("Quality cutoff already met for audiobook '{Title}', skipping automatic search", audiobook.Title);
+                return 0;
+            }
+
+            var existingFiles = await fileRepository.GetByAudiobookIdAsync(audiobook.Id, stoppingToken);
+            if (UpgradeCandidatePolicy.ReasonNotToUpgrade(audiobook, existingFiles, allDownloads) is { } reason)
+            {
+                _logger.LogInformation("Not looking for an upgrade of '{Title}': {Reason}", audiobook.Title, reason);
                 return 0;
             }
 
@@ -272,10 +318,13 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                     blocklistService, audiobook.Id, searchResults, _logger);
             }
 
-            var existingFiles = await fileRepository.GetByAudiobookIdAsync(audiobook.Id, stoppingToken);
             if (existingFiles.Count > 0)
             {
                 UpgradeCandidatePolicy.ApplyEstimatedQuality(searchResults, audiobook, existingFiles);
+            }
+            else
+            {
+                searchResults = UpgradeCandidatePolicy.ExcludeAlreadyTried(searchResults, allDownloads);
             }
 
             var assessment = await automaticScoring.ScoreAsync(audiobook, searchResults, audiobook.QualityProfile, stoppingToken);

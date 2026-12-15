@@ -21,6 +21,9 @@ namespace Listenarr.Infrastructure.Ffmpeg.Metadata
             metadata.Album = FirstNonEmpty(metadata.Album, GetTag(tags, "album", "ALBUM"));
             metadata.AlbumArtist = FirstNonEmpty(metadata.AlbumArtist, GetTag(tags, "album_artist", "ALBUM_ARTIST", "album artist"));
 
+            // Audiobook files name the narrator in "composer" unless they have a tag of their own for it.
+            metadata.Narrator ??= GetTag(tags, "narrator", "composer");
+
             metadata.TrackNumber ??= ParseNumericTag(tags, "track", "TRACK", "tracknumber", "TRACKNUMBER");
             metadata.TrackTotal ??= ParseNumericTag(tags, "tracktotal", "totaltracks")
                 ?? ParseTotal(tags, "track", "tracknumber");

@@ -43,7 +43,29 @@ public sealed class LocalFileSystem : IFileSystem
 
     public byte[] ReadAllBytes(string path) => File.ReadAllBytes(path);
 
-    public void WriteAllText(string path, string contents) => File.WriteAllText(path, contents);
+    public void WriteAllText(string path, string contents)
+    {
+        // Written beside the file and swapped in, so losing power half way leaves the old contents.
+        var temporary = path + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write(contents);
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A file mounted on its own into a container cannot be swapped, only written.
+            File.WriteAllText(path, contents);
+            File.Delete(temporary);
+        }
+    }
 
     public void DeleteFile(string path) => File.Delete(path);
 

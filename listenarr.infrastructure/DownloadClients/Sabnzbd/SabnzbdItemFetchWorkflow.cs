@@ -18,6 +18,9 @@ namespace Listenarr.Infrastructure.DownloadClients.Sabnzbd
         ILogger<SabnzbdAdapter> logger,
         string clientType)
     {
+        // SABnzbd falls back to a short list of its own when no limit is given.
+        private const string HistoryLimit = "500";
+
         public async Task<List<DownloadClientItem>> GetItemsAsync(DownloadClientConfiguration client, CancellationToken ct = default)
         {
             var items = new List<DownloadClientItem>();
@@ -80,7 +83,8 @@ namespace Listenarr.Infrastructure.DownloadClients.Sabnzbd
                         logger.LogError(ex, "Error parsing SABnzbd queue item");
                     }
                 }
-                logger.LogInformation("Retrieved {Count} items from SABnzbd queue", items.Count);
+                await AddFinishedJobsAsync(client, requestContext, http, configuredCategory ?? string.Empty, items, ct);
+                logger.LogInformation("Retrieved {Count} items from SABnzbd", items.Count);
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
             {
@@ -88,6 +92,48 @@ namespace Listenarr.Infrastructure.DownloadClients.Sabnzbd
             }
 
             return items;
+        }
+
+        // A finished job leaves the queue for history, so looking at the queue alone would never show one.
+        private async Task AddFinishedJobsAsync(
+            DownloadClientConfiguration client,
+            SabnzbdRequestContext requestContext,
+            HttpClient http,
+            string configuredCategory,
+            List<DownloadClientItem> items,
+            CancellationToken ct)
+        {
+            var url = requestBuilder.BuildUrl(requestContext, new Dictionary<string, string>
+            {
+                ["mode"] = "history",
+                ["output"] = "json",
+                ["limit"] = HistoryLimit
+            });
+            using var response = await http.GetAsync(url, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("SABnzbd history request failed with status {Status}", response.StatusCode);
+                return;
+            }
+
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            if (!document.RootElement.TryGetProperty("history", out var history)
+                || !history.TryGetProperty("slots", out var slots)
+                || slots.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
+            var known = items.Select(item => item.DownloadId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in slots.EnumerateArray()
+                .Select(slot => SabnzbdResponseMapper.MapHistorySlotToDownloadClientItem(client, slot, configuredCategory))
+                .OfType<DownloadClientItem>())
+            {
+                if (known.Add(item.DownloadId))
+                {
+                    items.Add(item);
+                }
+            }
         }
     }
 }
