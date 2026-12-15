@@ -53,6 +53,13 @@ internal static class ListenarrDatabaseMigrationPreflight
     /// </summary>
     internal static bool AdoptRenamedUpgradeAllowedMigration(ListenArrDbContext context)
     {
+        // A new database must not be opened here. That creates its file, and then Migrate() no longer
+        // creates it in write-ahead mode, which is what lets reading and writing overlap.
+        if (!context.Database.GetAppliedMigrations().Any())
+        {
+            return false;
+        }
+
         var pending = context.Database.GetPendingMigrations()
             .FirstOrDefault(id => id.EndsWith("_AddQualityProfileUpgradeAllowed", StringComparison.Ordinal));
         if (pending == null

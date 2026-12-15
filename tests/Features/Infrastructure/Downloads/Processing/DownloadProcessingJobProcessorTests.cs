@@ -139,7 +139,10 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
                     It.IsAny<List<string>>(), It.IsAny<CancellationToken>(), It.IsAny<DownloadImportOptions?>()))
                 .Returns((Audiobook book, List<string> files, CancellationToken _, DownloadImportOptions? options) =>
                     Task.FromResult(import(book, files, options!)));
-            await InitWithSqliteDatabaseAsync(builder => builder.WithSingleton<IDownloadImportService>(importService.Object));
+            await InitWithSqliteDatabaseAsync(builder => builder
+                .WithSingleton<IDownloadImportService>(importService.Object)
+                .WithSingleton<IDownloadClientGateway>(downloadClientGatewayMock));
+            await AddAuthorizedRootAsync(FileService.GetTempPath());
             var folder = FileService.GetTempDirectory("queued-import");
             downloadClientGatewayMock.SourceFiles =
             [

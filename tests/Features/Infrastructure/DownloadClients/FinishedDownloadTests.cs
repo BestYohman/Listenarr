@@ -16,7 +16,6 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 using System.Text.Json;
-using Listenarr.Application.Mapping;
 using Listenarr.Infrastructure.DownloadClients.Qbittorrent;
 using Listenarr.Infrastructure.DownloadClients.Sabnzbd;
 using Listenarr.Infrastructure.Downloads.Cleanup;

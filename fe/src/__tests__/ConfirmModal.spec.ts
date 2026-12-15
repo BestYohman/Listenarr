@@ -51,7 +51,7 @@ describe('ConfirmModal', () => {
     const dialog = dialogs[dialogs.length - 1]!
     expect(document.activeElement).toBe(dialog)
     const message = document.getElementById(dialog.getAttribute('aria-describedby')!)
-    expect(message?.textContent).toContain('Replace your copy?')
+    expect(message?.textContent ?? '').toContain('Replace your copy?')
 
     const buttons = Array.from(dialog.querySelectorAll('button'))
     buttons[buttons.length - 1]!.focus()
