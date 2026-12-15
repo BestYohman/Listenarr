@@ -220,6 +220,14 @@ internal sealed partial class EfLibraryDirectoryOwnershipStore
                 continue;
             }
 
+            if (candidate.State != LibraryDirectoryOwnershipState.Removing
+                && candidate.State != LibraryDirectoryOwnershipState.Conflict
+                && await WasRemovedByHandAsync(db, candidate.CanonicalPath, semantics, cancellationToken))
+            {
+                await ForgetAsync(candidate.Id, cancellationToken);
+                continue;
+            }
+
             if (!overlapsUnderCurrent
                 || !overlapsUnderStored
                 || identity.CaseSensitivity != semantics.CaseSensitivity

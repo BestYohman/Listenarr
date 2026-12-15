@@ -105,6 +105,33 @@ public partial class LibraryAddService
             .Select(value => value.Trim())
             .OrderBy(value => value, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The library's own entry for a loose book that is added where it lies, if it is there already.
+    /// Other books may have the same folder.
+    /// </summary>
+    private async Task<Audiobook?> FindSameBookInFolderAsync(
+        Audiobook candidate,
+        CancellationToken cancellationToken)
+    {
+        foreach (var reference in await _repo.GetDestinationPathReferencesAsync(cancellationToken))
+        {
+            if (!string.Equals(reference.BasePath, candidate.BasePath, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var existing = await _repo.GetForScanSnapshotAsync(reference.AudiobookId, cancellationToken);
+            if (existing != null
+                && string.Equals(existing.BasePath, candidate.BasePath, StringComparison.Ordinal)
+                && RepresentsSameDestinationAudiobook(existing, candidate))
+            {
+                return existing;
+            }
+        }
+
+        return null;
+    }
+
     private async Task<Audiobook?> FindExistingDestinationOwnerAsync(
         string destinationPath,
         IReadOnlyCollection<RootFolder> configuredRoots,

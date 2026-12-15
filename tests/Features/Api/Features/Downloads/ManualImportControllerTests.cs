@@ -2439,6 +2439,7 @@ namespace Listenarr.Tests.Features.Api.Features.Downloads
             var selectedAudio = Path.Join(sourceDir, "Companion Book.mp3");
             var foreignAudio = Path.Join(sourceDir, "Different Book.mp3");
             var coverFile = Path.Join(sourceDir, "cover.jpg");
+            await File.WriteAllTextAsync(Path.Join(sourceDir, "Companion Book.jpg"), "its own cover");
             await File.WriteAllTextAsync(selectedAudio, "selected");
             await File.WriteAllTextAsync(foreignAudio, "foreign");
             await File.WriteAllTextAsync(coverFile, "cover");
@@ -2467,7 +2468,9 @@ namespace Listenarr.Tests.Features.Api.Features.Downloads
             Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(action.Result);
 
             Assert.True(File.Exists(Path.Join(destinationRoot, "Companion Book.mp3")));
-            Assert.True(File.Exists(Path.Join(destinationRoot, "cover.jpg")));
+            Assert.True(File.Exists(Path.Join(destinationRoot, "Companion Book.jpg")));
+            // Nobody can tell which of the two books this cover belongs to.
+            Assert.False(File.Exists(Path.Join(destinationRoot, "cover.jpg")));
             Assert.False(File.Exists(Path.Join(destinationRoot, "Different Book.mp3")));
         }
 

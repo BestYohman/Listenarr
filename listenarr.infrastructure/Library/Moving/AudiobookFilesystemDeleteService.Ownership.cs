@@ -137,7 +137,8 @@ public sealed partial class AudiobookFilesystemDeleteService
                 .ToList();
         }
         catch (Exception exception) when (exception is
-            ArgumentException or InvalidOperationException or NotSupportedException or PathTooLongException)
+            ArgumentException or InvalidOperationException or NotSupportedException
+                or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             result.Warnings.Add(
                 "Directory cleanup ownership could not be validated, so only tracked audiobook files were deleted.");

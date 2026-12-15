@@ -19,6 +19,25 @@ public partial class LibraryAddService
         audiobook.BasePath = plan.BasePath;
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (request.FilesStayInPlace)
+        {
+            var sameBook = await FindSameBookInFolderAsync(audiobook, cancellationToken);
+            if (sameBook != null)
+            {
+                return AlreadyExists(sameBook);
+            }
+
+            var inPlaceBlockingReason = await _destinationMutationGuard.GetInPlaceBlockingReasonAsync(
+                audiobook.BasePath!,
+                cancellationToken);
+            return inPlaceBlockingReason == null
+                ? null
+                : ValidationFailure(
+                    "destination_path_blocked",
+                    inPlaceBlockingReason,
+                    audiobook.BasePath);
+        }
+
         var existingDestinationOwner = await FindExistingDestinationOwnerAsync(
             audiobook.BasePath!,
             configuredRootFolders,

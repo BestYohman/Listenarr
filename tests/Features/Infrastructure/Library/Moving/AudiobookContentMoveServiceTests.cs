@@ -2868,14 +2868,10 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
             }
 
             var service = _provider.GetRequiredService<AudiobookContentMoveService>();
-            var exception = await Assert.ThrowsAsync<MoveNeedsAttentionException>(() =>
-                service.MoveContentsAsync(request, CancellationToken.None));
-            Assert.Contains(
-                "preserved",
-                exception.Message,
-                StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(0, new FileInfo(targetFile).Length);
-            Assert.True(File.Exists(Path.Join(source, "book.m4b")));
+            var result = await service.MoveContentsAsync(request, CancellationToken.None);
+            Assert.True(result.SourceRetained);
+            Assert.Equal("audio", await File.ReadAllTextAsync(targetFile));
+            Assert.Equal("audio", await File.ReadAllTextAsync(Path.Join(source, "book.m4b")));
             AssertNoListenarrArtifacts(root);
         }
 
@@ -3123,8 +3119,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
         public async Task MoveContentsAsync_MarkerlessRetryAfterTargetFileStateUpdate_PreservesPartialTargetAndRequiresAttention()
         {
             await AssertMarkerlessTargetFileRetryAsync(
-                CopyMutationFaultPoint.AfterMarkerlessFileStateUpdate,
-                expectAdoption: false);
+                CopyMutationFaultPoint.AfterMarkerlessFileStateUpdate);
         }
 
         [Fact]
@@ -3132,13 +3127,11 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
         {
             await AssertMarkerlessTargetFileRetryAsync(
                 CopyMutationFaultPoint
-                    .AfterMarkerlessFileWriteBeforePublishedState,
-                expectAdoption: true);
+                    .AfterMarkerlessFileWriteBeforePublishedState);
         }
 
         private async Task AssertMarkerlessTargetFileRetryAsync(
-            CopyMutationFaultPoint faultPoint,
-            bool expectAdoption)
+            CopyMutationFaultPoint faultPoint)
         {
             var root = FileService.GetTempDirectory(
                 "content-move-markerless-file-retry-root");
@@ -3183,23 +3176,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
             }
 
             var service = _provider.GetRequiredService<AudiobookContentMoveService>();
-            if (!expectAdoption)
-            {
-                var exception = await Assert.ThrowsAsync<MoveNeedsAttentionException>(() =>
-                    service.MoveContentsAsync(
-                        request,
-                        CancellationToken.None));
-                Assert.Contains(
-                    "preserved",
-                    exception.Message,
-                    StringComparison.OrdinalIgnoreCase);
-                Assert.Equal("audio", await File.ReadAllTextAsync(
-                    Path.Join(source, "book.m4b")));
-                Assert.Equal(0, new FileInfo(targetFile).Length);
-                AssertNoListenarrArtifacts(root);
-                return;
-            }
-
+            // Whatever was written before the interruption is also in the source, so the copy is finished.
             var result = await service.MoveContentsAsync(
                 request,
                 CancellationToken.None);

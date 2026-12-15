@@ -39,6 +39,9 @@ namespace Listenarr.Application.Audiobooks.Contracts
 
         public string? DestinationRoot { get; set; }
 
+        /// <summary>The book's files already lie in <see cref="DestinationPath"/> and are registered there.</summary>
+        public bool FilesStayInPlace { get; set; }
+
         public SearchResult? SearchResult { get; set; }
 
         public string HistorySource { get; set; } = "AddNew";

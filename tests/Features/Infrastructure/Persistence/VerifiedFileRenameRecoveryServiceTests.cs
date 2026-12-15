@@ -108,7 +108,7 @@ public sealed class VerifiedFileRenameRecoveryServiceTests : BaseTests
     }
 
     [Fact]
-    public async Task ReconcileAsync_TargetVerifiedBeforeOwnerCommit_PreservesBothPathsAndRequiresAttention()
+    public async Task ReconcileAsync_TargetVerifiedBeforeOwnerCommit_KeepsTheTrackedFileAndRemovesItsCopy()
     {
         var scenario = await CreateScenarioAsync(
             VerifiedFileRenameState.TargetVerified,
@@ -118,11 +118,49 @@ public sealed class VerifiedFileRenameRecoveryServiceTests : BaseTests
 
         await service.ReconcileAsync();
 
-        Assert.True(File.Exists(scenario.Source));
-        Assert.True(File.Exists(scenario.Destination));
-        var journal = await GetJournalAsync(scenario.OperationId);
-        Assert.Equal(VerifiedFileRenameState.NeedsAttention, journal.State);
-        Assert.Contains("will not delete", journal.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("verified-recovery-audio", await File.ReadAllTextAsync(scenario.Source));
+        Assert.False(File.Exists(scenario.Destination));
+        Assert.Equal(
+            VerifiedFileRenameState.RolledBack,
+            (await GetJournalAsync(scenario.OperationId)).State);
+    }
+
+    [Theory]
+    [InlineData(VerifiedFileRenameState.Planned)]
+    [InlineData(VerifiedFileRenameState.TargetVerified)]
+    [InlineData(VerifiedFileRenameState.NeedsAttention)]
+    public async Task ReconcileAsync_DestinationHoldsSomethingElse_KeepsItAndReleasesTheBook(
+        VerifiedFileRenameState state)
+    {
+        var scenario = await CreateScenarioAsync(state, ownerAtDestination: false, createDestination: false);
+        await File.WriteAllTextAsync(scenario.Destination, "somebody else's file");
+        await File.WriteAllTextAsync(scenario.StagingPath, "verified-rec");
+
+        await CreateService().ReconcileAsync();
+
+        Assert.Equal("verified-recovery-audio", await File.ReadAllTextAsync(scenario.Source));
+        Assert.Equal("somebody else's file", await File.ReadAllTextAsync(scenario.Destination));
+        Assert.False(File.Exists(scenario.StagingPath));
+        Assert.Equal(
+            VerifiedFileRenameState.RolledBack,
+            (await GetJournalAsync(scenario.OperationId)).State);
+    }
+
+    [Fact]
+    public async Task ReconcileAsync_TrackedFileIsTheOneThatIsGone_KeepsTheOnlyCopy()
+    {
+        var scenario = await CreateScenarioAsync(
+            VerifiedFileRenameState.TargetVerified,
+            ownerAtDestination: false,
+            createDestination: true);
+        File.Delete(scenario.Source);
+
+        await CreateService().ReconcileAsync();
+
+        Assert.Equal("verified-recovery-audio", await File.ReadAllTextAsync(scenario.Destination));
+        Assert.Equal(
+            VerifiedFileRenameState.NeedsAttention,
+            (await GetJournalAsync(scenario.OperationId)).State);
     }
 
     [Fact]
@@ -145,7 +183,7 @@ public sealed class VerifiedFileRenameRecoveryServiceTests : BaseTests
     }
 
     [Fact]
-    public async Task ReconcileAsync_SourceQuarantined_PreservesRetirementArtifactAndRequiresAttention()
+    public async Task ReconcileAsync_SourceQuarantined_RemovesTheOldCopyAndCompletes()
     {
         var scenario = await CreateScenarioAsync(
             VerifiedFileRenameState.SourceQuarantined,
@@ -157,13 +195,11 @@ public sealed class VerifiedFileRenameRecoveryServiceTests : BaseTests
         await service.ReconcileAsync();
 
         Assert.False(File.Exists(scenario.Source));
-        Assert.True(File.Exists(scenario.RetirementPath));
+        Assert.False(File.Exists(scenario.RetirementPath));
+        Assert.Equal("verified-recovery-audio", await File.ReadAllTextAsync(scenario.Destination));
         Assert.Equal(
-            "verified-recovery-audio",
-            await File.ReadAllTextAsync(scenario.RetirementPath));
-        var journal = await GetJournalAsync(scenario.OperationId);
-        Assert.Equal(VerifiedFileRenameState.NeedsAttention, journal.State);
-        Assert.Contains("retirement", journal.Error, StringComparison.OrdinalIgnoreCase);
+            VerifiedFileRenameState.Completed,
+            (await GetJournalAsync(scenario.OperationId)).State);
     }
 
     [Fact]
@@ -192,6 +228,7 @@ public sealed class VerifiedFileRenameRecoveryServiceTests : BaseTests
             VerifiedFileRenameState.TargetVerified,
             ownerAtDestination: false,
             createDestination: true);
+        File.Delete(blocked.Source);
         var recoverable = await CreateScenarioAsync(
             VerifiedFileRenameState.OwnerMetadataReconciled,
             ownerAtDestination: true,
@@ -206,7 +243,6 @@ public sealed class VerifiedFileRenameRecoveryServiceTests : BaseTests
         Assert.Equal(
             VerifiedFileRenameState.CompletedSourceRetained,
             (await GetJournalAsync(recoverable.OperationId)).State);
-        Assert.True(File.Exists(blocked.Source));
         Assert.True(File.Exists(blocked.Destination));
         Assert.True(File.Exists(recoverable.Source));
         Assert.True(File.Exists(recoverable.Destination));

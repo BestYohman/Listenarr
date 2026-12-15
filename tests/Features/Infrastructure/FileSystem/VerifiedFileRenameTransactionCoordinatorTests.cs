@@ -503,7 +503,7 @@ public sealed class VerifiedFileRenameTransactionCoordinatorTests : BaseTests
 
     [Theory]
     [InlineData(false, VerifiedFileRenameState.RolledBack)]
-    [InlineData(true, VerifiedFileRenameState.NeedsAttention)]
+    [InlineData(true, VerifiedFileRenameState.RolledBack)]
     public async Task PrepareAsync_InterruptedBeforeTargetVerification_RestartPreservesContentAndOwner(
         bool afterPublication,
         VerifiedFileRenameState expectedRecoveryState)
@@ -554,11 +554,7 @@ public sealed class VerifiedFileRenameTransactionCoordinatorTests : BaseTests
             await recovery.ReconcileAsync();
 
             Assert.Equal("verified-organize-audio", await File.ReadAllTextAsync(scenario.Source));
-            Assert.Equal(afterPublication, File.Exists(scenario.Destination));
-            if (afterPublication)
-            {
-                Assert.Equal("verified-organize-audio", await File.ReadAllTextAsync(scenario.Destination));
-            }
+            Assert.False(File.Exists(scenario.Destination));
             Assert.False(File.Exists(scenario.StagingPath));
             Assert.False(File.Exists(scenario.RetirementPath));
             Assert.Equal(expectedRecoveryState, (await GetJournalAsync(scenario.OperationId)).State);

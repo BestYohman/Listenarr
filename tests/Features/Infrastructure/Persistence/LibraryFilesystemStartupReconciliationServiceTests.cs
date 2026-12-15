@@ -346,6 +346,9 @@ public sealed class LibraryFilesystemStartupReconciliationServiceTests : BaseTes
     private sealed class StubVerifiedRenameRecoveryService(Action? onRun = null)
         : IVerifiedFileRenameRecoveryService
     {
+        public Task ReconcileAudiobookAsync(int audiobookId, CancellationToken cancellationToken = default) =>
+            ReconcileAsync(cancellationToken);
+
         public Task ReconcileAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();

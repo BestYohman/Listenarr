@@ -118,12 +118,10 @@ internal sealed partial class EfLibraryDirectoryOwnershipStore
         IReadOnlyList<string> directoryObjectIdentities)
     {
         _ = directoryObjectIdentities;
+        // A folder that could not be seen when Listenarr started, such as one on a drive that was not
+        // ready, is seen now: the caller holds it open under the same library folder.
         if (!managedRootFolderId.HasValue
-            || ownership.ManagedRootFolderId != managedRootFolderId
-            || (ownership.State !=
-                    LibraryDirectoryOwnershipState.Unavailable
-                && !string.IsNullOrWhiteSpace(
-                    ownership.DirectoryObjectIdentityUnavailableReason)))
+            || ownership.ManagedRootFolderId != managedRootFolderId)
         {
             throw new InvalidOperationException(
                 "The existing ownership claim lacks matching managed-root and physical-directory authorization.");

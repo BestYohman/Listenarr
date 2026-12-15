@@ -164,7 +164,12 @@ internal sealed partial class EfLibraryDirectoryOwnershipStore(
         foreach (var candidate in candidates)
         {
             var comparison = Compare(candidate, canonicalPath, claim.Semantics);
-            if (comparison == OwnershipComparison.Compatible
+            if (pinnedCreationIsNew && comparison == OwnershipComparison.Compatible)
+            {
+                // Listenarr just created this folder, so the one this record was about is gone.
+                MarkForgotten(candidate, now);
+            }
+            else if (comparison == OwnershipComparison.Compatible
                 && candidate.State is LibraryDirectoryOwnershipState.Owned
                     or LibraryDirectoryOwnershipState.Retained
                     or LibraryDirectoryOwnershipState.Unavailable)

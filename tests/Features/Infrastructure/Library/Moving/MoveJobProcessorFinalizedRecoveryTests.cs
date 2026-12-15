@@ -281,7 +281,7 @@ public partial class MoveJobProcessorTests
     }
 
     [Fact]
-    public async Task ProcessJobAsync_RetryDuringMarkerlessCopy_PreservesPartialTargetAndRequiresAttention()
+    public async Task ProcessJobAsync_RetryDuringMarkerlessCopy_FinishesTheCopyAndKeepsTheSource()
     {
         var source = FileService.GetTempDirectory(
             "move-processor-partial-copy-src");
@@ -327,18 +327,34 @@ public partial class MoveJobProcessorTests
         await _provider.GetRequiredService<IMoveJobProcessor>()
             .ProcessJobAsync(retry, CancellationToken.None);
 
-        var blocked = Assert.IsType<MoveJob>(await queue.GetJobAsync(job.Id));
-        Assert.Equal(MoveJobStatus.NeedsAttention, blocked.Status);
-        Assert.Contains(
-            "preserved",
-            blocked.Error ?? string.Empty,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.True(File.Exists(sourceFile));
+        var completed = Assert.IsType<MoveJob>(await queue.GetJobAsync(job.Id));
+        Assert.True(completed.Status == MoveJobStatus.Completed, completed.Error);
         Assert.Equal("partial copy audio", await File.ReadAllTextAsync(sourceFile));
-        Assert.True(Directory.Exists(source));
-        var targetFile = Path.Join(target, "book.m4b");
-        Assert.True(File.Exists(targetFile));
-        Assert.Equal(0, new FileInfo(targetFile).Length);
+        Assert.Equal("partial copy audio", await File.ReadAllTextAsync(Path.Join(target, "book.m4b")));
+    }
+
+    [Fact]
+    public async Task ProcessJobAsync_DestinationHasADifferentFileOfThatName_FailsWithoutHoldingTheBook()
+    {
+        var source = FileService.GetTempDirectory("move-processor-occupied-src");
+        var sourceFile = await FileService.GetFileAsync(source, "book.m4b", "this book");
+        var target = FileService.GetTempDirectory("move-processor-occupied-dst");
+        var occupied = await FileService.GetFileAsync(target, "book.m4b", "another book");
+        var audiobook = await _audiobookRepository.AddAsync(new Audiobook
+        {
+            Title = "Occupied Destination",
+            BasePath = source
+        });
+        var (queue, job) = await CreateQueuedMoveJobAsync(audiobook, target, source, deleteEmptySource: false);
+
+        await _provider.GetRequiredService<IMoveJobProcessor>().ProcessJobAsync(job, CancellationToken.None);
+
+        var failed = Assert.IsType<MoveJob>(await queue.GetJobAsync(job.Id));
+        Assert.Equal(MoveJobStatus.Failed, failed.Status);
+        Assert.Equal(MoveJobPublicProjection.TargetOccupied, MoveJobPublicProjection.ToError(failed));
+        Assert.False(MoveRecoveryPolicy.BlocksFilesystemMutation(failed));
+        Assert.Equal("this book", await File.ReadAllTextAsync(sourceFile));
+        Assert.Equal("another book", await File.ReadAllTextAsync(occupied));
     }
 
     [Fact]

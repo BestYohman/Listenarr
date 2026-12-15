@@ -91,6 +91,7 @@ namespace Listenarr.Api.Features.Library
                 AutoSearch = request.AutoSearch,
                 DestinationPath = request.DestinationPath,
                 DestinationRoot = request.DestinationRoot,
+                FilesStayInPlace = request.FilesStayInPlace,
                 SearchResult = request.SearchResult,
                 HistorySource = "AddNew",
                 HistoryMessage = $"Audiobook '{request.Metadata.Title}' added to library from Add New page"

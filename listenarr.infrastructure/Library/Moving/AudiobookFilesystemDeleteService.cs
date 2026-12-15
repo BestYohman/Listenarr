@@ -132,7 +132,8 @@ namespace Listenarr.Infrastructure.Library.Moving
                 if (trackedContentProofs.Count == 0 && !folderIsOwned)
                 {
                     result.Warnings.Add(
-                        "The audiobook folder has no live tracked-file content proof or durable directory ownership, so filesystem deletion was blocked.");
+                        "The library lists no files for this book and did not make its folder, so the folder was kept.");
+                    result.TrackedFileCleanupComplete = true;
                     return result;
                 }
 
