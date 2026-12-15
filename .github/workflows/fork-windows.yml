@@ -98,7 +98,7 @@ jobs:
 
   windows:
     name: Build for Windows
-    needs: test
+    needs: [test, browser]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

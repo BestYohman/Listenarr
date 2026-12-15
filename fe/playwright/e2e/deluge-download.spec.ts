@@ -175,6 +175,8 @@ for (const mapped of [false, true]) {
         name: 'E2E WAV',
         preferredFormats: ['wav'],
         qualities: [],
+        // A profile with no quality levels has nothing to stop upgrading at.
+        upgradeAllowed: false,
         isDefault: false,
       })
       const profile = (await profileResponse.json()) as { id: number }

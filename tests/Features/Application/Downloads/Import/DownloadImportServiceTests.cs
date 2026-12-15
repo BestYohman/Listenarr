@@ -1175,6 +1175,24 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             Assert.Equal(next.FinalPath, (await db.AudiobookFiles.AsNoTracking().SingleAsync()).Path);
             Assert.True(job.HasCheckpoint("ReleaseUpgraded"));
             Assert.Equal(1, await db.History.CountAsync(h => h.EventType == "ReleaseUpgraded"));
+
+            // The recycle bin works from the history entry a real swap writes.
+            var bin = FileService.GetTempDirectory("recycle-bin");
+            var settings = new Mock<IUpgradeSettingsStore>();
+            settings.Setup(s => s.GetAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new UpgradeSettings { RecycleBinPaths = [bin] });
+            await new Listenarr.Infrastructure.Downloads.Import.ReplacedReleaseRecycler(
+                _provider.GetRequiredService<IDbContextFactory<ListenArrDbContext>>(),
+                settings.Object,
+                _provider.GetRequiredService<IAudiobookOperationCoordinator>(),
+                _provider.GetRequiredService<IFilesystemMutationCoordinator>(),
+                Mock.Of<ILibraryFilesystemReadiness>(r => r.WaitUntilReadyAsync(It.IsAny<CancellationToken>()) == Task.CompletedTask),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Listenarr.Infrastructure.Downloads.Import.ReplacedReleaseRecycler>.Instance)
+                .RunCycleAsync();
+            Assert.Empty(Directory.GetFiles(root, "*.bak"));
+            Assert.Equal("complete better release", await File.ReadAllTextAsync(next.FinalPath!));
+            Assert.Equal("prior release", await File.ReadAllTextAsync(
+                Assert.Single(Directory.GetFiles(bin, "*.mp3", SearchOption.AllDirectories))));
         }
 
         private static AudioMetadata Chapter(int kbps, int track = 1, int total = 1) => new()
