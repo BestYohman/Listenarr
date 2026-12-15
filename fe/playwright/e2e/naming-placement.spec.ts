@@ -251,6 +251,8 @@ test.describe('Audiobook naming and placement lifecycle', () => {
       name: 'Token WAV',
       preferredFormats: ['wav'],
       qualities: [],
+      // A profile with no quality levels has nothing to stop upgrading at.
+      upgradeAllowed: false,
       isDefault: false,
     })
     const response = await listenarr.send('POST', '/api/v1/library/add', {

@@ -93,7 +93,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run test:e2e -- --stacks=3 2>&1 | tee /tmp/e2e.log || {
-            sed 's/\x1b\[[0-9;]*m//g' /tmp/e2e.log | grep -E '^\s+[0-9]+\) |Error: |Expected|Received|^\s+[0-9]+ (failed|passed|flaky)' | sort -u | head -9 | sed 's/^/::error::/'
+            sed 's/\x1b\[[0-9;]*m//g' /tmp/e2e.log | grep -E '^\s+[0-9]+\) |Error: |^\s+> [0-9]+ \||^\s+[0-9]+ (failed|passed|flaky)' | awk '!seen[$0]++' | head -9 | sed 's/^/::error::/'
             exit 1; }
 
   windows:
@@ -109,15 +109,22 @@ jobs:
         with:
           node-version-file: '.node-version'
       - name: Publish
+        shell: bash
         run: |
-          dotnet restore listenarr.slnx
-          dotnet publish listenarr.api/Listenarr.Api.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true -o out/listenarr-win-x64
-          test -f out/listenarr-win-x64/Listenarr.Api.exe
-          test -f out/listenarr-win-x64/ffprobe.exe
-          test -f out/listenarr-win-x64/wwwroot/index.html
+          set -eo pipefail
+          trap 'echo "::error::Stopped at: $BASH_COMMAND"; { grep -E "error|rror:" /tmp/publish.log || true; } | sort -u | head -6 | sed "s/^/::error::/"' ERR
+          dotnet restore listenarr.slnx 2>&1 | tee /tmp/publish.log
+          dotnet build listenarr.slnx -c Release --no-restore 2>&1 | tee /tmp/publish.log
+          dotnet publish listenarr.api/Listenarr.Api.csproj -c Release -r win-x64 --no-restore --self-contained true /p:PublishSingleFile=true -o listenarr.api/publish/win-x64 2>&1 | tee /tmp/publish.log
+          test -f listenarr.api/publish/win-x64/Listenarr.Api.exe
+          test -f listenarr.api/publish/win-x64/ffprobe.exe
+          test -f listenarr.api/publish/win-x64/wwwroot/index.html
+          mkdir -p out
+          mv listenarr.api/publish/win-x64 out/listenarr-win-x64
           cp LICENSE FORK.md out/listenarr-win-x64/
-          (cd out && zip -qr listenarr-upgrades-win-x64.zip listenarr-win-x64)
-          (cd out && sha256sum listenarr-upgrades-win-x64.zip > listenarr-upgrades-win-x64.zip.sha256)
+          cd out
+          zip -qr listenarr-upgrades-win-x64.zip listenarr-win-x64
+          sha256sum listenarr-upgrades-win-x64.zip > listenarr-upgrades-win-x64.zip.sha256
       - name: Create the download
         env:
           GH_TOKEN: ${{ github.token }}
