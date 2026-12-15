@@ -4,37 +4,102 @@ This is an unofficial fork of [Listenarr](https://github.com/Listenarrs/Listenar
 upgrades behave the way they do in Sonarr and Radarr. Please report problems with it here, not to the
 Listenarr project.
 
-## What it includes from Listenarr's open pull requests
+It is a test build. Back up your books, and try it on copies of a few of them before your real library.
 
-- [#752](https://github.com/Listenarrs/Listenarr/pull/752): swaps in a better copy safely and puts the
-  old one back if anything fails.
-- [#1023](https://github.com/Listenarrs/Listenarr/pull/1023): quality profile fixes.
+## Installing on Windows
+
+1. Download `listenarr-upgrades-win-x64.zip` from the newest
+   [release](https://github.com/BestYohman/Listenarr/releases).
+2. Unzip it into a new folder and run `Listenarr.Api.exe`.
+3. Open <http://localhost:4545>.
+
+## Updating
+
+1. Close Listenarr.
+2. Copy the `config` folder, next to `Listenarr.Api.exe`, somewhere safe.
+3. Unzip the new version over the folder that holds `Listenarr.Api.exe`, and replace the files.
+4. Start it again. The version is shown in the app as `upgrades.` and a number.
+
+The first two test builds had a folder inside the zip. If you used one of those, unzip into the folder
+where `Listenarr.Api.exe` is, not the one above it.
+
+### After updating from build 6 or earlier
+
+- **Quality profiles:** open each one and choose **Sort by sound quality**, then save. Older profiles put
+  every MP3 quality above or below every AAC quality, so a 64 kbps file could outrank a 128 kbps one.
+- **Login:** an existing install keeps answering other devices, with or without a login. If you have none,
+  turn one on, or see below to limit it to this PC.
+
+## Opening it from other devices
+
+Until you turn on a login, a new install only answers on the PC it runs on. Turn on the login in
+Settings > General and other devices on your network can use it.
+
+`AllowNetworkAccessWithoutLogin` in `config/config.json` controls this. Set it to `true` to allow other
+devices with no login, which lets anyone on your network change or delete your books. Set it to `false`
+to keep Listenarr to this PC. Restart Listenarr after changing it.
 
 ## What it adds
 
 | Sonarr and Radarr | Here |
 |---|---|
 | Judge each release against the file on disk | Looks through all the results for the best quality that beats your copy, instead of giving up when the top result does not |
-| Stop at the cutoff | The per-book Automatic Search button now respects the cutoff too, not only the scheduled search |
-| Do not fetch the same release twice | A release already tried for a book is skipped, and one whose files turn out not to be better goes on the blocklist |
+| Stop at the cutoff, or never upgrade | Both the scheduled search and the per-book Automatic Search respect the cutoff and the profile's upgrade switch |
+| Do not fetch the same release twice | A release already tried for a book is skipped, and one whose files turn out to be at fault goes on the blocklist. A fault on your PC, such as a full or sleeping drive, never blocks a release |
 | Quality comes from the release name | Audiobook listings often leave it out, so it is worked out from size and running time. A claim the size rules out is not believed |
-| Recycling bin with cleanup days | Settings > General > Replaced Copies. One folder per drive is supported, and cleanup only deletes what Listenarr put there |
-| Import a held download by hand | Activity > Import anyway, with the reason it was held |
+| Recycling bin with cleanup days | Settings > General > Upgrades and Replaced Copies. One folder per drive is supported, and cleanup only deletes what Listenarr put there |
+| Import a held download by hand | Activity > Import anyway, with the reason it was held. Retry import tries again without skipping the checks |
 
-Before replacing anything, the real files are checked: every new file must beat your best existing one,
-and the running time must match (up to 1% shorter or 3% longer, with a small minimum allowance).
+Scheduled upgrades also pause while 5 downloads are active. You can change that number in the same
+settings section. Books you do not have yet are not affected.
+
+### What is checked before a copy is replaced
+
+The files themselves are checked, not the listing:
+
+- Every new file must rank above your best existing one, and the new copy must not sound worse overall.
+  Codecs are compared fairly: 64 kbps AAC counts for more than 64 kbps MP3.
+- It may be at most 3 minutes shorter than your copy, or 15 minutes longer. Shorter books have smaller
+  limits.
+- No track may be missing from the numbering, when the files are numbered.
+- The narrator must not be someone else, when both copies name one.
+
+A copy that fails one of these waits in Activity with the reason, and your existing copy stays where it is.
+
+If the PC or the app stops during a swap, it is finished or undone at the next start.
+
+### Importing a library
+
+Imported books are not monitored unless you choose it, because monitored books are searched for better
+copies. Change **Monitor** on the import page if you want that.
+
+## Known limits
+
+- The first copy of a book fetched from Usenet is still chosen by score, as in Listenarr, not by quality.
+- If the best release cannot be sent to the download client, the next best is tried at the next search.
+- A Usenet download that was skipped stays in the download client until you remove it in Activity.
+- Logs written by earlier versions may hold indexer keys. Delete the old files in `config/logs` before
+  you share that folder.
+
+## What it includes from Listenarr's open pull requests
+
+- [#752](https://github.com/Listenarrs/Listenarr/pull/752): swaps in a better copy safely and puts the
+  old one back if anything fails.
+- [#1023](https://github.com/Listenarrs/Listenarr/pull/1023): quality profile fixes.
 
 ## Going back to the official version
 
-Recycle bin settings are in `config/upgrades.json`, not the database. The quality profile change from
-#1023 does add a database column, so back up the `config` folder before installing this build and
-restore it if you go back.
+Put back the `config` folder you copied before installing this build. The quality profile change from
+#1023 adds a database column that the official version does not expect.
 
-## Updating from upstream
+Recycle bin settings are in `config/upgrades.json`, which the official version ignores.
+
+## Updating the code from upstream
 
 ```
 git fetch upstream
 git merge upstream/canary
 ```
 
-When #752 or #1023 is merged upstream, take upstream's version of any conflict in those files first.
+When #752 or #1023 is merged upstream, take upstream's version of any conflict in those files first. If
+#1023 gets a new migration id, a database that already has its column is recognised at startup.

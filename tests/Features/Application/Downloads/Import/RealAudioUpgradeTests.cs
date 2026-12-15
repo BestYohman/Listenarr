@@ -162,7 +162,7 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
                 await File.WriteAllTextAsync(Path.Join(root, temporary), contents);
             }
 
-            var job = await JobAsync(id);
+            var job = await JobAsync(id, blocked: true);
             job.JobData[DownloadProcessingJob.PendingSwapKey] = JsonSerializer.Serialize(new
             {
                 Book = _book.Id,
@@ -196,7 +196,7 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             })];
         }
 
-        private async Task<DownloadProcessingJob> JobAsync(string id, bool complete = false)
+        private async Task<DownloadProcessingJob> JobAsync(string id, bool complete = false, bool blocked = false)
         {
             var download = await _downloadRepository.AddAsync(new DownloadBuilder().WithId(id)
                 .WithAudiobookId(_book.Id).WithStatus(DownloadStatus.ImportPending).Build());
@@ -204,6 +204,11 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             if (complete)
             {
                 download.SetStatus(DownloadStatus.Moved);
+            }
+            else if (blocked)
+            {
+                // A book can have only one active download, and these tests leave several behind.
+                download.SetStatus(DownloadStatus.ImportBlocked);
             }
             await _downloadRepository.UpdateAsync(download);
             return await _downloadProcessingJobRepository.AddAsync(new DownloadProcessingJobBuilder()
