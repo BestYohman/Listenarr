@@ -1216,6 +1216,7 @@ class ApiService {
       searchResult?: SearchResult
       destinationPath?: string
       destinationRoot?: string
+      filesStayInPlace?: boolean
     },
   ): Promise<{ message: string; audiobook: Audiobook }> {
     const normalizedMetadata = this.normalizeMetadataForApi(metadata)
@@ -1233,6 +1234,7 @@ class ApiService {
       autoSearch: options?.autoSearch ?? false,
       searchResult: normalizedSearchResult,
       destinationPath: options?.destinationPath,
+      filesStayInPlace: options?.filesStayInPlace ?? false,
       destinationRoot: options?.destinationRoot,
     }
     return this.request<{ message: string; audiobook: Audiobook }>('/library/add', {

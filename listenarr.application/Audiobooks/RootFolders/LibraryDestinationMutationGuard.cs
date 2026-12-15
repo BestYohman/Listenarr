@@ -8,9 +8,20 @@ public sealed class LibraryDestinationMutationGuard(
     IFileSystemSemanticsResolver semanticsResolver,
     IAudiobookRepository audiobookRepository) : ILibraryDestinationMutationGuard
 {
-    public async Task<string?> GetBlockingReasonAsync(
+    public Task<string?> GetBlockingReasonAsync(
         string destinationPath,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        GetBlockingReasonAsync(destinationPath, allowSharedFolder: false, cancellationToken);
+
+    public Task<string?> GetInPlaceBlockingReasonAsync(
+        string folderPath,
+        CancellationToken cancellationToken = default) =>
+        GetBlockingReasonAsync(folderPath, allowSharedFolder: true, cancellationToken);
+
+    private async Task<string?> GetBlockingReasonAsync(
+        string destinationPath,
+        bool allowSharedFolder,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
 
@@ -28,6 +39,11 @@ public sealed class LibraryDestinationMutationGuard(
                 cancellationToken))
         {
             return "Destination overlaps an active root folder relocation.";
+        }
+
+        if (allowSharedFolder)
+        {
+            return null;
         }
 
         var existingPaths = await audiobookRepository.GetOtherPathReferenceSnapshotsAsync(

@@ -112,6 +112,7 @@ public sealed class AudiobookFilesystemDeleteServiceTrackedFileGateTests : BaseT
     [InlineData("loose-sibling.m4b")]
     [InlineData("Another Book/01.mp3")]
     [InlineData("Project Hail Mary.zip")]
+    [InlineData("...And Ladies of the Club.m4b")]
     [InlineData("The Martian/The Martian.aax")]
     public async Task DeleteAsync_FolderAlsoHoldsAudioOfAnotherBook_DeletesOnlyItsOwnFiles(string neighbour)
     {

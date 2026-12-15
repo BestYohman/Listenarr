@@ -34,6 +34,8 @@ public sealed partial class ManualImportCompanionImporter
     private readonly IAudiobookFileService? _audiobookFileService;
     private readonly IFilePublicationCapabilityResolver?
         _filePublicationCapabilityResolver;
+    private readonly IAudiobookRepository? _audiobookRepository;
+    private readonly IAudiobookFileRepository? _audiobookFileRepository;
 
     public ManualImportCompanionImporter(
         IMetadataService metadataService,
@@ -43,7 +45,9 @@ public sealed partial class ManualImportCompanionImporter
         ILibraryDirectoryOwnershipStore directoryOwnershipStore,
         ILogger<ManualImportCompanionImporter> logger,
         IAudiobookFileService? audiobookFileService = null,
-        IFilePublicationCapabilityResolver? filePublicationCapabilityResolver = null)
+        IFilePublicationCapabilityResolver? filePublicationCapabilityResolver = null,
+        IAudiobookRepository? audiobookRepository = null,
+        IAudiobookFileRepository? audiobookFileRepository = null)
     {
         _metadataService = metadataService;
         _fileMover = fileMover;
@@ -54,6 +58,8 @@ public sealed partial class ManualImportCompanionImporter
         _logger = logger;
         _audiobookFileService = audiobookFileService;
         _filePublicationCapabilityResolver = filePublicationCapabilityResolver;
+        _audiobookRepository = audiobookRepository;
+        _audiobookFileRepository = audiobookFileRepository;
     }
 
     public async Task<IReadOnlyCollection<FileUtils.AudioMatchProfile>> BuildAudioMatchProfilesAsync(
@@ -186,14 +192,14 @@ public sealed partial class ManualImportCompanionImporter
             .Distinct(sourceSemantics.Comparer)
             .ToList();
 
-        var companionFiles = selectedDirectories
-            .Where(directory => directory != null && _fileSystem.DirectoryExists(directory))
-            .SelectMany(dir => _fileSystem.EnumerateFiles(dir!, "*", SearchOption.TopDirectoryOnly))
-            .Where(file => !FileUtils.IsBlacklistedFile(file, importBlacklist))
-            .Select(Path.GetFullPath)
-            .Where(file => !selectedSourceFiles.Contains(file))
-            .Distinct(sourceSemantics.Comparer)
-            .ToList();
+        var trackedFiles = await LoadTrackedFilesAsync(sourceSemantics, cancellationToken);
+        var companionFiles = new List<string>();
+        foreach (var directory in selectedDirectories)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            companionFiles.AddRange(await ListCompanionsAsync(
+                directory!, selectedSourceFiles, trackedFiles, selectedAudioProfiles, sourceSemantics, importBlacklist));
+        }
 
         if (!FileSystemPathIdentity.IsSameOrInside(
                 destinationRoot,

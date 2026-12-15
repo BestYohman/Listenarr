@@ -95,13 +95,12 @@ public partial class RenameService
         List<string> companions;
         try
         {
-            if (_fileSystem
-                .EnumerateFiles(previous, "*", SearchOption.AllDirectories)
-                .Any(FileUtils.MayBeAudioPendingProbe))
+            if (BookCompanionFiles.FolderHoldsOtherBooks(
+                _fileSystem.EnumerateFiles(previous, "*", SearchOption.AllDirectories)))
             {
-                // Audio, or a container that may carry audio (.mp4), is still there or below it
-                // and this book no longer tracks it: the folder is shared with another book,
-                // tracked or not, whose cover and metadata must stay with it.
+                // Audio, a container that may carry audio (.mp4), an archive or several ebooks are
+                // still there or below it and this book does not track them: the folder is shared
+                // with another book, tracked or not, whose cover and metadata must stay with it.
                 return;
             }
 

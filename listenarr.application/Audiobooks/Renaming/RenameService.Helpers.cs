@@ -138,8 +138,12 @@ namespace Listenarr.Application.Audiobooks.Renaming
                 resolvedFiles.Add((0, resolvedPath));
             }
 
+            // Chapters are numbered in listening order: "2" comes before "10", as import orders them.
+            var order = MultiFileImportPlanner
+                .BuildPlans(resolvedFiles.Select(file => (file.Path, (string?)null)), semantics.Comparer)
+                .ToDictionary(plan => plan.FullPath, plan => plan.SequenceNumber, semantics.Comparer);
             return resolvedFiles
-                .OrderBy(file => file.Path, semantics.Comparer)
+                .OrderBy(file => order[file.Path])
                 .Select((file, index) => new PreviewFileEntry(
                     file.FileId,
                     file.Path,

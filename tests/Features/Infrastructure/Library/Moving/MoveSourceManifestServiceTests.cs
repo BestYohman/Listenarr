@@ -165,8 +165,11 @@ public sealed class MoveSourceManifestServiceTests : BaseTests
         Assert.Equal(MoveJobEntryType.File, file.EntryType);
     }
 
-    [Fact]
-    public async Task BuildAsync_ManagedAudiobookFolder_IncludesNonAudioCompanionButNotUntrackedAudio()
+    [Theory]
+    [InlineData(null, "Book.jpg", "Book.m4b", "cover.jpg")]
+    [InlineData("untracked-bonus.m4b", "Book.jpg", "Book.m4b")]
+    [InlineData("Other Book.zip", "Book.jpg", "Book.m4b")]
+    public async Task BuildAsync_ManagedAudiobookFolder_TakesTheBooksOwnCompanions(string? neighbour, params string[] expected)
     {
         var root = FileService.GetTempDirectory("move-manifest-companion-root");
         await AddAuthorizedRootAsync(root);
@@ -180,10 +183,11 @@ public sealed class MoveSourceManifestServiceTests : BaseTests
             book,
             "cover.jpg",
             "cover image");
-        _ = await FileService.GetFileAsync(
-            book,
-            "untracked-bonus.m4b",
-            "foreign audio");
+        _ = await FileService.GetFileAsync(book, "Book.jpg", "named after the book");
+        if (neighbour != null)
+        {
+            _ = await FileService.GetFileAsync(book, neighbour, "perhaps another book");
+        }
         var audiobook = await _audiobookRepository.AddAsync(
             new AudiobookBuilder()
                 .WithTitle("Book")
@@ -203,9 +207,7 @@ public sealed class MoveSourceManifestServiceTests : BaseTests
             .Where(entry => entry.EntryType == MoveJobEntryType.File)
             .OrderBy(entry => entry.RelativePath, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(["Book.m4b", "cover.jpg"], files.Select(entry => entry.RelativePath));
-        Assert.DoesNotContain(files, entry =>
-            string.Equals(entry.RelativePath, "untracked-bonus.m4b", StringComparison.Ordinal));
+        Assert.Equal(expected, files.Select(entry => entry.RelativePath));
     }
 
     [LinuxFact]

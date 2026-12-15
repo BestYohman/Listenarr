@@ -89,11 +89,17 @@ internal static class MoveSourceCompanionManifestBuilder
                 "The audiobook companion source directory is temporarily unavailable.",
                 "The audiobook companion source directory changed while its move manifest was being created.");
 
+            var sharedFolder = BookCompanionFiles.FolderHoldsOtherBooks(
+                EnumerateUntrackedFiles(source.FullPath, tracked, sourceIdentity.Syntax));
             var entries = new List<MoveSourceManifestEntry>();
             await CaptureDirectoryAsync(
                 source,
                 source,
                 tracked,
+                // Another book may lie here that Listenarr does not know, so only files named
+                // after this book's own files go along.
+                path => !sharedFolder || BookCompanionFiles.IsNamedAfterBook(
+                    path, tracked, sourceIdentity.Semantics.Comparer),
                 sourceIdentity.Semantics,
                 entries,
                 includeContentHashes,
@@ -137,10 +143,28 @@ internal static class MoveSourceCompanionManifestBuilder
         }
     }
 
+    private static IEnumerable<string> EnumerateUntrackedFiles(
+        string folder,
+        IReadOnlySet<string> tracked,
+        FileSystemPathSyntax syntax) =>
+        // Links are left for the capture below, which refuses them.
+        Directory.EnumerateFiles(
+                folder,
+                "*",
+                new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    IgnoreInaccessible = false,
+                    AttributesToSkip = FileAttributes.ReparsePoint
+                })
+            .Select(path => FileSystemPathIdentity.Canonicalize(path, syntax))
+            .Where(path => !tracked.Contains(path));
+
     private static async Task<bool> CaptureDirectoryAsync(
         PinnedDirectoryCreation.PinnedDirectoryAnchor root,
         PinnedDirectoryCreation.PinnedDirectoryAnchor current,
         IReadOnlySet<string> trackedFilePaths,
+        Func<string, bool> belongsToBook,
         FileSystemPathSemantics semantics,
         ICollection<MoveSourceManifestEntry> entries,
         bool includeContentHashes,
@@ -169,6 +193,7 @@ internal static class MoveSourceCompanionManifestBuilder
                     root,
                     child,
                     trackedFilePaths,
+                    belongsToBook,
                     semantics,
                     entries,
                     includeContentHashes,
@@ -191,7 +216,8 @@ internal static class MoveSourceCompanionManifestBuilder
                 entryPath,
                 semantics.Syntax);
             if (trackedFilePaths.Contains(canonicalFilePath)
-                || FileUtils.IsAudioFile(canonicalFilePath))
+                || FileUtils.IsAudioFile(canonicalFilePath)
+                || !belongsToBook(canonicalFilePath))
             {
                 continue;
             }

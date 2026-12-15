@@ -208,6 +208,38 @@ public sealed class ManualImportCompanionPlacementTests : BaseTests
         }
     }
 
+    [Theory]
+    [InlineData("Another Book.m4b")]
+    [InlineData("Another Book.zip")]
+    [InlineData("Another Book/part1.mp3")]
+    public async Task ImportAsync_FolderHoldsAnotherBook_TakesOnlyFilesNamedAfterTheSelectedOne(string neighbour)
+    {
+        var testRoot = NewTestRoot("shared");
+        var sourceDirectory = Path.Join(testRoot, "src");
+        var bookFolder = Path.Join(testRoot, "library", "Book");
+        try
+        {
+            var audioSource = Path.Join(sourceDirectory, "book.m4b");
+            await WriteAsync(audioSource, "audio");
+            await WriteAsync(Path.Join(sourceDirectory, "book.nfo"), "its own");
+            await WriteAsync(Path.Join(sourceDirectory, "cover.jpg"), "whose cover");
+            await WriteAsync(Path.Join(sourceDirectory, "Another Book.epub"), "another ebook");
+            await WriteAsync(Path.Join(sourceDirectory, neighbour), "another book");
+            Directory.CreateDirectory(bookFolder);
+
+            var outcome = await RunPassAsync(
+                sourceDirectory,
+                [(audioSource, Path.Join(bookFolder, "Book.m4b"), true)],
+                bookFolder);
+
+            AssertPlacedAt(bookFolder, outcome.Destinations, "book.nfo");
+        }
+        finally
+        {
+            Cleanup(testRoot);
+        }
+    }
+
     /// <summary>
     /// The worst shape of the same defect. A request path of the bare filesystem root used to
     /// hand back the companion's own absolute path with the root stripped off, which no

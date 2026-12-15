@@ -1109,7 +1109,10 @@ public sealed class BackendArchitectureTests : BaseTests
             ["listenarr.infrastructure/Downloads/Import/ImportFinalizationService.Recovery.cs"] =
                 ".listenarr-upgrade-",
             ["listenarr.infrastructure/Downloads/Import/ReplacedReleaseRecycler.cs"] =
-                ".listenarr-upgrade-"
+                ".listenarr-upgrade-",
+            // Only recognises leftovers of the namespaces above beside a book; it never creates one.
+            ["listenarr.domain/Audiobooks/Rules/BookCompanionFiles.cs"] =
+                ".listenarr-"
         };
         var violations = productionRoots
             .SelectMany(root => Directory.EnumerateFiles(

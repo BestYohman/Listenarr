@@ -264,6 +264,7 @@ describe('library import store', () => {
       expect.objectContaining({ runtime: 600 }),
       expect.objectContaining({
         destinationPath: '/audiobooks/Author/Book',
+        filesStayInPlace: true,
       }),
     )
     expect(startManualImport).toHaveBeenCalledWith({

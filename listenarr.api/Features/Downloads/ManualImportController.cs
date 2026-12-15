@@ -53,6 +53,7 @@ public partial class ManualImportController : ControllerBase
     private readonly ILibraryDirectoryOwnershipStore _directoryOwnershipStore;
     private readonly ICompatibilitySourceCleanupCoordinator?
         _compatibilitySourceCleanupCoordinator;
+    private readonly IAudiobookFileRepository? _audiobookFileRepository;
 
     public ManualImportController(
         ILogger<ManualImportController> logger,
@@ -78,7 +79,8 @@ public partial class ManualImportController : ControllerBase
         ManualImportPathPlanner? pathPlanner = null,
         ManualImportCompanionImporter? companionImporter = null,
         IFilePublicationCapabilityResolver? filePublicationCapabilityResolver = null,
-        ICompatibilitySourceCleanupCoordinator? compatibilitySourceCleanupCoordinator = null)
+        ICompatibilitySourceCleanupCoordinator? compatibilitySourceCleanupCoordinator = null,
+        IAudiobookFileRepository? audiobookFileRepository = null)
     {
         _logger = logger;
         _audiobookRepository = audiobookRepository;
@@ -97,6 +99,7 @@ public partial class ManualImportController : ControllerBase
         _filePublicationCapabilityResolver = filePublicationCapabilityResolver;
         _compatibilitySourceCleanupCoordinator = compatibilitySourceCleanupCoordinator;
         _audiobookFileService = audiobookFileService;
+        _audiobookFileRepository = audiobookFileRepository;
         _fileSystem = fileSystem;
         _semanticsResolver = semanticsResolver;
         _filesystemMutationCoordinator = filesystemMutationCoordinator ?? throw new ArgumentNullException(nameof(filesystemMutationCoordinator));
@@ -116,7 +119,9 @@ public partial class ManualImportController : ControllerBase
             directoryOwnershipStore,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ManualImportCompanionImporter>.Instance,
             audiobookFileService,
-            filePublicationCapabilityResolver);
+            filePublicationCapabilityResolver,
+            audiobookRepository,
+            audiobookFileRepository);
     }
 
     /// <summary>
@@ -279,6 +284,7 @@ public partial class ManualImportController : ControllerBase
                                 sourceSemantics.Value.Comparer, operationToken);
                         }
                     }
+                    var sourceOwners = await LoadSourceOwnersAsync(request.Action, sourceSemantics, operationToken);
                     var freshResults = new List<ManualImportResultDto>();
                     try
                     {
@@ -314,7 +320,7 @@ public partial class ManualImportController : ControllerBase
                                 continue;
                             }
 
-                            var result = await ImportFileAsync(
+                            var result = RefuseMovingAnotherBooksFile(item, request.Action, sourceOwners) ?? await ImportFileAsync(
                                 item,
                                 request.Action,
                                 sourceDirectory,

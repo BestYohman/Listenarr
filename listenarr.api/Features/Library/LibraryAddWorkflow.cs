@@ -182,8 +182,9 @@ namespace Listenarr.Api.Features.Library
 
             if (!string.IsNullOrWhiteSpace(audiobook.BasePath))
             {
-                var destinationBlockingReason = await _destinationMutationGuard.GetBlockingReasonAsync(
-                    audiobook.BasePath);
+                var destinationBlockingReason = request.FilesStayInPlace
+                    ? await _destinationMutationGuard.GetInPlaceBlockingReasonAsync(audiobook.BasePath)
+                    : await _destinationMutationGuard.GetBlockingReasonAsync(audiobook.BasePath);
                 if (destinationBlockingReason != null)
                 {
                     return DestinationValidationResult(

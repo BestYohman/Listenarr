@@ -764,7 +764,7 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
             monitored: monitor.value != 'none',
             qualityProfileId,
             ...(importAction === 'none'
-              ? { destinationPath: item.folderPath }
+              ? { destinationPath: item.folderPath, filesStayInPlace: true }
               : { destinationRoot: rootFolderPath }),
             searchResult: sanitizedMatch,
           })

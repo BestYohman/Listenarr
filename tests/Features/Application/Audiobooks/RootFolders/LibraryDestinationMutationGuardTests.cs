@@ -109,6 +109,8 @@ public sealed class LibraryDestinationMutationGuardTests : BaseTests
         Assert.Equal(
             "Destination is already assigned to another audiobook in the library.",
             reason);
+        // A loose book that stays where it is may share its folder.
+        Assert.Null(await guard.GetInPlaceBlockingReasonAsync(destinationPath));
         repository.VerifyAll();
     }
 

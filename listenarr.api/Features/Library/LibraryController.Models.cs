@@ -51,6 +51,8 @@ public partial class LibraryController
         public bool AutoSearch { get; set; }
         public string? DestinationPath { get; set; }
         public string? DestinationRoot { get; set; }
+        /// <summary>The book's files already lie in <see cref="DestinationPath"/> and are registered there.</summary>
+        public bool FilesStayInPlace { get; set; }
         public SearchResult? SearchResult { get; set; }
     }
 

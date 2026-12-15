@@ -214,7 +214,9 @@ internal static partial class ScanFileDiscovery
                     semantics.Syntax);
                 if (ownershipByCanonicalPath != null
                     && ownershipByCanonicalPath.TryGetValue(canonicalCandidate, out var ownerId)
-                    && ownerId != audiobook.Id)
+                    && ownerId != audiobook.Id
+                    // Loose books share a folder; this one is labelled as another edition or title.
+                    || NamesAnotherAsin(candidate, identifierTokens))
                 {
                     continue;
                 }

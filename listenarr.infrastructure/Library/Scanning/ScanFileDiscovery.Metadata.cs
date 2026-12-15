@@ -198,6 +198,20 @@ internal static partial class ScanFileDiscovery
             : null;
     }
 
+    private static bool NamesAnotherAsin(string candidate, IReadOnlySet<string> identifiers)
+    {
+        if (identifiers.Count == 0)
+        {
+            return false;
+        }
+
+        var asins = NormalizeMetadataToken(Path.GetFileNameWithoutExtension(candidate))
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(token => token.Length == 10 && token.StartsWith("b0", StringComparison.Ordinal))
+            .ToList();
+        return asins.Count > 0 && !asins.Any(identifiers.Contains);
+    }
+
     private static bool FileNameMatchesExpectedTitle(
         string candidate,
         IReadOnlySet<string> titleTokens) =>
