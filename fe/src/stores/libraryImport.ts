@@ -524,38 +524,41 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
         const results = await searchInRegion(searchParams)
         metadataFetchCount.value++
         // ASIN results are authoritative — take the first result directly without author comparison
-        const outcome = byAsin && runningTimeDiffers(item, results[0])
-          ? {
-              match: null,
-              assessment: {
-                decision: 'low-confidence',
-                confidence: 0,
-                localDurationSeconds: item.detectedDurationSeconds,
-                catalogueDurationSeconds: catalogueDurationSeconds(results[0]!),
-                reasons: ['The ASIN in these files belongs to a book with a different running time'],
-              } as ImportMatchAssessment,
-              suggestions: [] as RankedCandidate[],
-            }
-          : byAsin
-          ? {
-              match: results[0] ?? null,
-              assessment: {
-                decision: results.length ? 'automatic' : 'no-match',
-                confidence: results.length ? 1 : 0,
-                localDurationSeconds: item.detectedDurationSeconds,
-                catalogueDurationSeconds: results[0]
-                  ? catalogueDurationSeconds(results[0])
-                  : undefined,
-                reasons: ['Direct ASIN lookup'],
-              } as ImportMatchAssessment,
-              suggestions: [] as RankedCandidate[],
-            }
-          : await verifiedAutomaticMatch(
-              results,
-              searchParams.title ?? '',
-              item,
-              () => run === currentMatchingRun && isProcessing.value,
-            )
+        const outcome =
+          byAsin && runningTimeDiffers(item, results[0])
+            ? {
+                match: null,
+                assessment: {
+                  decision: 'low-confidence',
+                  confidence: 0,
+                  localDurationSeconds: item.detectedDurationSeconds,
+                  catalogueDurationSeconds: catalogueDurationSeconds(results[0]!),
+                  reasons: [
+                    'The ASIN in these files belongs to a book with a different running time',
+                  ],
+                } as ImportMatchAssessment,
+                suggestions: [] as RankedCandidate[],
+              }
+            : byAsin
+              ? {
+                  match: results[0] ?? null,
+                  assessment: {
+                    decision: results.length ? 'automatic' : 'no-match',
+                    confidence: results.length ? 1 : 0,
+                    localDurationSeconds: item.detectedDurationSeconds,
+                    catalogueDurationSeconds: results[0]
+                      ? catalogueDurationSeconds(results[0])
+                      : undefined,
+                    reasons: ['Direct ASIN lookup'],
+                  } as ImportMatchAssessment,
+                  suggestions: [] as RankedCandidate[],
+                }
+              : await verifiedAutomaticMatch(
+                  results,
+                  searchParams.title ?? '',
+                  item,
+                  () => run === currentMatchingRun && isProcessing.value,
+                )
         const assessment: ImportMatchAssessment = outcome.assessment
         assessment.scanTitle = item.detectedTitle
         assessment.scanAuthor = item.detectedAuthor

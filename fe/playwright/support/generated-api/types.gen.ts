@@ -304,6 +304,7 @@ export type ListenarrDomainConfigurationStartupConfig = {
     analyticsEnabled?: boolean | null;
     apiVersion?: string | null;
     AuthenticationRequired?: string | null;
+    allowNetworkAccessWithoutLogin?: boolean | null;
     sslCertPath?: string | null;
     sslCertPassword?: string | null;
     ffmpeg?: ListenarrDomainConfigurationFfmpegConfig;

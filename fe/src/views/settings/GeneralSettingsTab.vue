@@ -157,7 +157,9 @@ const validationErrors = computed(() => {
 // proxy config removed; nothing to expose here
 
 // These settings are stored apart from the rest, but the page has one Save button.
-defineExpose({ saveReplacedCopies: async () => (await replacedCopies.value?.saveChanges()) ?? null })
+defineExpose({
+  saveReplacedCopies: async () => (await replacedCopies.value?.saveChanges()) ?? null,
+})
 </script>
 
 <style scoped>

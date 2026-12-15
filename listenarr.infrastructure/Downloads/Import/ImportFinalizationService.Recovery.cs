@@ -9,7 +9,6 @@
  */
 using System.Collections.Concurrent;
 using System.Text.Json;
-using static Listenarr.Infrastructure.FileSystem.PinnedDirectoryCreation;
 using Listenarr.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
