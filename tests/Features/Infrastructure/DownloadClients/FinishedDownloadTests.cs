@@ -17,10 +17,6 @@
  */
 using System.Text.Json;
 using Listenarr.Application.Mapping;
-using Listenarr.Infrastructure.DownloadClients.Qbittorrent;
-using Listenarr.Infrastructure.DownloadClients.Sabnzbd;
-using Listenarr.Infrastructure.Downloads.Cleanup;
-using Listenarr.Infrastructure.Downloads.Processing;
 using Listenarr.Tests.Common;
 
 namespace Listenarr.Tests.Features.Infrastructure.DownloadClients
