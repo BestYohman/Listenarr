@@ -76,8 +76,33 @@ If the PC or the app stops during a swap, it is finished or undone at the next s
 Imported books are not monitored unless you choose it, because monitored books are searched for better
 copies. Change **Monitor** on the import page if you want that.
 
+Books that lie loose in one folder, such as an author's folder, can each be imported where they are.
+
+### Which files go along with a book
+
+Organize, Move, Import and Delete take a book's cover, notes and ebook along only when the folder holds
+nothing that may be another book. Untracked audio, a zip or several ebooks count as that. Then:
+
+- Move and Import take only files with the same name as the book, such as `Title.jpg` beside `Title.m4b`.
+- Organize leaves the others where they are.
+- Delete removes only the book's own audio files.
+
+An import with Move refuses a file that already belongs to another book in the library.
+
+## When a book is locked
+
+A move, organize or delete that was cut off is finished or undone by itself where that is safe. If it
+still holds a book, the book's page says **This book is locked** and why, with an **Unlock this book** button.
+
+Unlocking ends the unfinished job. The book keeps the files the library lists, and any of them that had
+already been moved is put back. Extra copies stay on disk, and the page lists them so that you can delete
+them yourself. Nothing is unlocked while a drive it needs is away.
+
 ## Known limits
 
+- A whole library cannot be moved while a file it lists is missing on disk. Rescan that book first.
+- A book that is stuck in an unfinished move of a whole library is not unlocked from its page. Retry the
+  library move in Settings > Root Folders.
 - The first copy of a book fetched from Usenet is still chosen by score, as in Listenarr, not by quality.
 - If the best release cannot be sent to the download client, the next search tries the same one again.
 - A download that was skipped stays in the download client until you remove it in Activity.

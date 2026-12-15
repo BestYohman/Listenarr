@@ -27,9 +27,14 @@ internal sealed partial class VerifiedFileRenameRecoveryService
 
         if (ownerAtSource == true && ownerAtDestination == true)
         {
-            // A change of letter case only: both names are the one file.
-            journal.State = VerifiedFileRenameState.RolledBack;
-            journal.Error = null;
+            // Both names are one entry in the library, such as after a change of letter case only.
+            // Nothing is removed, because the names may also be one file.
+            journal.State = journal.State is VerifiedFileRenameState.OwnerMetadataReconciled
+                    or VerifiedFileRenameState.SourceQuarantined
+                    or VerifiedFileRenameState.SourceDeleted
+                ? VerifiedFileRenameState.CompletedSourceRetained
+                : VerifiedFileRenameState.RolledBack;
+            journal.Error = "The organize finished after an interruption. Every file was retained.";
             return true;
         }
 

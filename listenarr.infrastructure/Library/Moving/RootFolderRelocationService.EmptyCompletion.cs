@@ -26,6 +26,8 @@ public sealed partial class RootFolderRelocationService
             cancellationToken);
         try
         {
+            await PointEmptyBooksAtTargetAsync(
+                db, root, targetPath, targetResolution.Semantics, cancellationToken);
             ApplyRootMetadata(
                 root,
                 command,

@@ -173,6 +173,19 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             Assert.Null(await _downloadProcessingJobRepository.GetByIdAsync(fine));
         }
 
+        [Fact]
+        public async Task ASwapFollowsItsBookToAnotherPath()
+        {
+            var moved = await SwapLeftBehindAsync("moved", Path.Join(_library, "old-drive"), hiddenCopy: false);
+            await File.WriteAllTextAsync(Path.Join(_library, ".listenarr-upgrade-moved-0.bak"), "original audio");
+
+            await _provider.GetRequiredService<IImportFinalizationService>().RecoverReplacementsAsync(CancellationToken.None);
+
+            Assert.Equal("original audio", await File.ReadAllTextAsync(Path.Join(_library, "Book.mp3")));
+            Assert.Empty(Directory.GetFiles(_library, "*.bak"));
+            Assert.False((await _downloadProcessingJobRepository.GetByIdAsync(moved))!.JobData.ContainsKey(DownloadProcessingJob.PendingSwapKey));
+        }
+
         private async Task<string> SwapLeftBehindAsync(string id, string root, bool hiddenCopy)
         {
             const string contents = "original audio";

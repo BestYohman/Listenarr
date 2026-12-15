@@ -66,6 +66,8 @@ namespace Listenarr.Infrastructure.Downloads.Import
         {
             var swap = JsonSerializer.Deserialize<Swap>(journal) ?? throw Review("Missing replacement intent.");
             var bookExists = await db.Audiobooks.AnyAsync(book => book.Id == swap.Book, ct);
+            swap = FollowBook(swap, await db.Audiobooks.AsNoTracking()
+                .Where(book => book.Id == swap.Book).Select(book => book.BasePath).SingleOrDefaultAsync(ct));
             // The files come first. Whatever the library records say now, putting the originals back
             // never overwrites anything, and leaving them hidden would lose them.
             if (bookExists || !NothingLeft(swap))
@@ -83,6 +85,32 @@ namespace Listenarr.Infrastructure.Downloads.Import
             job.JobData.Remove(Pending);
             await db.SaveChangesAsync(ct);
         }
+
+        /// <summary>
+        /// The same swap at the book's present folder, when the folder was given another path since, such as
+        /// after a change of drive letter, and the files are there and no longer at the old path.
+        /// </summary>
+        private static Swap FollowBook(Swap swap, string? folder)
+        {
+            if (string.IsNullOrWhiteSpace(folder) || SamePath(folder, swap.Root) || HasFiles(swap)) return swap;
+            var moved = swap with
+            {
+                Root = folder,
+                Old = [.. swap.Old.Select(Follow)],
+                Incoming = [.. swap.Incoming.Select(Follow)]
+            };
+            // The hidden names are unique to this swap, so they cannot be taken for another book's files.
+            return moved.Old.Concat(moved.Incoming).Any(member => File.Exists(HiddenPath(member))) ? moved : swap;
+
+            Member Follow(Member member) =>
+                member with { Path = Path.GetFullPath(Path.Join(folder, Path.GetRelativePath(swap.Root, member.Path))) };
+        }
+
+        private static bool HasFiles(Swap swap) => swap.Old.Concat(swap.Incoming).Any(member =>
+            File.Exists(member.Path) || File.Exists(HiddenPath(member)));
+
+        private static string HiddenPath(Member member) =>
+            Path.Join(Path.GetDirectoryName(member.Path), member.Temporary);
 
         // A deleted book can have taken its folder along. An unplugged drive looks the same, so the
         // folder above must be visible before believing it.

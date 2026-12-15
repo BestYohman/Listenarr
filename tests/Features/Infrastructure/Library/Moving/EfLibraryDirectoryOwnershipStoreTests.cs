@@ -532,6 +532,45 @@ public sealed class EfLibraryDirectoryOwnershipStoreTests : BaseTests
     }
 
     [Fact]
+    public async Task HandRemovedFolder_IsForgottenAndMayBeMadeAgain()
+    {
+        var semantics = FileSystemPathSemantics.CurrentHostDefault;
+        var book = Path.Join(_root, "Author", "Removed By Hand");
+        Directory.CreateDirectory(Path.Join(_root, "Somebody Else"));
+        await _store.EnsureCreatedHierarchyAsync(book, _root, semantics, "test");
+        Directory.Delete(Path.Join(_root, "Author"), recursive: true);
+
+        Assert.Empty(await _store.GetOwnedWithinAsync(book, semantics));
+        await _store.EnsureCreatedHierarchyAsync(book, _root, semantics, "test");
+
+        Assert.Equal(
+            book,
+            Assert.Single(await _store.GetOwnedWithinAsync(book, semantics)).CanonicalPath);
+    }
+
+    [Fact]
+    public async Task FolderOnADriveThatWasNotReadyAtStartup_CanBeUsedOnceItIsThere()
+    {
+        var semantics = FileSystemPathSemantics.CurrentHostDefault;
+        var author = Path.Join(_root, "Author");
+        await _store.EnsureCreatedHierarchyAsync(Path.Join(author, "First"), _root, semantics, "test");
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            foreach (var ownership in await db.LibraryDirectoryOwnerships.ToListAsync())
+            {
+                ownership.DirectoryObjectIdentityUnavailableReason = "The drive was not ready.";
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var created = await _store.EnsureCreatedHierarchyAsync(
+            Path.Join(author, "Second"), _root, semantics, "test");
+
+        Assert.Equal(Path.Join(author, "Second"), Assert.Single(created).CanonicalPath);
+    }
+
+    [Fact]
     public async Task RecordCreatedAsync_IsIdempotentForTheSameIdentity()
     {
         var directory = Path.Join(_root, "Author");

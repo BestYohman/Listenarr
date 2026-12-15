@@ -183,7 +183,8 @@ public sealed partial class RootFolderRelocationService(
                     new AudiobookPathReferenceSnapshot(entry.Entity.Id, entry.Entity.BasePath, entry.Entity.FilePath)).ToList(),
                 db.ChangeTracker.Entries<AudiobookFile>().Where(entry => entry.Entity.Path != null).Select(entry =>
                     new AudiobookFilePathReferenceSnapshot(entry.Entity.AudiobookId, entry.Entity.Path)).ToList());
-            foreach (var candidate in affected)
+            // A book without files has nothing to move; it follows when the library folder gets its new path.
+            foreach (var candidate in affected.Where(candidate => HasFileReferences(candidate.Audiobook)))
             {
                 var manifest = await moveSourceManifestService.BuildFromPlanningSnapshotAsync(
                     candidate.Audiobook,
@@ -436,7 +437,7 @@ public sealed partial class RootFolderRelocationService(
             }
 
             await db.SaveChangesAsync(cancellationToken);
-            if (affected.Count == 0)
+            if (movePlans.Count == 0)
             {
                 relocationCommitTargetLease = await CompleteEmptyRelocationAsync(
                     db,

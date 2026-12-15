@@ -2148,12 +2148,12 @@ public sealed partial class RootFolderRelocationServiceTests : BaseTests
     }
 
     [Fact]
-    public async Task StartRelocation_WithoutTrackedFiles_RejectsBeforeSagaPublication()
+    public async Task StartRelocation_BookWithoutFiles_TakesTheNewPathWithoutAMove()
     {
         var source = Path.Join(Path.GetTempPath(), $"relocation-untracked-source-{Guid.NewGuid():N}");
         var target = Path.Join(Path.GetTempPath(), $"relocation-untracked-target-{Guid.NewGuid():N}");
-        var bookPath = Path.Join(source, "Book");
-        Directory.CreateDirectory(bookPath);
+        var bookPath = Path.Join(source, "Author", "Book");
+        Directory.CreateDirectory(source);
         int rootId;
         await using (var db = await _factory.CreateDbContextAsync())
         {
@@ -2164,22 +2164,15 @@ public sealed partial class RootFolderRelocationServiceTests : BaseTests
             rootId = root.Id;
         }
 
-        var manifestScopes = CreateMoveSourceManifestService();
-        var service = CreateService(manifestScopes);
-        var exception = await Assert.ThrowsAsync<
-            Listenarr.Application.Common.Exceptions.ApplicationConflictException>(() =>
-            service.StartAsync(rootId, BuildRelocationCommand(target)));
-        await Assert.ThrowsAsync<
-            Listenarr.Application.Common.Exceptions.ApplicationConflictException>(() =>
-            service.StartAsync(rootId, BuildRelocationCommand(target)));
+        await CreateService(CreateMoveSourceManifestService())
+            .StartAsync(rootId, BuildRelocationCommand(target));
 
-        Assert.Equal("move_source_unverified", exception.Code);
         await using var verification = await _factory.CreateDbContextAsync();
-        Assert.Empty(await verification.RootFolderRelocations.ToListAsync());
         Assert.Empty(await verification.MoveJobs.ToListAsync());
-        Assert.Equal(2, manifestScopes.CreatedScopeCount);
-        Assert.Equal(2, manifestScopes.DisposedScopeCount);
-        Assert.Equal(2, manifestScopes.ResolvedServices.Distinct().Count());
+        Assert.Equal(target, (await verification.RootFolders.SingleAsync()).Path);
+        Assert.Equal(
+            Path.Join(target, "Author", "Book"),
+            (await verification.Audiobooks.SingleAsync()).BasePath);
     }
 
     [Fact]

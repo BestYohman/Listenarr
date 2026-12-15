@@ -322,7 +322,17 @@ jobs:
         env:
           ASPNETCORE_ENVIRONMENT: Test
           LISTENARR_COVERAGE_DIRECTORY: ${{ inputs.coverage && 'TestResults/coverage' || '' }}
-        run: pwsh -NoProfile -File scripts/run-native-backend-tests.ps1
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/run-native-backend-tests.ps1 2>&1 | Tee-Object -FilePath tests.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Select-String -Path tests.log -Pattern '^\s+Failed .*\[' -Context 0,5 | Select-Object -First 8 | ForEach-Object {
+              $text = ((@($_.Line) + $_.Context.PostContext) -join ' | ')
+              "::error::" + $text.Substring(0, [Math]::Min(900, $text.Length))
+            }
+          }
+          exit $code
 
       - name: Upload coverage
         if: ${{ !cancelled() && inputs.coverage }}

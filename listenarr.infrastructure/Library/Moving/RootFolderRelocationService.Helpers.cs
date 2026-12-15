@@ -251,6 +251,8 @@ public sealed partial class RootFolderRelocationService
                 relocation.DesiredName,
                 relocation.DesiredIsDefault,
                 relocation.TargetCaseSensitivityMode);
+            await PointEmptyBooksAtTargetAsync(
+                db, root, canonicalTargetPath, resolution.Semantics, cancellationToken);
             ApplyRootMetadata(
                 root,
                 command,
