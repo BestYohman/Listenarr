@@ -373,7 +373,7 @@ export type ListenarrDomainDownloadsDownloadClientConfiguration = {
     } | null;
 };
 
-export type ListenarrDomainDownloadsDownloadStatus = 'Queued' | 'Downloading' | 'Paused' | 'Completed' | 'Failed' | 'Processing' | 'Ready' | 'Moved' | 'ImportBlocked' | 'ImportPending';
+export type ListenarrDomainDownloadsDownloadStatus = 'Queued' | 'Downloading' | 'Paused' | 'Completed' | 'Failed' | 'Processing' | 'Ready' | 'Moved' | 'ImportBlocked' | 'ImportPending' | 'QualitySkipped';
 
 export type ListenarrDomainSystemDiagnosticsApiStatus = {
     name?: string | null;

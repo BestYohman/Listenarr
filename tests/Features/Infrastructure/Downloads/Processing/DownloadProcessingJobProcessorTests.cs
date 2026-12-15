@@ -467,7 +467,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
                 Assert.DoesNotContain(await _downloadRepository.GetActiveAsync(), d => d.Id == download.Id);
                 Assert.DoesNotContain(await _downloadRepository.GetQueueDisplayCandidatesAsync(), d => d.Id == download.Id);
                 var finalizer = _provider.GetRequiredService<IImportFinalizationService>();
-                await finalizer.SkipQualityAsync(job.Id, job.GetOrCreateCorrelationId(), [ImportResult.QualitySkip("duplicate",sourcePath)], default);
+                await finalizer.SkipQualityAsync(job.Id, job.GetOrCreateCorrelationId(), [ImportResult.QualitySkip("duplicate", sourcePath)], default);
                 var stale = await _downloadProcessingJobRepository.AddAsync(new DownloadProcessingJobBuilder().WithDownload(persistedDownload).Build());
                 await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(default);
                 var completed = (await _downloadProcessingJobRepository.GetByIdAsync(stale.Id))!;
@@ -476,7 +476,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
                 Assert.Single(importService.Invocations);
                 Assert.Equal(0, downloadClientGatewayMock.GetCallCount(nameof(downloadClientGatewayMock.MarkItemAsImportedAsync)));
                 Assert.False(Assert.IsType<ScanQueueService>(_provider.GetRequiredService<IScanQueueService>()).Reader.TryRead(out _));
-                notices.Verify(n => n.OnDownloadImportedAsync(It.IsAny<Download>()),Times.Never);
+                notices.Verify(n => n.OnDownloadImportedAsync(It.IsAny<Download>()), Times.Never);
                 await using var db = await _provider.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<ListenArrDbContext>>().CreateDbContextAsync();
                 Assert.Single(db.History, h => h.EventType == HistoryEvents.QualitySkipped);
                 Assert.False(db.History.Any(h => h.EventType == HistoryEvents.Imported));
@@ -535,7 +535,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
 
             job = (await _downloadProcessingJobRepository.GetByIdAsync(job.Id))!;
             Assert.Equal(ProcessingJobStatus.Completed, job.Status);
-            Assert.Equal(DownloadStatus.Moved,(await _downloadRepository.GetByIdAsync(download.Id))!.Status);
+            Assert.Equal(DownloadStatus.Moved, (await _downloadRepository.GetByIdAsync(download.Id))!.Status);
             Assert.False(job.HasCheckpoint("QualitySkipped"));
             Assert.True(job.HasCheckpoint("FilesImported"));
             Assert.True(File.Exists(sourcePath));
@@ -605,13 +605,13 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
         [Fact]
         public void BatchQualitySkip_RequiresOnlyTypedSkipResults()
         {
-            var reject=ImportResult.QualitySkip("rejected","a.mp3");
-            var recovered=ImportResult.ImportSuccess(FileAction.Move,FileAction.Copy,ImportSourceDisposition.Retained,"b.mp3","book.mp3",true);
-            Assert.True(ImportResult.AllQualitySkipped([reject,reject]));
+            var reject = ImportResult.QualitySkip("rejected", "a.mp3");
+            var recovered = ImportResult.ImportSuccess(FileAction.Move, FileAction.Copy, ImportSourceDisposition.Retained, "b.mp3", "book.mp3", true);
+            Assert.True(ImportResult.AllQualitySkipped([reject, reject]));
             Assert.False(ImportResult.AllQualitySkipped([]));
-            Assert.False(ImportResult.AllQualitySkipped([reject,recovered]));
-            Assert.False(ImportResult.AllQualitySkipped([reject,ImportResult.Exception(new IOException(),"b")]));
-            Assert.False(ImportResult.AllQualitySkipped([ImportResult.Skipped("rejected","a.mp3")]));
+            Assert.False(ImportResult.AllQualitySkipped([reject, recovered]));
+            Assert.False(ImportResult.AllQualitySkipped([reject, ImportResult.Exception(new IOException(), "b")]));
+            Assert.False(ImportResult.AllQualitySkipped([ImportResult.Skipped("rejected", "a.mp3")]));
         }
         [Fact]
         public async Task Import_FailedPublication_PersistsFailureContractInHistory()

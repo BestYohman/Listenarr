@@ -1145,7 +1145,9 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             metadataServiceMock.AddMetadata("original", Chapter(128));
             await _applicationSettingsRepository.SaveAsync(new ApplicationSettings
             {
-                OutputPath = FileService.GetTempPath(), EnableMetadataProcessing = true, CompletedFileAction = FileAction.Copy
+                OutputPath = FileService.GetTempPath(),
+                EnableMetadataProcessing = true,
+                CompletedFileAction = FileAction.Copy
             });
             var importer = _provider.GetRequiredService<IDownloadImportService>();
             var first = Assert.Single(await importer.ImportDownloadFilesAsync(book, [existing]));
@@ -1177,8 +1179,13 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
 
         private static AudioMetadata Chapter(int kbps, int track = 1, int total = 1) => new()
         {
-            HasAudioStream = true, Codec = "mp3", Format = "mp3", BitRate = kbps * 1000,
-            TrackNumber = track, TrackTotal = total, Duration = TimeSpan.FromSeconds(1200d / total)
+            HasAudioStream = true,
+            Codec = "mp3",
+            Format = "mp3",
+            BitRate = kbps * 1000,
+            TrackNumber = track,
+            TrackTotal = total,
+            Duration = TimeSpan.FromSeconds(1200d / total)
         };
 
         [Theory]
@@ -1311,7 +1318,9 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             metadataServiceMock.AddMetadata(@"incoming\.mp3$", new AudioMetadata { Format = "mp3", BitRate = 128000 });
             await _applicationSettingsRepository.SaveAsync(new ApplicationSettings
             {
-                OutputPath = Path.GetTempPath(), EnableMetadataProcessing = true, CompletedFileAction = FileAction.Move
+                OutputPath = Path.GetTempPath(),
+                EnableMetadataProcessing = true,
+                CompletedFileAction = FileAction.Move
             });
 
             var results = await _provider.GetRequiredService<IDownloadImportService>()

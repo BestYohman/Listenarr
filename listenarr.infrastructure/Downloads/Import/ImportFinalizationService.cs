@@ -230,9 +230,16 @@ namespace Listenarr.Infrastructure.Downloads.Import
                     var m = f.Metadata;
                     var row = new AudiobookFile
                     {
-                        AudiobookId = book.Id, Source = "download", Size = f.Proof.Length,
-                        DurationSeconds = m.Duration.TotalSeconds, Format = m.Format, Container = m.Container,
-                        Codec = m.Codec, Bitrate = m.BitRate, SampleRate = m.SampleRate, Channels = m.Channels
+                        AudiobookId = book.Id,
+                        Source = "download",
+                        Size = f.Proof.Length,
+                        DurationSeconds = m.Duration.TotalSeconds,
+                        Format = m.Format,
+                        Container = m.Container,
+                        Codec = m.Codec,
+                        Bitrate = m.BitRate,
+                        SampleRate = m.SampleRate,
+                        Channels = m.Channels
                     };
                     row.ApplyPathIdentity(f.Destination, identity);
                     db.AudiobookFiles.Add(row);
@@ -245,9 +252,14 @@ namespace Listenarr.Infrastructure.Downloads.Import
                 current.SetCheckpoint("ReleaseUpgraded");
                 db.History.Add(new History
                 {
-                    AudiobookId = book.Id, AudiobookTitle = book.Title, DownloadId = job.DownloadId.ToUpperInvariant(),
-                    Timestamp = DateTime.UtcNow, EventType = "ReleaseUpgraded", Source = "DownloadImport",
-                    Outcome = HistoryOutcome.Succeeded, Message = "Previous release retained as recoverable backups.",
+                    AudiobookId = book.Id,
+                    AudiobookTitle = book.Title,
+                    DownloadId = job.DownloadId.ToUpperInvariant(),
+                    Timestamp = DateTime.UtcNow,
+                    EventType = "ReleaseUpgraded",
+                    Source = "DownloadImport",
+                    Outcome = HistoryOutcome.Succeeded,
+                    Message = "Previous release retained as recoverable backups.",
                     Data = json
                 });
                 await db.SaveChangesAsync(ct);
