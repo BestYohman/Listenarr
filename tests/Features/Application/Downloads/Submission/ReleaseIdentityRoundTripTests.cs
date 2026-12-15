@@ -189,7 +189,9 @@ public sealed class ReleaseIdentityRoundTripTests : BaseTests
             // The grab, where the search result is in hand and nothing has moved yet.
             Path.Join("listenarr.application", "Downloads", "Submission", "TrustedDownloadCandidateFactory.cs"),
             // The search side, which only ever has search results to go on.
-            Path.Join("listenarr.application", "Downloads", "Submission", "BlockedReleaseFilter.cs")
+            Path.Join("listenarr.application", "Downloads", "Submission", "BlockedReleaseFilter.cs"),
+            // Also the search side: skips a listing that was already tried for the same book.
+            Path.Join("listenarr.application", "Search", "Upgrades", "UpgradeCandidatePolicy.cs")
         };
 
         var offenders = projects

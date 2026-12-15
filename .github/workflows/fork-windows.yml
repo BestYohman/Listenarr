@@ -46,6 +46,20 @@ jobs:
           set -o pipefail
           dotnet build listenarr.slnx -c Release 2>&1 | tee /tmp/build.log || {
             grep -E ': error ' /tmp/build.log | sed -E 's#^.*/listenarr/##I' | sort -u | head -9 | sed 's/^/::error::/'; exit 1; }
+      - name: Keep formatting and generated API types in step
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          dotnet format listenarr.slnx --no-restore --verbosity minimal
+          (cd fe && npm run format:prettier --silent && npm run api-types:generate)
+          if ! git diff --quiet; then
+            git diff --stat
+            git commit -qam "Update formatting and generated API types"
+            git push || echo "::warning::The branch moved on, so the tidy-up was not saved"
+          fi
       - name: Backend tests
         if: ${{ !cancelled() }}
         shell: bash

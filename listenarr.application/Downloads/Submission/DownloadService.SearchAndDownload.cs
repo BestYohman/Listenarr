@@ -16,7 +16,6 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-using Listenarr.Application.Audiobooks.Matching;
 using Listenarr.Application.Search.Upgrades;
 using Microsoft.Extensions.Logging;
 

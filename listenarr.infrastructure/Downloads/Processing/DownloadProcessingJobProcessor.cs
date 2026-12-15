@@ -20,7 +20,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 
 namespace Listenarr.Infrastructure.Downloads.Processing
 {

@@ -441,44 +441,48 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
                 Assert.True(File.Exists(sourcePath));
                 Assert.Equal(0, downloadClientGatewayMock.GetCallCount(nameof(downloadClientGatewayMock.MarkItemAsImportedAsync)));
                 notices.Verify(n => n.OnDownloadImportedAsync(It.IsAny<Download>()), Times.Never);
-                return;
             }
-            Assert.Equal(ProcessingJobStatus.Completed, job.Status);
-            Assert.True(job.TryGetJobDataString(
-                Download.SourceRetainedMetadataKey,
-                out var sourceRetained));
-            Assert.Equal(bool.TrueString, sourceRetained);
-            var persistedDownload = (await _downloadRepository.GetByIdAsync(download.Id))!;
-            Assert.Equal(
-                bool.TrueString,
-                persistedDownload.GetMetadataString(
-                    Download.SourceRetainedMetadataKey));
-            Assert.True(File.Exists(sourcePath));
-            Assert.Equal(DownloadStatus.QualitySkipped, persistedDownload.Status);
-            Assert.Null(persistedDownload.LastImportedAt);
-            Assert.False(job.HasCheckpoint("FilesImported"));
-            Assert.True(job.HasCheckpoint("QualitySkipped"));
-            Assert.Null(job.ActiveDeduplicationKey);
-            Assert.Null(persistedDownload.ActiveAudiobookDeduplicationKey);
-            Assert.False(await _downloadRepository.TryUpdateFromClientPollAsync(download, download.Clone()));
-            Assert.False(await _downloadRepository.TryUpdateFromClientPollAsync(persistedDownload, download.Clone()));
-            Assert.DoesNotContain(await _downloadRepository.GetCompletionCandidatesAsync(100), d => d.Id == download.Id);
-            Assert.DoesNotContain(await _downloadRepository.GetActiveAsync(), d => d.Id == download.Id);
-            Assert.DoesNotContain(await _downloadRepository.GetQueueDisplayCandidatesAsync(), d => d.Id == download.Id);
-            var finalizer = _provider.GetRequiredService<IImportFinalizationService>();
-            await finalizer.SkipQualityAsync(job.Id, job.GetOrCreateCorrelationId(), [ImportResult.QualitySkip("duplicate",sourcePath)], default);
-            var stale = await _downloadProcessingJobRepository.AddAsync(new DownloadProcessingJobBuilder().WithDownload(persistedDownload).Build());
-            await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(default);
-            var completed = (await _downloadProcessingJobRepository.GetByIdAsync(stale.Id))!;
-            Assert.Equal(ProcessingJobStatus.Completed, completed.Status);
-            Assert.True(completed.HasCheckpoint(HistoryEvents.QualitySkipped));
-            Assert.Single(importService.Invocations);
-            Assert.Equal(0, downloadClientGatewayMock.GetCallCount(nameof(downloadClientGatewayMock.MarkItemAsImportedAsync)));
-            Assert.False(Assert.IsType<ScanQueueService>(_provider.GetRequiredService<IScanQueueService>()).Reader.TryRead(out _));
-            notices.Verify(n => n.OnDownloadImportedAsync(It.IsAny<Download>()),Times.Never);
-            await using var db = await _provider.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<ListenArrDbContext>>().CreateDbContextAsync();
-            Assert.Single(db.History, h => h.EventType == HistoryEvents.QualitySkipped);
-            Assert.False(db.History.Any(h => h.EventType == HistoryEvents.Imported));
+            else
+            {
+                Assert.Equal(ProcessingJobStatus.Completed, job.Status);
+                Assert.True(job.TryGetJobDataString(
+                    Download.SourceRetainedMetadataKey,
+                    out var sourceRetained));
+                Assert.Equal(bool.TrueString, sourceRetained);
+                var persistedDownload = (await _downloadRepository.GetByIdAsync(download.Id))!;
+                Assert.Equal(
+                    bool.TrueString,
+                    persistedDownload.GetMetadataString(
+                        Download.SourceRetainedMetadataKey));
+                Assert.True(File.Exists(sourcePath));
+                Assert.Equal(DownloadStatus.QualitySkipped, persistedDownload.Status);
+                Assert.Null(persistedDownload.LastImportedAt);
+                Assert.False(job.HasCheckpoint("FilesImported"));
+                Assert.True(job.HasCheckpoint("QualitySkipped"));
+                Assert.Null(job.ActiveDeduplicationKey);
+                Assert.Null(persistedDownload.ActiveAudiobookDeduplicationKey);
+                Assert.False(await _downloadRepository.TryUpdateFromClientPollAsync(download, download.Clone()));
+                Assert.False(await _downloadRepository.TryUpdateFromClientPollAsync(persistedDownload, download.Clone()));
+                Assert.DoesNotContain(await _downloadRepository.GetCompletionCandidatesAsync(100), d => d.Id == download.Id);
+                Assert.DoesNotContain(await _downloadRepository.GetActiveAsync(), d => d.Id == download.Id);
+                Assert.DoesNotContain(await _downloadRepository.GetQueueDisplayCandidatesAsync(), d => d.Id == download.Id);
+                var finalizer = _provider.GetRequiredService<IImportFinalizationService>();
+                await finalizer.SkipQualityAsync(job.Id, job.GetOrCreateCorrelationId(), [ImportResult.QualitySkip("duplicate",sourcePath)], default);
+                var stale = await _downloadProcessingJobRepository.AddAsync(new DownloadProcessingJobBuilder().WithDownload(persistedDownload).Build());
+                await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(default);
+                var completed = (await _downloadProcessingJobRepository.GetByIdAsync(stale.Id))!;
+                Assert.Equal(ProcessingJobStatus.Completed, completed.Status);
+                Assert.True(completed.HasCheckpoint(HistoryEvents.QualitySkipped));
+                Assert.Single(importService.Invocations);
+                Assert.Equal(0, downloadClientGatewayMock.GetCallCount(nameof(downloadClientGatewayMock.MarkItemAsImportedAsync)));
+                Assert.False(Assert.IsType<ScanQueueService>(_provider.GetRequiredService<IScanQueueService>()).Reader.TryRead(out _));
+                notices.Verify(n => n.OnDownloadImportedAsync(It.IsAny<Download>()),Times.Never);
+                await using var db = await _provider.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<ListenArrDbContext>>().CreateDbContextAsync();
+                Assert.Single(db.History, h => h.EventType == HistoryEvents.QualitySkipped);
+                Assert.False(db.History.Any(h => h.EventType == HistoryEvents.Imported));
+                var blocked = await _provider.GetRequiredService<IBlocklistService>().GetForAudiobookAsync(download.AudiobookId!.Value);
+                Assert.Single(blocked);
+            }
         }
 
         [Fact]
