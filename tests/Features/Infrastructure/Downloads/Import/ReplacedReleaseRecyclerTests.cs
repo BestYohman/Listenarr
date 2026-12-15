@@ -17,7 +17,7 @@
  */
 
 using System.Text.Json;
-using Listenarr.Infrastructure.Persistence;
+using Listenarr.Infrastructure.Downloads.Import;
 using Listenarr.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
