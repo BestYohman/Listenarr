@@ -17,8 +17,8 @@
     </ul>
     <template v-if="lock?.locked && lock.canUnlock">
       <p>
-        Unlocking ends the unfinished job. The book keeps the files the library lists, and no book is
-        deleted.
+        Unlocking ends the unfinished job. The book keeps the files the library lists, and no book
+        is deleted.
       </p>
       <button
         type="button"
