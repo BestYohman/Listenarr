@@ -307,7 +307,8 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                             bool.TrueString,
                             StringComparison.OrdinalIgnoreCase),
                         CompatibilityBatchId: ResolveCompatibilityBatchId(job.Id),
-                        ForceCopyAndRetainSource: retainSource, ProcessingJob: job);
+                        ForceCopyAndRetainSource: retainSource, ProcessingJob: job,
+                        ReplacementApproved: bool.TryParse(download.GetMetadataString(Download.ReplacementApprovedMetadataKey), out var approved) && approved);
                     results = await downloadImportService.ImportDownloadFilesAsync(
                         audiobook,
                         files,
@@ -324,6 +325,10 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 {
                     await HandleImportConflictAsync(exception, job, downloadProcessingJobService, historyRepository,
                         downloadService, download, audiobook, correlationId, cancellationToken);
+                    if (exception.Code == "replacement_review")
+                    {
+                        await BlockRejectedReleaseAsync(scope.ServiceProvider, download, exception.Message);
+                    }
                     return;
                 }
 
@@ -343,22 +348,7 @@ namespace Listenarr.Infrastructure.Downloads.Processing
 
                 if (ImportResult.AllQualitySkipped(results))
                 {
-                    try
-                    {
-                        await scope.ServiceProvider.GetRequiredService<IImportFinalizationService>()
-                            .SkipQualityAsync(job.Id, correlationId, results, cancellationToken);
-                    }
-                    catch (Listenarr.Application.Common.PersistenceException ex)
-                    {
-                        // Check for a committed skip before saving any stale in-memory state.
-                        var current = await downloadProcessingJobService.GetJobAsync(job.Id);
-                        if (current?.Status == ProcessingJobStatus.Processing)
-                        {
-                            logger.LogWarning(ex, "Could not record quality rejection for job {JobId}", job.Id);
-                            await ScheduleRetryAsync(current, downloadProcessingJobService, historyRepository,
-                                download, audiobook, correlationId, "Unable to save quality rejection", cancellationToken);
-                        }
-                    }
+                    await SkipQualityAsync(scope.ServiceProvider, job, download, audiobook, results, correlationId, cancellationToken);
                     return;
                 }
 
@@ -375,43 +365,7 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                     }
                 }
 
-                foreach (var result in results)
-                {
-                    var outcome = string.IsNullOrWhiteSpace(result.SourcePath) || string.IsNullOrWhiteSpace(result.FinalPath)
-                        ? HistoryOutcome.Skipped
-                        : HistoryOutcome.Succeeded;
-                    var eventType = outcome == HistoryOutcome.Skipped
-                        ? HistoryEvents.FileSkipped
-                        : result.Action == Listenarr.Domain.Audiobooks.Enumerations.FileAction.Move
-                            ? HistoryEvents.FileMoved
-                            : HistoryEvents.FileCopied;
-                    await historyRepository.AddAsync(new History
-                    {
-                        AudiobookId = audiobook.Id,
-                        AudiobookTitle = audiobook.Title,
-                        SourceTitle = Path.GetFileName(result.FinalPath ?? result.SourcePath ?? download.Title),
-                        DownloadId = download.Id.ToUpperInvariant(),
-                        DownloadClientId = download.DownloadClientId,
-                        EventType = eventType,
-                        Outcome = outcome,
-                        Source = "DownloadImport",
-                        Message = result.Message ?? $"{result.Action} completed",
-                        Timestamp = DateTime.UtcNow,
-                        CorrelationId = correlationId,
-                        Data = JsonSerializer.Serialize(new
-                        {
-                            JobId = job.Id,
-                            result.Action,
-                            result.RequestedAction,
-                            result.EffectiveAction,
-                            result.SourceDisposition,
-                            result.WarningCode,
-                            result.SourcePath,
-                            result.FinalPath,
-                            result.WasRegisteredToAudiobook
-                        })
-                    }, cancellationToken);
-                }
+                await RecordFileResultsAsync(historyRepository, job, download, audiobook, results, correlationId, cancellationToken);
 
                 job.JobData[Download.SourceRetainedMetadataKey] = results.Any(result =>
                     !string.IsNullOrWhiteSpace(result.SourcePath)

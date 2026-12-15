@@ -140,6 +140,15 @@
             </div>
             <div class="col-actions">
               <button
+                v-if="item.status === 'importblocked'"
+                class="btn-icon"
+                @click="importAnyway(item)"
+                title="Import anyway"
+                :aria-label="`Import ${getDisplayTitle(item)} anyway`"
+              >
+                <PhCheck />
+              </button>
+              <button
                 v-if="item.canRemove"
                 class="btn-icon btn-danger-icon"
                 @click="removeFromQueue(item)"
@@ -248,7 +257,9 @@ import {
   PhChartBar,
   PhTrash,
   PhMagnifyingGlass,
+  PhCheck,
 } from '@phosphor-icons/vue'
+import { showConfirm } from '@/composables/confirmService'
 import { useToast } from '@/services/toastService'
 import { errorTracking } from '@/services/errorTracking'
 import { apiService } from '@/services/api'
@@ -656,6 +667,36 @@ const refreshQueue = async () => {
     })
   } finally {
     loading.value = false
+  }
+}
+
+// An import stops when the new files could not be shown to match the book, for example when the
+// running time differs. The reason is shown so the choice is an informed one.
+const importAnyway = async (item: QueueItem) => {
+  const toast = useToast()
+  try {
+    const details = (await apiService.getDownload(item.id)) as unknown as {
+      importBlockMessages?: string[] | null
+      importBlockReason?: string | null
+    }
+    const reason =
+      details?.importBlockMessages?.[0] || details?.importBlockReason || 'The import was stopped.'
+    const confirmed = await showConfirm(
+      `${reason} Import it anyway? If this book already has a copy, the new one replaces it.`,
+      'Import anyway',
+      { confirmText: 'Import anyway', danger: true },
+    )
+    if (!confirmed) return
+
+    await apiService.retryImport(item.id, true)
+    toast.success('Import queued', getDisplayTitle(item))
+    await refreshQueue()
+  } catch (err) {
+    errorTracking.captureException(err as Error, {
+      component: 'ActivityView',
+      operation: 'importAnyway',
+    })
+    toast.error('Import failed to start', 'Try again, or check the log for details.')
   }
 }
 

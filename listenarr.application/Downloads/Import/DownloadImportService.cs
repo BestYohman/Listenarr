@@ -109,17 +109,7 @@ namespace Listenarr.Application.Downloads.Import
 
                 if (settings.ExtractArchives || options?.ForceArchiveExtraction == true)
                 {
-                    var archives = files
-                        .Where(archiveExtractor.IsArchive)
-                        .Where(file => !FileUtils.IsBlacklistedFile(file, settings.ImportBlacklistExtensions))
-                        .ToList();
-                    files = [.. files.Where(file => !archives.Contains(file))];
-                    files.AddRange(await archiveImportExtractor.ExtractAsync(archives));
-                    if (archives.Count > 0 && completedFileAction == FileAction.HardlinkCopy)
-                    {
-                        completedFileAction = FileAction.Copy;
-                        logger.LogWarning($"Audiobook {audiobook.Id} contains archives thus Hard link mode is impossible: Completed action switched to copy");
-                    }
+                    (files, completedFileAction) = await ExpandArchivesAsync(audiobook.Id, files, settings, completedFileAction);
                 }
 
                 var results = recoveredResults;
@@ -163,8 +153,8 @@ namespace Listenarr.Application.Downloads.Import
                     // publication and recovery calls must never retire an existing release.
                     var replacing = options?.ProcessingJob != null && plannedAudioFiles.Count > 0 &&
                         audiobook.Files is { Count: > 0 } && recoveredResults.Count == 0;
-                    var upgrades = new List<UpgradeFile>();
-                    var originals = new List<UpgradeFile>();
+                    var approved = replacing && options!.ReplacementApproved;
+                    List<UpgradeFile> upgrades = [], originals = [];
                     if (ResolveBestExistingQuality(audiobook, profile) is { } existing)
                     {
                         foreach (var chapter in plannedAudioFiles)
@@ -184,7 +174,7 @@ namespace Listenarr.Application.Downloads.Import
                                     ? await metadataService.ExtractFileMetadataAsync(source)
                                     : null;
                                 var candidate = ImportQualityEvaluator.FromMetadata(metadata, source);
-                                if (!ImportQualityEvaluator.IsAcceptable(candidate, existing, profile) &&
+                                if (!approved && !ImportQualityEvaluator.IsAcceptable(candidate, existing, profile) &&
                                     (!replacing || metadata?.BitRate > 0 && existing.BitrateBitsPerSecond > 0 && profile?.Qualities is not { Count: > 0 }))
                                 {
                                     var reason = $"Batch skipped because candidate quality '{ImportQualityEvaluator.Describe(candidate, profile)}' " +
@@ -207,16 +197,11 @@ namespace Listenarr.Application.Downloads.Import
                     if (replacing)
                     {
                         originals = await InspectOriginalsAsync(audiobook, settings.EnableMetadataProcessing, ct);
-                        if (inspected.Count == 0 || inspected.Values.Any(x => x.Metadata == null))
-                            throw Review("Cannot verify incoming audio.");
-                        if (!IsCompleteUpgrade(originals.Select(x => x.Metadata).ToArray(),
-                            inspected.Values.Select(x => x.Metadata!).ToArray(), profile))
+                        if (!CanReplace(originals, [.. inspected.Values.Select(x => x.Metadata)], profile, options, approved))
                         {
-                            return orderedFiles.Select(path => ImportResult.QualitySkip(
-                                "Batch skipped because the entire release is not a strict quality upgrade", path)).ToList();
+                            return [.. orderedFiles.Select(path => ImportResult.QualitySkip(
+                                "Batch skipped because the entire release is not a strict quality upgrade", path))];
                         }
-                        if (options?.ProcessingJob == null || replacement == null)
-                            throw Review("A recoverable download job is required for release replacement.");
                     }
 
                     foreach (var file in orderedFiles)
@@ -494,12 +479,8 @@ namespace Listenarr.Application.Downloads.Import
                     }
                     if (replacing)
                     {
-                        if (upgrades.Count != inspected.Count || results.Count != 0)
-                            throw Review("Incomplete release plan. Existing files retained.");
-                        await replacement!.ReplaceReleaseAsync(audiobook, options!.ProcessingJob!, upgrades, originals, ct);
-                        return upgrades.Select(file => ImportResult.ImportSuccess(completedFileAction,
-                            FileAction.Copy, ImportSourceDisposition.Retained, file.Source, file.Destination,
-                            true, message: "Release upgraded. Original audio retained for recovery.")).ToList();
+                        var complete = upgrades.Count == inspected.Count && results.Count == 0;
+                        return await ReplaceAsync(audiobook, options!.ProcessingJob!, upgrades, originals, complete, completedFileAction, ct);
                     }
                 }
                 catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException or StackOverflowException or Listenarr.Application.Common.Exceptions.ApplicationConflictException))

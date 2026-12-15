@@ -9,6 +9,7 @@
  */
 using System.Net;
 using Listenarr.Infrastructure.Configuration;
+using Listenarr.Infrastructure.Configuration.Upgrades;
 using Listenarr.Infrastructure.Persistence.Repositories;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -98,6 +99,7 @@ internal static class DownloadRegistrationExtensions
         services.AddScoped<IDownloadProcessingJobRepository, EfDownloadProcessingJobRepository>();
         services.AddScoped<IDownloadHistoryRepository, DownloadHistoryRepository>();
         services.AddScoped<IImportFinalizationService, ImportFinalizationService>();
+        services.AddSingleton<IUpgradeSettingsStore, JsonUpgradeSettingsStore>();
         services.AddSingleton<IDownloadReferenceProtector, DataProtectionDownloadReferenceProtector>();
         services.AddScoped<IDownloadSubmissionPreparer, DownloadSubmissionPreparer>();
         services.AddScoped<ITorrentMetadataService, TorrentMetadataService>();

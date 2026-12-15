@@ -167,6 +167,11 @@ export interface Download {
   audiobookId?: number
 }
 
+export interface UpgradeSettings {
+  recycleBinPaths: string[]
+  recycleBinCleanupDays: number
+}
+
 export interface QueueItem {
   id: string
   title: string

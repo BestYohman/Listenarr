@@ -5,7 +5,8 @@ namespace Listenarr.Application.Downloads.Contracts
         bool ForceArchiveExtraction = false,
         Guid? CompatibilityBatchId = null,
         bool ForceCopyAndRetainSource = false,
-        DownloadProcessingJob? ProcessingJob = null);
+        DownloadProcessingJob? ProcessingJob = null,
+        bool ReplacementApproved = false);
 
     public sealed record UpgradeFile(string Source, string Destination, FilePublicationSourceProof Proof, AudioMetadata Metadata);
 

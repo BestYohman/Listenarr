@@ -21,6 +21,7 @@ import type {
   ApiConfiguration,
   DownloadClientConfiguration,
   ApplicationSettings,
+  UpgradeSettings,
   ProwlarrImportConnectionSettings,
   Audiobook,
   AudiobookUpdateRequest,
@@ -873,6 +874,25 @@ class ApiService {
   }
 
   // Application Settings
+  async getUpgradeSettings(): Promise<UpgradeSettings> {
+    return this.request<UpgradeSettings>('/upgrades/settings')
+  }
+
+  async saveUpgradeSettings(settings: UpgradeSettings): Promise<UpgradeSettings> {
+    return this.request<UpgradeSettings>('/upgrades/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    })
+  }
+
+  /** Try a blocked import again. With replace, the existing copy is replaced without further checks. */
+  async retryImport(downloadId: string, replace = false): Promise<{ message: string }> {
+    return this.request<{ message: string }>(
+      `/downloads/${encodeURIComponent(downloadId)}/retry-import${replace ? '?replace=true' : ''}`,
+      { method: 'POST' },
+    )
+  }
+
   async getApplicationSettings(): Promise<ApplicationSettings> {
     return this.request<ApplicationSettings>('/configuration/settings')
   }

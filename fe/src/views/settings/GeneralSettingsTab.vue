@@ -34,6 +34,7 @@
           :settings="localSettings"
           @update:settings="(val) => Object.assign(localSettings, val)"
         ></FileManagementSection>
+        <ReplacedCopiesSection />
         <DownloadSettingsSection
           :settings="localSettings"
           @update:settings="(val) => Object.assign(localSettings, val)"
@@ -70,6 +71,7 @@ import type { ApplicationSettings, StartupConfig } from '@/types'
 // icons not used directly in this view
 
 import FileManagementSection from '@/components/settings/FileManagementSection.vue'
+import ReplacedCopiesSection from '@/components/settings/ReplacedCopiesSection.vue'
 import DownloadSettingsSection from '@/components/settings/DownloadSettingsSection.vue'
 import FeaturesSection from '@/components/settings/FeaturesSection.vue'
 import SearchSettingsSection from '@/components/settings/SearchSettingsSection.vue'

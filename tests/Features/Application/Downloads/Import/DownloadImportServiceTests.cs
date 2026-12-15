@@ -1197,12 +1197,10 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
 
         [Theory]
         [InlineData("duration")]
-        [InlineData("duplicate")]
-        [InlineData("missing")]
         [InlineData("codec")]
-        [InlineData("edition")]
         [InlineData("stream")]
         [InlineData("unknown")]
+        [InlineData("narrator")]
         public void ReleaseUpgrade_UncertainEvidenceRequiresReview(string fault)
         {
             var old = Chapter(128);
@@ -1210,15 +1208,52 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             switch (fault)
             {
                 case "duration": incoming[1].Duration = TimeSpan.FromSeconds(2); break;
-                case "duplicate": incoming[1].TrackNumber = 1; break;
-                case "missing": incoming[0].TrackTotal = 3; break;
                 case "codec": incoming[0].Codec = null; break;
-                case "edition": old.Edition = "A"; incoming[0].Edition = "B"; break;
+                case "narrator": old.Narrator = "Jim Dale"; incoming[0].Narrator = "Stephen Fry"; break;
                 case "stream": incoming[0].HasAudioStream = false; break;
                 case "unknown": old.BitRate = null; break;
             }
             Assert.Throws<ApplicationConflictException>(() => Listenarr.Application.Downloads.Import.DownloadImportService
                 .IsCompleteUpgrade([old], incoming, null));
+        }
+
+        [Fact]
+        public void ReleaseUpgrade_TagAndNumberingDifferencesDoNotBlockAMatchingBook()
+        {
+            var old = Chapter(64);
+            old.Album = "Dune";
+            old.Edition = "Unabridged";
+            old.Narrator = "Scott Brick";
+            var incoming = new[] { Chapter(128, 1, 2), Chapter(128, 1, 5) };
+            incoming[0].Album = "Dune (Unabridged)";
+            incoming[0].Edition = "Audible";
+            incoming[0].Narrator = "Read by Scott Brick";
+            incoming[0].Duration = TimeSpan.FromSeconds(600);
+            incoming[1].Duration = TimeSpan.FromSeconds(640);
+            Assert.True(DownloadImportService.IsCompleteUpgrade([old], incoming, null));
+        }
+
+        [Theory]
+        [InlineData(36000, 35700, true)]
+        [InlineData(36000, 35000, false)]
+        [InlineData(36000, 36900, true)]
+        [InlineData(36000, 38000, false)]
+        public void ReleaseUpgrade_RunningTimeDecidesWhetherItIsTheSameBook(int before, int after, bool accepted)
+        {
+            var old = Chapter(64);
+            old.Duration = TimeSpan.FromSeconds(before);
+            var incoming = Chapter(128);
+            incoming.Duration = TimeSpan.FromSeconds(after);
+            if (accepted)
+            {
+                Assert.True(DownloadImportService.IsCompleteUpgrade([old], [incoming], null));
+            }
+            else
+            {
+                Assert.Throws<ApplicationConflictException>(() =>
+                    DownloadImportService.IsCompleteUpgrade([old], [incoming], null));
+                Assert.True(DownloadImportService.IsCompleteUpgrade([old], [incoming], null, approved: true));
+            }
         }
 
         [Fact]

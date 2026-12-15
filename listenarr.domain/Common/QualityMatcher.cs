@@ -299,6 +299,14 @@ namespace Listenarr.Domain.Common
                 : CanonicalCodec(rung.Codec!);
         }
 
+        /// <summary>
+        /// The order of an allowed rung in the profile, lowest best, or null when the label names none.
+        /// </summary>
+        public static int? PriorityOf(string? qualityLabel, QualityProfile? profile) =>
+            profile == null || string.IsNullOrWhiteSpace(qualityLabel)
+                ? null
+                : FindAllowedRung(profile, qualityLabel)?.Priority;
+
         // ---- internals --------------------------------------------------------------------
 
         private readonly record struct EffectiveRungInfo(QualityDefinition Source, string? Codec, int? BitrateKbps, bool IsLossless)

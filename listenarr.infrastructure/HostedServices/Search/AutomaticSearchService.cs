@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+using Listenarr.Application.Search.Upgrades;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -271,6 +272,12 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                     blocklistService, audiobook.Id, searchResults, _logger);
             }
 
+            var existingFiles = await fileRepository.GetByAudiobookIdAsync(audiobook.Id, stoppingToken);
+            if (existingFiles.Count > 0)
+            {
+                UpgradeCandidatePolicy.ApplyEstimatedQuality(searchResults, audiobook, existingFiles);
+            }
+
             var assessment = await automaticScoring.ScoreAsync(audiobook, searchResults, audiobook.QualityProfile, stoppingToken);
             var scoredResults = assessment.Candidates;
 
@@ -320,7 +327,30 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                 }
             }
 
-            var topResult = automaticScoring.SelectBest(assessment);
+            AutomaticCandidateScore? topResult;
+            if (existingFiles.Count > 0)
+            {
+                var upgrade = UpgradeCandidatePolicy.Select(
+                    assessment, audiobook.QualityProfile, existingFiles, allDownloads);
+                foreach (var rejection in upgrade.Rejections)
+                {
+                    _logger.LogInformation("  Not an upgrade: {Title}: {Reason}", rejection.Title, rejection.Reason);
+                }
+
+                topResult = upgrade.Best;
+                bestExistingQuality = upgrade.ExistingQuality;
+            }
+            else
+            {
+                topResult = automaticScoring.SelectBest(assessment);
+                if (topResult != null && !string.IsNullOrEmpty(bestExistingQuality)
+                    && !_qualityEvaluator.IsQualityBetter(topResult.SearchResult.Quality, bestExistingQuality, audiobook.QualityProfile))
+                {
+                    _logger.LogInformation("Top result quality '{ResultQuality}' is not better than existing quality '{ExistingQuality}' for audiobook '{Title}', skipping download",
+                        topResult.SearchResult.Quality, bestExistingQuality, audiobook.Title);
+                    return 0;
+                }
+            }
 
             if (topResult == null)
             {
@@ -328,26 +358,8 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                 return 0;
             }
 
-            _logger.LogInformation("Found top result for audiobook '{Title}': {ResultTitle} (Score: {Score}, Quality: {Quality})",
-                audiobook.Title, topResult.SearchResult.Title, topResult.TotalScore, topResult.SearchResult.Quality);
-
-            // Check if the found result is better quality than what we already have
-            if (!string.IsNullOrEmpty(bestExistingQuality))
-            {
-                var resultIsBetter = _qualityEvaluator.IsQualityBetter(topResult.SearchResult.Quality, bestExistingQuality, audiobook.QualityProfile);
-                if (!resultIsBetter)
-                {
-                    _logger.LogInformation("Top result quality '{ResultQuality}' is not better than existing quality '{ExistingQuality}' for audiobook '{Title}', skipping download",
-                        topResult.SearchResult.Quality, bestExistingQuality, audiobook.Title);
-                    return 0;
-                }
-                _logger.LogInformation("Top result quality '{ResultQuality}' is better than existing quality '{ExistingQuality}', proceeding with download",
-                    topResult.SearchResult.Quality, bestExistingQuality);
-            }
-            else
-            {
-                _logger.LogInformation("No existing files for audiobook '{Title}', proceeding with download", audiobook.Title);
-            }
+            _logger.LogInformation("Selected '{ResultTitle}' for audiobook '{Title}' (Score: {Score}, Quality: {Quality}, Existing: {ExistingQuality})",
+                topResult.SearchResult.Title, audiobook.Title, topResult.TotalScore, topResult.SearchResult.Quality, bestExistingQuality ?? "none");
 
             // Add score to the search result for tracking
             topResult.SearchResult.Score = topResult.TotalScore;

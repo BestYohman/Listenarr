@@ -16,6 +16,8 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+using Listenarr.Application.Audiobooks.Matching;
+using Listenarr.Application.Search.Upgrades;
 using Microsoft.Extensions.Logging;
 
 namespace Listenarr.Application.Downloads.Submission
@@ -55,6 +57,15 @@ namespace Listenarr.Application.Downloads.Submission
                 logger.LogWarning(ex, "Failed to check for duplicate downloads for audiobook {AudiobookId}", audiobookId);
             }
 
+            // A book that already has audio is being upgraded, so the profile's stopping point applies
+            // here as it does in the scheduled search. Interactive search remains the way to override it.
+            var existingFiles = await audiobookFileRepository.GetByAudiobookIdAsync(audiobookId);
+            if (existingFiles.Count > 0 && await AudiobookQualityCutoffEvaluator.IsQualityCutoffMetAsync(
+                audiobook, downloadRepository, audiobookFileRepository, logger))
+            {
+                return new SearchAndDownloadResult { Success = false, Message = "The existing copy already meets the quality profile" };
+            }
+
             // Build search query from audiobook metadata
             var searchQuery = DownloadSearchQueryBuilder.Build(audiobook);
             logger.LogInformation("Searching for audiobook '{Title}' with query: {Query}", LogRedaction.SanitizeText(audiobook.Title), LogRedaction.SanitizeText(searchQuery));
@@ -89,6 +100,11 @@ namespace Listenarr.Application.Downloads.Submission
             // release can never be the one selected.
             searchResults = await BlockedReleaseFilter.ExcludeAsync(blocklistService, audiobookId, searchResults, logger);
 
+            if (existingFiles.Count > 0)
+            {
+                UpgradeCandidatePolicy.ApplyEstimatedQuality(searchResults, audiobook, existingFiles);
+            }
+
             var assessment = await automaticScoring.ScoreAsync(audiobook, searchResults, audiobook.QualityProfile);
             var scoredResults = assessment.Candidates;
 
@@ -107,7 +123,30 @@ namespace Listenarr.Application.Downloads.Submission
             }
 
             // Only consider non-rejected, score > 0 results
-            var topResult = automaticScoring.SelectBest(assessment);
+            AutomaticCandidateScore? topResult;
+            if (existingFiles.Count > 0)
+            {
+                var upgrade = UpgradeCandidatePolicy.Select(
+                    assessment,
+                    audiobook.QualityProfile,
+                    existingFiles,
+                    await downloadRepository.GetByAudiobookIdAsync(audiobookId));
+                foreach (var rejection in upgrade.Rejections)
+                {
+                    logger.LogInformation("  Not an upgrade: {Title}: {Reason}", LogRedaction.SanitizeText(rejection.Title), rejection.Reason);
+                }
+
+                if (upgrade.Best == null)
+                {
+                    return new SearchAndDownloadResult { Success = false, Message = "No better copy was found" };
+                }
+
+                topResult = upgrade.Best;
+            }
+            else
+            {
+                topResult = automaticScoring.SelectBest(assessment);
+            }
 
             if (topResult == null)
             {

@@ -170,8 +170,9 @@ public class DownloadsController : ControllerBase
     /// Retry a blocked or quality-skipped import using the current profile.
     /// </summary>
     /// <param name="id">Download record ID.</param>
+    /// <param name="replace">Replace the existing copy even if the two could not be shown to match.</param>
     [HttpPost("{id}/retry-import")]
-    public async Task<ActionResult> RetryBlockedImport(string id)
+    public async Task<ActionResult> RetryBlockedImport(string id, [FromQuery] bool replace = false)
     {
         try
         {
@@ -224,6 +225,12 @@ public class DownloadsController : ControllerBase
                     id,
                     status = current.Status.ToString()
                 });
+            }
+
+            if (replace)
+            {
+                current.SetMetadata(Download.ReplacementApprovedMetadataKey, true);
+                await _downloadRepository.UpdateAsync(current);
             }
 
             // The download must be ImportPending before its job runs, or the processor rejects it as not ready.

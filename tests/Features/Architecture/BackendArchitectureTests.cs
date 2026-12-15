@@ -1103,7 +1103,11 @@ public sealed class BackendArchitectureTests : BaseTests
             ["listenarr.infrastructure/Library/Scanning/ScanFileDiscovery.Enumeration.cs"] =
                 ".listenarr-quarantine-",
             ["listenarr.infrastructure/FileSystem/VerifiedFileRenameTransactionCoordinator.cs"] =
-                ".listenarr-organize-"
+                ".listenarr-organize-",
+            ["listenarr.infrastructure/Downloads/Import/ImportFinalizationService.cs"] =
+                ".listenarr-upgrade-",
+            ["listenarr.infrastructure/Downloads/Import/ReplacedReleaseRecycler.cs"] =
+                ".listenarr-upgrade-"
         };
         var violations = productionRoots
             .SelectMany(root => Directory.EnumerateFiles(

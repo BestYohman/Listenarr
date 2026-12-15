@@ -1,5 +1,7 @@
+using System.Globalization;
 using Listenarr.Application.Common.Exceptions;
 using Listenarr.Domain.Common;
+using Microsoft.Extensions.Logging;
 
 namespace Listenarr.Application.Downloads.Import;
 
@@ -56,8 +58,14 @@ public partial class DownloadImportService
         return originals;
     }
 
-    internal static bool IsCompleteUpgrade(AudioMetadata[] existing, AudioMetadata[] candidates, QualityProfile? profile)
+    internal static bool IsCompleteUpgrade(AudioMetadata[] existing, AudioMetadata[] candidates, QualityProfile? profile,
+        bool approved = false)
     {
+        if (approved && existing.Length > 0 && candidates.Length > 0 && candidates.All(m => m.HasAudioStream))
+        {
+            return true;
+        }
+
         if (existing.Length == 0 || candidates.Length == 0 ||
             existing.Concat(candidates).Any(m => !m.HasAudioStream || m.Duration <= TimeSpan.Zero ||
                 string.IsNullOrWhiteSpace(m.Codec)))
@@ -81,25 +89,88 @@ public partial class DownloadImportService
         if (profile?.Qualities is { Count: > 0 } && profile.Qualities.All(q => !q.Allowed)) return false;
         if (candidates.Max(Rank) >= existing.Min(Rank)) return false;
 
-        var all = existing.Concat(candidates).ToArray();
-        foreach (var field in new Func<AudioMetadata, string?>[] { m => m.Asin, m => m.Edition, m => m.Narrator, m => m.Language, m => m.Isbn, m => m.Album })
+        if (NarratorsConflict(existing, candidates))
+            throw Review("The new copy appears to have a different narrator.");
+
+        // Running time is what shows a missing chapter, an abridged edition or a different recording.
+        // Tags and track numbers do not: good copies often disagree on an album name or number every
+        // file 1. Retail intros and encoder padding explain small differences, so those are allowed.
+        var before = existing.Sum(m => m.Duration.TotalSeconds);
+        var after = candidates.Sum(m => m.Duration.TotalSeconds);
+        if (before - after > Math.Max(90, before * 0.01))
+            throw Review($"The new copy is {Minutes(before - after)} shorter than the existing one.");
+        if (after - before > Math.Max(180, before * 0.03))
+            throw Review($"The new copy is {Minutes(after - before)} longer than the existing one.");
+        return true;
+    }
+
+    private static string Minutes(double seconds) =>
+        string.Create(CultureInfo.InvariantCulture, $"{seconds / 60:0.#} minutes");
+
+    private static bool NarratorsConflict(AudioMetadata[] existing, AudioMetadata[] candidates)
+    {
+        static HashSet<string> Names(IEnumerable<AudioMetadata> files) => files
+            .SelectMany(m => (m.Narrator ?? string.Empty).Split(
+                [' ', ',', ';', '/', '&', '.'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Where(word => word.Length > 2)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var before = Names(existing);
+        var after = Names(candidates);
+        return before.Count > 0 && after.Count > 0 && !before.Overlaps(after);
+    }
+
+    private bool CanReplace(
+        List<UpgradeFile> originals,
+        AudioMetadata?[] candidates,
+        QualityProfile? profile,
+        DownloadImportOptions? options,
+        bool approved)
+    {
+        if (candidates.Length == 0 || candidates.Any(metadata => metadata == null))
+            throw Review("Cannot verify incoming audio.");
+        if (!IsCompleteUpgrade([.. originals.Select(x => x.Metadata)], [.. candidates.OfType<AudioMetadata>()], profile, approved))
+            return false;
+        if (options?.ProcessingJob == null || replacement == null)
+            throw Review("A recoverable download job is required for release replacement.");
+        return true;
+    }
+
+    private async Task<List<ImportResult>> ReplaceAsync(
+        Audiobook audiobook,
+        DownloadProcessingJob job,
+        List<UpgradeFile> upgrades,
+        List<UpgradeFile> originals,
+        bool complete,
+        FileAction requestedAction,
+        CancellationToken ct)
+    {
+        if (!complete)
+            throw Review("Incomplete release plan. Existing files retained.");
+        await replacement!.ReplaceReleaseAsync(audiobook, job, upgrades, originals, ct);
+        return [.. upgrades.Select(file => ImportResult.ImportSuccess(requestedAction,
+            FileAction.Copy, ImportSourceDisposition.Retained, file.Source, file.Destination,
+            true, message: "Release upgraded. Original audio retained for recovery."))];
+    }
+
+    private async Task<(List<string> Files, FileAction Action)> ExpandArchivesAsync(
+        int audiobookId,
+        List<string> files,
+        ApplicationSettings settings,
+        FileAction completedFileAction)
+    {
+        var archives = files
+            .Where(archiveExtractor.IsArchive)
+            .Where(file => !FileUtils.IsBlacklistedFile(file, settings.ImportBlacklistExtensions))
+            .ToList();
+        List<string> expanded = [.. files.Where(file => !archives.Contains(file))];
+        expanded.AddRange(await archiveImportExtractor.ExtractAsync(archives));
+        if (archives.Count > 0 && completedFileAction == FileAction.HardlinkCopy)
         {
-            if (all.Select(field).Where(x => !string.IsNullOrWhiteSpace(x))
-                .Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any())
-                throw Review("Edition metadata differs between releases.");
+            completedFileAction = FileAction.Copy;
+            logger.LogWarning("Audiobook {AudiobookId} contains archives thus Hard link mode is impossible: Completed action switched to copy", audiobookId);
         }
 
-        var seconds = existing.Sum(m => m.Duration.TotalSeconds);
-        // Bound encoder padding even on long books. Do not accept a percentage-sized missing chapter.
-        if (Math.Abs(seconds - candidates.Sum(m => m.Duration.TotalSeconds)) >
-            Math.Min(5, Math.Min(seconds * 0.01, 0.1 * (existing.Length + candidates.Length))))
-            throw Review("Aggregate duration does not match the original release.");
-        if (existing.Any(m => m.TrackTotal.HasValue && m.TrackTotal != existing.Length) ||
-            candidates.Any(m => m.DiscTotal > 1 || m.DiscNumber > 1 ||
-                m.TrackTotal.HasValue && m.TrackTotal != candidates.Length) ||
-            candidates.Length > 1 && !candidates.Select(m => m.TrackNumber ?? 0)
-                .Order().SequenceEqual(Enumerable.Range(1, candidates.Length)))
-            throw Review("Incomplete or ambiguous chapter sequence.");
-        return true;
+        return (expanded, completedFileAction);
     }
 }

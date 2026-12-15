@@ -25,6 +25,7 @@ namespace Listenarr.Application.Downloads.Submission
         IAudiobookRepository audiobookRepository,
         IConfigurationService configurationService,
         IDownloadRepository downloadRepository,
+        IAudiobookFileRepository audiobookFileRepository,
         ILogger<DownloadService> logger,
         ISearchService searchService,
         IAutomaticSearchScoringService automaticScoring,
