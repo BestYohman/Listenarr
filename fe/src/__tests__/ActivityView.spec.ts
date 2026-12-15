@@ -448,6 +448,69 @@ describe('ActivityView', () => {
     )
   })
 
+  it('keeps a held import on show while its download client still lists it as completed', async () => {
+    const held = {
+      id: 'held',
+      title: 'Held Book',
+      status: 'ImportBlocked',
+      progress: 100,
+      totalSize: 1000,
+      downloadedSize: 1000,
+      downloadClientId: 'sab-1',
+      startedAt: new Date().toISOString(),
+      metadata: { ReplacementReview: '4,5' },
+    }
+    mockSignalR()
+    mockApi({
+      getQueue: vi.fn(async () => ({
+        items: [
+          {
+            id: 'held',
+            title: 'Held Book',
+            status: 'completed',
+            progress: 100,
+            size: 1000,
+            downloaded: 1000,
+            downloadSpeed: 0,
+            quality: '',
+            downloadClient: 'SABnzbd',
+            downloadClientId: 'sab-1',
+            downloadClientType: 'sabnzbd',
+            addedAt: new Date().toISOString(),
+            canPause: false,
+            canRemove: true,
+          },
+        ],
+        clients: [],
+        generatedAt: new Date().toISOString(),
+        hasStaleData: false,
+        hasUnavailableClients: false,
+      })),
+    })
+    mockConfigurationStore(true)
+    mockLibraryStore()
+    mockDownloadsStore({
+      failedDownloads: [held],
+      skippedDownloads: [{ ...held, id: 'skipped', status: 'QualitySkipped', metadata: {} }],
+    })
+
+    const wrapper = await mountActivityView()
+    const items = (wrapper.vm as unknown as ActivityViewVm).allActivityItems as Array<{
+      id: string
+      status: string
+      canApprove?: boolean
+    }>
+
+    expect(items.find((item) => item.id === 'held')).toMatchObject({
+      status: 'importblocked',
+      canApprove: true,
+    })
+    expect(items.find((item) => item.id === 'skipped')).toMatchObject({
+      status: 'qualityskipped',
+      canApprove: false,
+    })
+  })
+
   it('shows unavailable client health even when no queue items are returned', async () => {
     mockSignalR()
     mockApi({

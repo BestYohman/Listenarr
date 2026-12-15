@@ -52,6 +52,20 @@ namespace Listenarr.Tests.Features.Api.Middleware
             Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
         }
 
+        [Theory]
+        [InlineData("/API/v1/library")]
+        [InlineData("/Api/V1/Library")]
+        [InlineData("/HUBS/logs/negotiate?negotiateVersion=1")]
+        public async Task ProtectedEndpoint_Returns401_HoweverTheAddressIsSpelled(string path)
+        {
+            using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+                services.AddSingleton<IStartupConfigService>(
+                    new StartupConfigServiceMock(new StartupConfig { AuthenticationRequired = "true" }))));
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path)).StatusCode);
+        }
+
         [Fact]
         public async Task FullStartupConfig_Returns401_WhenUnauthenticated_AndAuthRequired()
         {

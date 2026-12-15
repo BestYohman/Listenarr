@@ -90,7 +90,7 @@ test.describe('Library Import apply flow (API-stubbed)', () => {
     await api.wait('princessMetadata')
     const added = await api.wait('addAudiobookToLibrary')
     expect(added.request.body).toMatchObject({
-      monitored: true,
+      monitored: false,
       autoSearch: false,
       destinationRoot: '/library',
     })

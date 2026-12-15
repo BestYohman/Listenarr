@@ -78,6 +78,83 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
         }
 
         [Fact]
+        public async Task Import_SecondAttemptAtAFirstCopyIsMarkedAsFinishingIt()
+        {
+            List<DownloadImportOptions> seen = [];
+            var download = await QueueImportAsync((book, files, options) =>
+            {
+                seen.Add(options);
+                return [ImportResult.ImportSuccess(FileAction.Copy, files[0], files[0], wasRegisteredToAudiobook: true),
+                    ImportResult.Exception(new IOException("locked"), files[1])];
+            });
+            await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(CancellationToken.None);
+            Assert.Equal(DownloadStatus.ImportBlocked, (await _downloadRepository.GetByIdAsync(download.Id))!.Status);
+
+            await _audiobookFileRepository.AddAsync(new AudiobookFileBuilder()
+                .WithAudiobook((await _audiobookRepository.GetByIdAsync(download.AudiobookId!.Value))!)
+                .WithPath(Path.Join(FileService.GetTempDirectory("first-copy"), "1.mp3")).Build());
+            Assert.True(await _downloadRepository.TryUnblockImportAsync(download.Id));
+            await _provider.GetRequiredService<IDownloadProcessingJobService>()
+                .RequeueAsync((await _downloadRepository.GetByIdAsync(download.Id))!);
+            await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(CancellationToken.None);
+
+            Assert.Equal([2, 2], seen.Select(options => options.FirstImportFileCount));
+            Assert.All(seen, options => Assert.False(options.ReplacementApproved));
+        }
+
+        [Theory]
+        [InlineData(ReplacementOutcome.Review, 1, true)]
+        [InlineData(ReplacementOutcome.Hold, 0, true)]
+        [InlineData(ReplacementOutcome.Unavailable, 0, false)]
+        public async Task Import_OnlyAReleaseAtFaultIsBlockedAndOnlyAComparisonCanBeApproved(string code, int blocked, bool canApprove)
+        {
+            var download = await QueueImportAsync((_, _, _) =>
+                throw new Listenarr.Application.Common.Exceptions.ApplicationConflictException(code, "because"));
+
+            await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(CancellationToken.None);
+
+            var saved = (await _downloadRepository.GetByIdAsync(download.Id))!;
+            Assert.Equal(DownloadStatus.ImportBlocked, saved.Status);
+            Assert.Contains("because", saved.ImportBlockMessages!);
+            Assert.Equal(canApprove, saved.GetMetadataString(Download.ReplacementReviewMetadataKey) != null);
+            Assert.Equal(blocked, (await _provider.GetRequiredService<IBlocklistService>().GetForAudiobookAsync(download.AudiobookId!.Value)).Count);
+        }
+
+        [Fact]
+        public async Task Import_AnUnexpectedErrorIsRetriedInsteadOfLeavingTheJobBusy()
+        {
+            await QueueImportAsync((_, _, _) => throw new TimeoutException("database is locked"));
+
+            await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(CancellationToken.None);
+
+            var job = Assert.Single(await _downloadProcessingJobRepository.GetJobsByStatusAsync(ProcessingJobStatus.Pending));
+            Assert.Equal(1, job.RetryCount);
+        }
+
+        private async Task<Download> QueueImportAsync(
+            Func<Audiobook, List<string>, DownloadImportOptions, List<ImportResult>> import)
+        {
+            var importService = new Mock<IDownloadImportService>();
+            importService.Setup(service => service.ImportDownloadFilesAsync(It.IsAny<Audiobook>(),
+                    It.IsAny<List<string>>(), It.IsAny<CancellationToken>(), It.IsAny<DownloadImportOptions?>()))
+                .Returns((Audiobook book, List<string> files, CancellationToken _, DownloadImportOptions? options) =>
+                    Task.FromResult(import(book, files, options!)));
+            await InitWithSqliteDatabaseAsync(builder => builder.WithSingleton<IDownloadImportService>(importService.Object));
+            var folder = FileService.GetTempDirectory("queued-import");
+            downloadClientGatewayMock.SourceFiles =
+            [
+                await FileService.GetFileAsync(folder, "1.mp3", "one"),
+                await FileService.GetFileAsync(folder, "2.mp3", "two")
+            ];
+            var download = await _downloadRepository.AddAsync(new DownloadBuilder().WithTitle("Queued book")
+                .WithAudiobook(await CreateAudiobook())
+                .WithDownloadClientConfiguration(await CreateDownloadClientConfiguration())
+                .WithPath(folder).WithCompletedStatus(DateTime.UtcNow).Build());
+            await _downloadProcessingJobRepository.AddAsync(new DownloadProcessingJobBuilder().WithDownload(download).Build());
+            return download;
+        }
+
+        [Fact]
         public async Task CompletedDownload_With_NoPathFails()
         {
             var download = await _downloadRepository.AddAsync(new DownloadBuilder()

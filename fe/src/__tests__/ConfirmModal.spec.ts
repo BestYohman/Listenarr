@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { describe, it, expect } from 'vitest'
 import { ConfirmModal } from '@/components/feedback'
 
@@ -32,5 +33,36 @@ describe('ConfirmModal', () => {
     btn!.click()
     // Modal emits 'confirm' on save
     expect(wrapper.emitted()).toHaveProperty('confirm')
+  })
+
+  it('moves focus in, reads out the message, keeps focus inside and gives it back', async () => {
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+    const wrapper = mount(ConfirmModal, {
+      props: { visible: false, message: 'Replace your copy?', confirmLabel: 'Replace' },
+      attachTo: document.body,
+    })
+
+    await wrapper.setProps({ visible: true })
+    await nextTick()
+    await nextTick()
+    const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]')
+    const dialog = dialogs[dialogs.length - 1]!
+    expect(document.activeElement).toBe(dialog)
+    const message = document.getElementById(dialog.getAttribute('aria-describedby')!)
+    expect(message?.textContent).toContain('Replace your copy?')
+
+    const buttons = Array.from(dialog.querySelectorAll('button'))
+    buttons[buttons.length - 1]!.focus()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }))
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).toBe(buttons[0])
+
+    await wrapper.setProps({ visible: false })
+    await nextTick()
+    expect(document.activeElement).toBe(opener)
+    wrapper.unmount()
+    opener.remove()
   })
 })

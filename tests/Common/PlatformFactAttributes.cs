@@ -412,3 +412,18 @@ public sealed class DisjointFilesystemRootsFactAttribute : FactAttribute
             ?? string.Empty;
     }
 }
+
+/// <summary>A test that measures real audio files, and so needs ffprobe on PATH.</summary>
+public sealed class FfprobeFactAttribute : FactAttribute
+{
+    public FfprobeFactAttribute()
+    {
+        var name = OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe";
+        if (!(Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Any(folder => File.Exists(Path.Combine(folder, name))))
+        {
+            Skip = "ffprobe is not installed.";
+        }
+    }
+}

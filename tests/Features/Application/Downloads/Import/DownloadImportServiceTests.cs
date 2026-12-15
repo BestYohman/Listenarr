@@ -1176,7 +1176,9 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             Assert.True(job.HasCheckpoint("ReleaseUpgraded"));
             Assert.Equal(1, await db.History.CountAsync(h => h.EventType == "ReleaseUpgraded"));
 
-            // The recycle bin works from the history entry a real swap writes.
+            // The recycle bin works from the history entry a real swap writes. It must be outside the
+            // library, and here the library root is the temporary folder that holds both.
+            await db.RootFolders.ExecuteDeleteAsync();
             var bin = FileService.GetTempDirectory("recycle-bin");
             var settings = new Mock<IUpgradeSettingsStore>();
             settings.Setup(s => s.GetAsync(It.IsAny<CancellationToken>()))

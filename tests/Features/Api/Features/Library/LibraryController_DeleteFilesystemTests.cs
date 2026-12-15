@@ -1985,9 +1985,9 @@ namespace Listenarr.Tests.Features.Api.Features.Library
 
             Assert.IsType<OkObjectResult>(result);
             Assert.Null(await _audiobookRepository.GetByIdAsync(audiobook.Id));
-            Assert.False(File.Exists(audioPath));
-            Assert.False(File.Exists(sentinelPath));
-            Assert.False(Directory.Exists(bookFolder));
+            // The book tracks no files, so nothing shows that the audio now in its folder belongs to it.
+            Assert.True(File.Exists(audioPath));
+            Assert.True(File.Exists(sentinelPath));
             Assert.True(File.Exists(Path.Join(displacedRoot, "Book", "book.mp3")));
         }
 
@@ -2035,9 +2035,10 @@ namespace Listenarr.Tests.Features.Api.Features.Library
             var service = _provider.GetRequiredService<IAudiobookFilesystemDeleteService>();
             var result = await service.DeleteAsync(snapshot, deleteFolder: false);
 
+            // Nothing says whose audio the displaced file is, so it is left alone.
             Assert.False(File.Exists(audioPath));
-            Assert.False(File.Exists(displacedPath));
-            Assert.Equal(2, result.DeletedFiles);
+            Assert.True(File.Exists(displacedPath));
+            Assert.Equal(1, result.DeletedFiles);
             Assert.True(result.TrackedFileCleanupComplete);
         }
 
@@ -2128,9 +2129,10 @@ namespace Listenarr.Tests.Features.Api.Features.Library
             var service = _provider.GetRequiredService<IAudiobookFilesystemDeleteService>();
             var result = await service.DeleteAsync(snapshot, deleteFolder: false);
 
+            // Nothing says whose audio the displaced file is, so it is left alone.
             Assert.False(File.Exists(audioPath));
-            Assert.False(File.Exists(displacedPath));
-            Assert.Equal(2, result.DeletedFiles);
+            Assert.True(File.Exists(displacedPath));
+            Assert.Equal(1, result.DeletedFiles);
             Assert.True(result.TrackedFileCleanupComplete);
         }
 
@@ -2191,9 +2193,10 @@ namespace Listenarr.Tests.Features.Api.Features.Library
             var service = _provider.GetRequiredService<IAudiobookFilesystemDeleteService>();
             var result = await service.DeleteAsync(snapshot, deleteFolder: false);
 
+            // Nothing says whose audio the displaced file is, so it is left alone.
             Assert.False(File.Exists(audioPath));
-            Assert.False(File.Exists(displacedPath));
-            Assert.Equal(2, result.DeletedFiles);
+            Assert.True(File.Exists(displacedPath));
+            Assert.Equal(1, result.DeletedFiles);
             Assert.True(result.TrackedFileCleanupComplete);
         }
 

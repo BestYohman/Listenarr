@@ -95,6 +95,44 @@ namespace Listenarr.Tests.Features.Api.Services
             Assert.Contains(groups, group => group.Count == 1 && group.Contains(alchemised));
         }
 
+        [Theory]
+        [InlineData("Dune", "Dune Messiah", null, null, 2)]
+        [InlineData("Dune", "Dune", "B0000000A1", "B0000000A2", 2)]
+        [InlineData("Dune, Part 1", "Dune, Part 2", null, null, 1)]
+        [InlineData("Dune (Unabridged)", "Dune", null, null, 1)]
+        public void BuildGroupedFilesForFolder_OneTitleInsideAnotherIsADifferentBook(
+            string first, string second, string? firstAsin, string? secondAsin, int books)
+        {
+            const string folder = @"D:\test\Frank Herbert";
+            var fileA = Path.Join(folder, "a.m4b");
+            var fileB = Path.Join(folder, "b.m4b");
+
+            var groups = UnmatchedScanBackgroundService.BuildGroupedFilesForFolder(
+                [fileA, fileB],
+                folder,
+                FileSystemPathSemantics.CurrentHostDefault,
+                new Dictionary<string, PathParsedMetadata>
+                {
+                    [fileA] = new() { Title = first, Author = "Frank Herbert", Asin = firstAsin },
+                    [fileB] = new() { Title = second, Author = "Frank Herbert", Asin = secondAsin }
+                });
+
+            Assert.Equal(books, groups.Count);
+        }
+
+        [Theory]
+        [InlineData("/books/Dune/CD 1", "/books/Dune")]
+        [InlineData("/books/Dune/Disc 02", "/books/Dune")]
+        [InlineData(@"F:\Books\Dune\cd2", @"F:\Books\Dune")]
+        [InlineData("/books/Dune/Disc 1 of 3", "/books/Dune")]
+        [InlineData("/books/Dune", "/books/Dune")]
+        [InlineData("/books/CD Collection", "/books/CD Collection")]
+        [InlineData("/books/Dune/Part 1", "/books/Dune/Part 1")]
+        public void BookFolderOf_LooksAboveADiscFolder(string folder, string expected)
+        {
+            Assert.Equal(expected, DiscFolders.BookFolderOf(folder));
+        }
+
         [Fact]
         public void BuildGroupedFilesForFolder_UsesAuthorToKeepSameTitleSeparated()
         {

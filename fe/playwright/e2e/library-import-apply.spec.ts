@@ -95,6 +95,7 @@ test.describe('Library Import apply', () => {
     }
     await importActionSelect(page).selectOption('move')
     await page.locator('.destination-select').selectOption({ label: libraryRoot })
+    await monitorSelect(page).selectOption('all')
     await expect(importButton(page)).toHaveText('Import 2 Books')
     await importButton(page).click()
     await expect(importButton(page)).toHaveText(/Importing 2 Books\.\.\./)

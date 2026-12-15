@@ -54,6 +54,22 @@ namespace Listenarr.Tests.Features.Api.Features.Downloads
         }
 
         [Fact]
+        public async Task RetryBlockedImport_ReplaceNeedsAComparisonToApprove()
+        {
+            var download = await AddBlockedDownloadAsync("d-replace");
+
+            Assert.IsType<ConflictObjectResult>(await CreateController().RetryBlockedImport(download.Id, replace: true));
+            Assert.Equal(DownloadStatus.ImportBlocked, (await _downloadRepository.GetByIdAsync(download.Id))!.Status);
+
+            download = (await _downloadRepository.GetByIdAsync(download.Id))!;
+            download.SetMetadata(Download.ReplacementReviewMetadataKey, "7,8");
+            await _downloadRepository.UpdateAsync(download);
+            Assert.IsType<OkObjectResult>(await CreateController().RetryBlockedImport(download.Id, replace: true));
+            Assert.Equal("7,8", (await _downloadRepository.GetByIdAsync(download.Id))!
+                .GetMetadataString(Download.ReplacementApprovedMetadataKey));
+        }
+
+        [Fact]
         public async Task RetryBlockedImport_WhenTheImportCompletesAfterTheRequestLoadedTheDownload_LeavesTheImportedDownloadAlone()
         {
             var download = await AddBlockedDownloadAsync("d-stale");

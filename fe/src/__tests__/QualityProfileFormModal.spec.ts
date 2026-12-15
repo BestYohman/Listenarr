@@ -102,3 +102,62 @@ describe('QualityProfileFormModal quality initialisation', () => {
     wrapper.unmount()
   })
 })
+
+describe('QualityProfileFormModal quality order', () => {
+  type OrderVm = {
+    qualityItems: Array<{ id: string; enabled: boolean }>
+    toggleCodec: (codec: string, enabled: boolean) => void
+    sortBySoundQuality: () => void
+    buildQualityDefinitions: () => Array<{ quality: string; allowed: boolean; priority: number }>
+  }
+  const order = (vm: OrderVm) => vm.qualityItems.map((item) => item.id)
+
+  it('puts a newly ticked codec where it sounds, not behind everything else', async () => {
+    const wrapper = await mountModal(false)
+    const vm = wrapper.vm as unknown as OrderVm
+
+    vm.toggleCodec('MP3', true)
+    vm.toggleCodec('AAC', true)
+
+    const ids = order(vm)
+    expect(ids.indexOf('AAC 320kbps')).toBeLessThan(ids.indexOf('MP3 320kbps'))
+    expect(ids.indexOf('MP3 320kbps')).toBeLessThan(ids.indexOf('AAC 64kbps'))
+    expect(ids.indexOf('MP3 128kbps')).toBeLessThan(ids.indexOf('AAC 64kbps'))
+    wrapper.unmount()
+  })
+
+  it('sorts a list that was grouped by codec and lets it be changed from the keyboard', async () => {
+    const wrapper = await mountModal(false, [
+      { quality: 'AAC 64kbps', allowed: true, priority: 0 },
+      { quality: 'MP3 320kbps', allowed: true, priority: 1 },
+      { quality: 'MP3 64kbps', allowed: true, priority: 2 },
+    ] as Array<{ quality: string; allowed: boolean }>)
+    const vm = wrapper.vm as unknown as OrderVm
+
+    vm.sortBySoundQuality()
+    await wrapper.vm.$nextTick()
+    expect(order(vm)).toEqual(['MP3 320kbps', 'AAC 64kbps', 'MP3 64kbps'])
+
+    await wrapper.find('button[aria-label="Move AAC 64 kbps up"]').trigger('click')
+    expect(vm.buildQualityDefinitions().map((q) => [q.quality, q.priority])).toEqual([
+      ['AAC 64kbps', 0],
+      ['MP3 320kbps', 1],
+      ['MP3 64kbps', 2],
+    ])
+    wrapper.unmount()
+  })
+
+  it('keeps an unticked codec in the list, so copies in that format are still recognised', async () => {
+    const wrapper = await mountModal(false)
+    const vm = wrapper.vm as unknown as OrderVm
+    vm.toggleCodec('MP3', true)
+    vm.toggleCodec('AAC', true)
+
+    vm.toggleCodec('AAC', false)
+
+    const saved = vm.buildQualityDefinitions()
+    expect(saved.find((q) => q.quality === 'AAC 320kbps')?.allowed).toBe(false)
+    expect(saved.find((q) => q.quality === 'MP3 320kbps')?.allowed).toBe(true)
+    wrapper.unmount()
+  })
+})

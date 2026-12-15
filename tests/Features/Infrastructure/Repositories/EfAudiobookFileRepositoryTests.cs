@@ -144,6 +144,7 @@ public sealed class EfAudiobookFileRepositoryTests : BaseTests
             file.DurationSeconds = 1234;
             file.Format = "m4b";
             file.SampleRate = 44100;
+            file.Bitrate = 64_000;
             file.Size = size;
             return file;
         }

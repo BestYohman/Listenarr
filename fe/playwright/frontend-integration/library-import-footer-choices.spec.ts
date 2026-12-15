@@ -73,9 +73,9 @@ test.describe('Library Import footer choices (API-stubbed)', () => {
     const monitor = page
       .locator('.import-footer select')
       .filter({ has: page.locator('option[value="all"]') })
-    await expect(monitor).toHaveValue('all')
+    await expect(monitor).toHaveValue('none')
 
-    await monitor.selectOption('none')
+    await monitor.selectOption('all')
 
     await page.locator('a.nav-item', { hasText: 'Audiobooks' }).click()
     await expect(page).toHaveURL(/\/audiobooks/)
@@ -83,6 +83,6 @@ test.describe('Library Import footer choices (API-stubbed)', () => {
     await page.locator('a.nav-item', { hasText: 'Library Import' }).click()
     await expect(page).toHaveURL(/\/library-import/)
 
-    await expect(monitor).toHaveValue('none')
+    await expect(monitor).toHaveValue('all')
   })
 })

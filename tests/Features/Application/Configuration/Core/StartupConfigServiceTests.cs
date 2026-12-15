@@ -19,6 +19,76 @@ namespace Listenarr.Tests.Features.Application.Configuration.Core
 {
     public class StartupConfigServiceTests
     {
+        private static async Task WithConfigAsync(string? contents, Func<Func<StartupConfigService>, string, Task> test)
+        {
+            var root = Path.Join(Path.GetTempPath(), "listenarr-startup-config-tests", Guid.NewGuid().ToString("N"));
+            var file = Path.Join(root, "config", "config.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            if (contents != null) await File.WriteAllTextAsync(file, contents);
+            var paths = Mock.Of<IApplicationPathService>(service => service.ContentRootPath == root);
+            try
+            {
+                await test(() => new StartupConfigService(
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<StartupConfigService>.Instance, paths, new LocalFileSystem()), file);
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Theory]
+        [InlineData("true", true)]
+        [InlineData("\"true\"", true)]
+        [InlineData("1", true)]
+        [InlineData("false", false)]
+        public Task AuthenticationRequired_CanBeTypedWithOrWithoutQuotes(string value, bool expected) =>
+            WithConfigAsync($"{{\"AuthenticationRequired\": {value}, \"ApiKey\": \"key\"}}", (open, _) =>
+            {
+                Assert.Equal(expected, open().IsAuthenticationRequired());
+                return Task.CompletedTask;
+            });
+
+        [Fact]
+        public Task ADamagedFileWithoutASpareCopyRequiresALogin() =>
+            WithConfigAsync("{ \"AuthenticationRequired\": \"tr", (open, _) =>
+            {
+                Assert.True(open().IsAuthenticationRequired());
+                return Task.CompletedTask;
+            });
+
+        [Fact]
+        public Task ADamagedFileFallsBackToTheLastGoodCopy() =>
+            WithConfigAsync("{\"AuthenticationRequired\": \"true\", \"ApiKey\": \"key\"}", async (open, file) =>
+            {
+                open();
+                await File.WriteAllTextAsync(file, string.Empty);
+
+                var service = open();
+
+                Assert.True(service.IsAuthenticationRequired());
+                Assert.Equal("key", service.GetConfig()!.ApiKey);
+                Assert.Equal(string.Empty, await File.ReadAllTextAsync(file));
+            });
+
+        [Fact]
+        public Task ANewInstallAnswersOnlyThisComputerAndAnOldOneKeepsWorking() =>
+            WithConfigAsync(null, async (open, file) =>
+            {
+                var created = open();
+                Assert.True(created.IsLocalOnly());
+
+                // The settings page does not know this value, and leaving it out must not open the app up.
+                await created.SaveAsync(new StartupConfig { AuthenticationRequired = "false", ApiKey = "key" });
+                Assert.True(created.IsLocalOnly());
+
+                await created.SaveAsync(new StartupConfig { AuthenticationRequired = "true", ApiKey = "key" });
+                Assert.False(created.IsLocalOnly());
+
+                await File.WriteAllTextAsync(file, "{\"AuthenticationRequired\": \"false\", \"ApiKey\": \"key\"}");
+                Assert.False(open().IsLocalOnly());
+            });
+
         [Fact]
         public async Task SaveAsync_PreservesAuthenticationRequired()
         {

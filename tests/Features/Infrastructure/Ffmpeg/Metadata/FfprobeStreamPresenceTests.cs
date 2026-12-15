@@ -32,6 +32,19 @@ namespace Listenarr.Tests.Features.Infrastructure.Ffmpeg.Metadata
     [Trait("Category", "FfprobeMetadataMapper")]
     public class FfprobeStreamPresenceTests : BaseTests
     {
+        [Fact]
+        public void Map_MeasuresTheAudioAndNotTheCoverArt()
+        {
+            var metadata = Map("""
+                {"format":{"bit_rate":"93185","duration":"300","tags":{"composer":"Jim Dale"}},
+                 "streams":[{"codec_type":"audio","codec_name":"mp3","bit_rate":"64000"},
+                            {"codec_type":"video","disposition":{"attached_pic":1}}]}
+                """);
+
+            Assert.Equal(64000, metadata.BitRate);
+            Assert.Equal("Jim Dale", metadata.Narrator);
+        }
+
         private static AudioMetadata Map(string ffprobeJson)
         {
             using var document = JsonDocument.Parse(ffprobeJson);

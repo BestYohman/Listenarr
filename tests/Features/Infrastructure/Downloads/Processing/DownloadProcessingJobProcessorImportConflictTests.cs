@@ -66,16 +66,17 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
         }
 
         [Fact]
-        public async Task ImportUnexpectedException_StillPropagatesOutOfTheQueuePass()
+        public async Task ImportUnexpectedException_IsRetriedInsteadOfLeavingTheJobBusy()
         {
             var (_, job) = await QueueImportThatThrowsAsync(new IOException("disk went away"));
 
-            await Assert.ThrowsAsync<IOException>(() => _provider
-                .GetRequiredService<DownloadProcessingJobProcessor>()
-                .ProcessQueueAsync(CancellationToken.None));
+            await _provider.GetRequiredService<DownloadProcessingJobProcessor>()
+                .ProcessQueueAsync(CancellationToken.None);
 
             var savedJob = (await _downloadProcessingJobRepository.GetByIdAsync(job.Id))!;
-            Assert.NotEqual(ProcessingJobStatus.Failed, savedJob.Status);
+            Assert.Equal(ProcessingJobStatus.Pending, savedJob.Status);
+            Assert.Equal(1, savedJob.RetryCount);
+            Assert.Contains("disk went away", savedJob.ErrorMessage);
         }
 
         private async Task<(Download Download, DownloadProcessingJob Job)> QueueImportThatThrowsAsync(Exception exception)

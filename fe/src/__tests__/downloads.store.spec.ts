@@ -134,4 +134,39 @@ describe('downloads store queue snapshot reconciliation', () => {
       ),
     ).toBe(false)
   })
+
+  it('does not let the client turn a held import back into a completed one', async () => {
+    let queueUpdate: ((payload: unknown) => void) | null = null
+    vi.doMock('@/services/signalr', () => ({
+      signalRService: {
+        onDownloadUpdate: vi.fn(() => () => undefined),
+        onDownloadsList: vi.fn(() => () => undefined),
+        onQueueUpdate: vi.fn((cb: (payload: unknown) => void) => {
+          queueUpdate = cb
+          return () => undefined
+        }),
+        onAudiobookUpdate: vi.fn(() => () => undefined),
+      },
+    }))
+    const download = { title: 'Book', progress: 100, downloadClientId: 'sab-1', metadata: {} }
+    vi.doMock('@/services/api', () => ({
+      apiService: {
+        getDownloads: vi.fn(async () => [
+          { ...download, id: 'held', status: 'ImportBlocked' },
+          { ...download, id: 'skipped', status: 'QualitySkipped' },
+        ]),
+      },
+    }))
+    const { useDownloadsStore } = await import('@/stores/downloads')
+    const store = useDownloadsStore()
+    await store.loadDownloads()
+
+    queueUpdate!({
+      items: ['held', 'skipped'].map((id) => ({ id, title: 'Book', status: 'completed' })),
+      clients: [],
+    })
+
+    expect(store.failedDownloads.map((d) => d.id)).toEqual(['held'])
+    expect(store.skippedDownloads.map((d) => d.id)).toEqual(['skipped'])
+  })
 })
