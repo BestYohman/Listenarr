@@ -206,7 +206,11 @@
     <!-- Remove Confirmation Modal -->
     <Modal :visible="showRemoveModal" size="sm" @close="showRemoveModal = false">
       <template #header>
-        <ModalHeader title="Remove from Queue" :icon="PhWarningCircle" @close="showRemoveModal = false" />
+        <ModalHeader
+          title="Remove from Queue"
+          :icon="PhWarningCircle"
+          @close="showRemoveModal = false"
+        />
       </template>
 
       <ModalBody>
@@ -215,8 +219,8 @@
           Are you sure you want to remove this download?
         </p>
         <p v-else>
-          This download was not found in the selected download client's queue. Do you want to
-          remove it from Listenarr only (this will delete the record from Listenarr's downloads)?
+          This download was not found in the selected download client's queue. Do you want to remove
+          it from Listenarr only (this will delete the record from Listenarr's downloads)?
         </p>
         <div class="remove-item-info">
           <strong>{{ itemToRemove ? getDisplayTitle(itemToRemove) : '' }}</strong>
@@ -238,8 +242,8 @@
         </p>
         <p class="warning-text" v-else>
           <PhInfo />
-          The download was not found in the remote client's queue. Removing it here will only
-          delete the Listenarr record (no action will be taken against the remote client).
+          The download was not found in the remote client's queue. Removing it here will only delete
+          the Listenarr record (no action will be taken against the remote client).
         </p>
       </ModalBody>
 
