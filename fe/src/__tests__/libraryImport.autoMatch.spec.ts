@@ -740,13 +740,21 @@ describe('library import automatic matching (issue #1237)', () => {
   })
 
   it('does not trust an ASIN whose book has a different running time', async () => {
-    const book = { ...scannedBook('01 - Dune', 'Dune', 'Frank Herbert'), detectedAsin: 'B00TEST0DU' }
+    const book = {
+      ...scannedBook('01 - Dune', 'Dune', 'Frank Herbert'),
+      detectedAsin: 'B00TEST0DU',
+    }
 
     const wrong = await matchOne(book, [
       { ...result('B00TEST0DU', 'Dune Messiah', 'Frank Herbert'), runtime: 480 } as SearchResult,
     ])
     expect(wrong.selectedMatch).toBeNull()
     expect(wrong.selected).toBe(false)
+
+    const incomplete = await matchOne(book, [
+      { ...result('B00TEST0DU', 'Dune', 'Frank Herbert'), runtime: 1260 } as SearchResult,
+    ])
+    expect(incomplete.selectedMatch?.asin).toBe('B00TEST0DU')
 
     const right = await matchOne(book, [result('B00TEST0DU', 'Dune', 'Frank Herbert')])
     expect(right.selectedMatch?.asin).toBe('B00TEST0DU')

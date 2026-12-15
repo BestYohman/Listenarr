@@ -35,6 +35,7 @@ import {
   type RankedCandidate,
 } from '@/utils/matching/confidence'
 import { libraryImportReference } from '@/utils/matching/references'
+import { matchTitle } from '@/utils/matching/identity'
 import { assessBookCandidate, rankBookCandidates } from '@/utils/matching/bookMatching'
 import { prepareCandidates } from '@/services/matchingCandidates'
 import { normalizeSearchRegion, regionLabel } from '@/utils/languageMapping'
@@ -525,7 +526,7 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
         metadataFetchCount.value++
         // ASIN results are authoritative — take the first result directly without author comparison
         const outcome =
-          byAsin && runningTimeDiffers(item, results[0])
+          byAsin && belongsToAnotherBook(item, results[0])
             ? {
                 match: null,
                 assessment: {
@@ -534,7 +535,7 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
                   localDurationSeconds: item.detectedDurationSeconds,
                   catalogueDurationSeconds: catalogueDurationSeconds(results[0]!),
                   reasons: [
-                    'The ASIN in these files belongs to a book with a different running time',
+                    'The ASIN in these files belongs to a book with a different title and running time',
                   ],
                 } as ImportMatchAssessment,
                 suggestions: [] as RankedCandidate[],
@@ -610,11 +611,19 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
     if (run === currentMatchingRun) isProcessing.value = false
   }
 
-  // Files copied or joined with the wrong tags carry another book's ASIN.
-  function runningTimeDiffers(item: LibraryImportItem, match?: SearchResult) {
+  // Files copied or joined with the wrong tags carry another book's ASIN. The same title with another
+  // running time is trusted: part of the book may be missing.
+  function belongsToAnotherBook(item: LibraryImportItem, match?: SearchResult) {
     const local = item.detectedDurationSeconds
     const listed = match ? catalogueDurationSeconds(match) : undefined
-    return Boolean(local && listed && Math.abs(local - listed) > listed * 0.1)
+    if (!local || !listed || Math.abs(local - listed) <= listed * 0.1) return false
+    const names = [
+      item.detectedTitle,
+      item.folderName,
+      extractFolderName(item.folderPath),
+      extractFolderName(item.fullPath),
+    ].map((name) => matchTitle((name ?? '').replace(/\.[a-z0-9]{2,4}$/i, '')))
+    return !names.includes(matchTitle(match?.title ?? ''))
   }
 
   async function verifiedAutomaticMatch(
