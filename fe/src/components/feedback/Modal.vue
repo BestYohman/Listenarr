@@ -161,7 +161,9 @@ function ensureHeaderLabel() {
     }
     ariaLabelledBy.value = heading.id
   }
-  const message = el.querySelector('.modal-body p, .modal-body .confirm-message') as HTMLElement | null
+  const message = el.querySelector(
+    '.modal-body p, .modal-body .confirm-message',
+  ) as HTMLElement | null
   if (message) {
     if (!message.id) {
       message.id = `modal-message-${Math.random().toString(36).slice(2, 9)}`
