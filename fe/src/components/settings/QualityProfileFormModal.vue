@@ -711,9 +711,11 @@ const moveQuality = async (quality: QualityItem, step: -1 | 1, event?: Event) =>
   qualityItems.value = items
   renumber()
   const place = tickedQualities.value.findIndex((q) => q.id === quality.id) + 1
-  await announceOrder(`${quality.label} is now number ${place} of ${ticked.length}.`)
+  await nextTick()
   // The browser drops focus from a row that is moved, and the next press should move it further.
+  // Announced afterwards, or the name of the button would be read over it.
   button?.focus()
+  await announceOrder(`${quality.label} is now number ${place} of ${ticked.length}.`)
 }
 
 /**

@@ -394,7 +394,8 @@ public class DownloadsController : ControllerBase
             if (d.Metadata != null)
             {
                 var dict = new Dictionary<string, object>();
-                foreach (var kvp in d.Metadata.Where(kvp => !string.Equals(kvp.Key, "ClientContentPath", StringComparison.OrdinalIgnoreCase)))
+                foreach (var kvp in d.Metadata.Where(kvp => !string.Equals(kvp.Key, "ClientContentPath", StringComparison.OrdinalIgnoreCase)
+                    && kvp.Key != Download.FirstImportSourcesMetadataKey))
                 {
                     dict[kvp.Key] = kvp.Value!;
                 }

@@ -180,6 +180,11 @@ namespace Listenarr.Application.Configuration.Core
                 }
 
                 _config = Parse(_configPath);
+                if (!string.IsNullOrWhiteSpace(_config.AuthenticationRequired))
+                {
+                    // One spelling from here on, so that no page reads "yes" as off and saves it that way.
+                    _config.AuthenticationRequired = _config.IsAuthenticationEnabled() ? "true" : "false";
+                }
 
                 // Auto-generate API key if missing from existing config
                 if (string.IsNullOrWhiteSpace(_config.ApiKey))

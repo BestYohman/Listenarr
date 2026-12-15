@@ -105,9 +105,11 @@ internal static class UsenetSourceGuard
     /// </summary>
     public static bool IsNamedAfter(string? path, string? title)
     {
-        var name = (path ?? string.Empty).Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
+        // The job may have unpacked into a folder inside its own.
+        var names = (path ?? string.Empty).Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).TakeLast(2).ToList();
         var wanted = Letters(title);
-        return FileUtils.IsAudioFile(name) || wanted.Length > 0 && Letters(name).StartsWith(wanted, StringComparison.Ordinal);
+        return names.Count > 0 && FileUtils.IsAudioFile(names[^1])
+            || wanted.Length > 0 && names.Any(name => Letters(name).StartsWith(wanted, StringComparison.Ordinal));
     }
 
     public static string? ReasonNotItsOwn(string path, string? title, IReadOnlyCollection<string> importedFiles)
@@ -138,6 +140,9 @@ internal static class UsenetSourceGuard
             return document.RootElement.ValueKind == JsonValueKind.Object
                 && document.RootElement.TryGetProperty("SourcePath", out var source)
                 && source.ValueKind == JsonValueKind.String
+                // A skipped file has no place in the library.
+                && document.RootElement.TryGetProperty("FinalPath", out var final)
+                && final.ValueKind == JsonValueKind.String && final.GetString() is { Length: > 0 }
                     ? source.GetString()
                     : null;
         }

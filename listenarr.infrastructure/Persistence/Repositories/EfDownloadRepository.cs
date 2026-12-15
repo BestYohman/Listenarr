@@ -72,11 +72,30 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
             }
 
             PreserveImportSourceRetention(current, updated);
+            PreserveImportRecords(current, updated);
             ApplyActiveDeduplicationKey(updated);
             ctx.Downloads.Update(updated);
             await ctx.SaveChangesAsync(ct);
             if (transaction != null) await transaction.CommitAsync(ct);
             return true;
+        }
+
+        // A poll saves what it read before asking the client, and the import can have written these since.
+        private static void PreserveImportRecords(Download? current, Download updated)
+        {
+            foreach (var key in new[]
+            {
+                Download.FirstImportMetadataKey,
+                Download.FirstImportSourcesMetadataKey,
+                Download.ReplacementReviewMetadataKey,
+                Download.ReplacementApprovedMetadataKey
+            })
+            {
+                if (current?.GetMetadataString(key) is { Length: > 0 } value && updated.GetMetadataString(key) == null)
+                {
+                    updated.SetMetadata(key, value);
+                }
+            }
         }
 
         private static void PreserveImportSourceRetention(Download? current, Download updated)

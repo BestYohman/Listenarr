@@ -85,6 +85,7 @@ copies. Change **Monitor** on the import page if you want that.
   holds nothing that was not imported. Otherwise it is kept, and the log says why.
 - With no login and a reverse proxy on the same PC that does not pass on the visitor's address, every
   visitor looks like this PC. Turn on the login before you use a proxy.
+- Removing a held download in Activity also forgets that it was tried, so a later search can fetch it again.
 - Logs written by earlier versions may hold indexer keys. Delete the old files in `config/logs` before
   you share that folder.
 

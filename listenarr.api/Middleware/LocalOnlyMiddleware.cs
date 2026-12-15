@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 using System.Net;
+using System.Net.NetworkInformation;
 
 namespace Listenarr.Api.Middleware
 {
@@ -25,9 +26,9 @@ namespace Listenarr.Api.Middleware
     /// </summary>
     public sealed class LocalOnlyMiddleware(RequestDelegate next, IStartupConfigService startupConfig)
     {
-        private const string Message =
+        private static string Message(HttpContext context) =>
             "Listenarr has no login yet, so it can only be opened on the computer it runs on. "
-            + "Open it there, turn on the login in Settings, and then use it from this device.";
+            + $"Open it there as http://localhost:{context.Connection.LocalPort}, turn on the login in Settings, and then use any address or device.";
 
         public async Task InvokeAsync(HttpContext context)
         {
@@ -41,13 +42,13 @@ namespace Listenarr.Api.Middleware
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
                 {
-                    await context.Response.WriteAsJsonAsync(new { message = Message });
+                    await context.Response.WriteAsJsonAsync(new { message = Message(context) });
                 }
                 else
                 {
                     context.Response.ContentType = "text/html; charset=utf-8";
                     await context.Response.WriteAsync(
-                        $"<!DOCTYPE html><html lang=\"en\"><head><title>Listenarr</title></head><body><h1>Listenarr</h1><p>{Message}</p></body></html>");
+                        $"<!DOCTYPE html><html lang=\"en\"><head><title>Listenarr</title></head><body><h1>Listenarr</h1><p>{Message(context)}</p></body></html>");
                 }
                 return;
             }
@@ -58,7 +59,7 @@ namespace Listenarr.Api.Middleware
         private static readonly object OriginKey = new();
         private static readonly object ForwardedKey = new();
         private static readonly string[] VisitorHeaders = ["X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP"];
-        private static readonly string[] HomeSuffixes = [".local", ".lan", ".home", ".home.arpa", ".internal"];
+        private static readonly string[] HomeSuffixes = [".local", ".lan", ".home", ".home.arpa", ".internal", ".ts.net"];
 
         /// <summary>
         /// Note who connected before any proxy header is applied. Such a header can be written by the
@@ -72,9 +73,29 @@ namespace Listenarr.Api.Middleware
                 || VisitorHeaders
                     .SelectMany(header => context.Request.Headers[header])
                     .SelectMany(value => (value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    .Any(visitor => !IPAddress.TryParse(visitor, out var address) || !IsThisComputer(address, context))
+                    .Any(visitor => !IPEndPoint.TryParse(visitor, out var address) || !IsThisComputer(address.Address, context))
                 || !NamesThisComputer(context.Request.Host.Host);
             return next(context);
+        }
+
+        // Windows shortens a long computer name in one of the two.
+        private static readonly Lazy<HashSet<string>> OwnNames = new(() => new(
+            [Environment.MachineName, Dns.GetHostName().Split('.')[0]], StringComparer.OrdinalIgnoreCase));
+
+        // The endings used at home and by Tailscale, and those of the networks this computer is on.
+        private static IEnumerable<string> OwnSuffixes()
+        {
+            try
+            {
+                return HomeSuffixes.Concat(NetworkInterface.GetAllNetworkInterfaces()
+                    .Select(adapter => adapter.GetIPProperties().DnsSuffix)
+                    .Where(suffix => !string.IsNullOrWhiteSpace(suffix))
+                    .Select(suffix => "." + suffix.Trim('.')));
+            }
+            catch (Exception exception) when (exception is NetworkInformationException or PlatformNotSupportedException)
+            {
+                return HomeSuffixes;
+            }
         }
 
         /// <summary>
@@ -90,9 +111,10 @@ namespace Listenarr.Api.Middleware
                 return true;
             }
 
-            var name = Environment.MachineName;
-            return string.Equals(host, name, StringComparison.OrdinalIgnoreCase)
-                || HomeSuffixes.Any(suffix => string.Equals(host, name + suffix, StringComparison.OrdinalIgnoreCase));
+            var dot = host.IndexOf('.', StringComparison.Ordinal);
+            var name = dot < 0 ? host : host[..dot];
+            return OwnNames.Value.Contains(name)
+                && (dot < 0 || OwnSuffixes().Any(suffix => host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
         }
 
         // No address at all means the request never crossed a network.

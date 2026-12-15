@@ -65,7 +65,11 @@ namespace Listenarr.Tests.Features.Api.Middleware
         [InlineData("localhost", "X-Forwarded-For", "203.0.113.9, 127.0.0.1", false)]
         [InlineData("localhost", "CF-Connecting-IP", "203.0.113.9", false)]
         [InlineData("localhost", "Forwarded", "for=203.0.113.9", false)]
+        [InlineData("localhost", "X-Forwarded-For", "127.0.0.1:51234", true)]
         [InlineData("books.example.com:4545", null, null, false)]
+        [InlineData("{pc}:4545", null, null, true)]
+        [InlineData("{pc}.tail1234.ts.net:4545", null, null, true)]
+        [InlineData("{pc}.example.com:4545", null, null, false)]
         public async Task AVisitorCannotPassForThisComputer(string host, string? header, string? value, bool allowed)
         {
             var reached = false;
@@ -75,7 +79,7 @@ namespace Listenarr.Tests.Features.Api.Middleware
             var context = new DefaultHttpContext();
             context.Response.Body = new MemoryStream();
             context.Connection.RemoteIpAddress = IPAddress.Loopback;
-            context.Request.Host = new HostString(host);
+            context.Request.Host = new HostString(host.Replace("{pc}", Environment.MachineName, StringComparison.Ordinal));
             if (header != null)
             {
                 context.Request.Headers[header] = value;

@@ -116,6 +116,26 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
         }
 
         [FfprobeFact]
+        public async Task ACopyThatArrivedFromElsewhereIsComparedAndNotAddedTo()
+        {
+            var own = Download(128);
+            Assert.All(await ImportAsync(own), result => Assert.True(result.Success, result.Message));
+            var late = Download(64);
+            var job = await JobAsync("late");
+
+            var results = await _provider.GetRequiredService<IDownloadImportService>().ImportDownloadFilesAsync(
+                _book,
+                [.. late],
+                options: new DownloadImportOptions(
+                    ProcessingJob: job,
+                    FirstImportFileCount: 2,
+                    FirstImportSources: [.. late.Select(path => new ImportSourceFile(path, new FileInfo(path).Length))]));
+
+            Assert.True(ImportResult.AllQualitySkipped(results), string.Join("; ", results.Select(result => result.Message)));
+            Assert.Equal(own.Select(Digest), AudioPaths().Select(Digest));
+        }
+
+        [FfprobeFact]
         public async Task ADifferentNarratorIsHeld()
         {
             Assert.All(await ImportAsync(Download(64)), result => Assert.True(result.Success, result.Message));

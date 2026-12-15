@@ -39,11 +39,32 @@ public partial class DownloadImportService
     /// </summary>
     private static List<PlannedImportFile> PlanWholeRelease(
         List<PlannedImportFile> remaining,
-        IReadOnlyList<string>? release,
+        IReadOnlyList<ImportSourceFile>? release,
         StringComparer comparer) =>
-        release != null && remaining.All(file => release.Contains(file.FullPath, comparer))
-            ? MultiFileImportPlanner.BuildPlans(release.Select(path => (path, (string?)null)), comparer)
+        release != null && remaining.All(file => release.Any(source => comparer.Equals(source.Path, file.FullPath)))
+            ? MultiFileImportPlanner.BuildPlans(release.Select(source => (source.Path, (string?)null)), comparer)
             : remaining;
+
+    /// <summary>
+    /// Whether the files the book has are the ones this download already put there. Asked while the book is
+    /// locked, because a scan, a manual import or another download can have supplied it since.
+    /// </summary>
+    private static bool IsFinishingFirstImport(Audiobook book, DownloadImportOptions? options)
+    {
+        if (options?.FirstImportFileCount is not > 0)
+        {
+            return false;
+        }
+
+        if (options.FirstImportSources is not { Count: > 0 } sources)
+        {
+            return true;
+        }
+
+        // Importing does not change a file, so one of another size is not from this download.
+        var sizes = sources.Select(source => source.Length).ToHashSet();
+        return (book.Files ?? []).All(file => file.Size is not > 0 || sizes.Contains(file.Size.Value));
+    }
 
     private static ApplicationConflictException Stop(string code, string message) =>
         ReplacementEvaluator.Stop(code, message);

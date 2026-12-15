@@ -18,7 +18,7 @@
 <template>
   <div class="activity-view">
     <div class="page-header">
-      <h1>
+      <h1 ref="heading" tabindex="-1">
         <PhActivity />
         Activity
       </h1>
@@ -214,13 +214,14 @@
       </template>
 
       <ModalBody>
-        <p v-if="clientHasQueueEntry === null">Are you sure you want to remove this download?</p>
-        <p v-else-if="clientHasQueueEntry === true">
-          Are you sure you want to remove this download?
+        <p v-if="clientHasQueueEntry !== false">
+          Are you sure you want to remove
+          {{ itemToRemove ? getDisplayTitle(itemToRemove) : 'this download' }}?
         </p>
         <p v-else>
-          This download was not found in the selected download client's queue. Do you want to remove
-          it from Listenarr only (this will delete the record from Listenarr's downloads)?
+          {{ itemToRemove ? getDisplayTitle(itemToRemove) : 'This download' }} was not found in the
+          selected download client's queue. Do you want to remove it from Listenarr only (this will
+          delete the record from Listenarr's downloads)?
         </p>
         <div class="remove-item-info">
           <strong>{{ itemToRemove ? getDisplayTitle(itemToRemove) : '' }}</strong>
@@ -303,6 +304,7 @@ const libraryStore = useLibraryStore()
 const moveJobsStore = useMoveJobsStore()
 const configStore = useConfigurationStore()
 
+const heading = ref<HTMLElement | null>(null)
 const filterText = ref('')
 const queue = ref<QueueItem[]>([])
 const queueClientStatuses = ref<QueueClientStatus[]>([])
@@ -732,11 +734,12 @@ function isHeld(item: QueueItem) {
 
 // The button that was pressed goes away once the import is queued. Without this, keyboard and screen
 // reader users are sent back to the top of the page.
-const keepPlace = async (item: QueueItem) => {
+const keepPlace = async (item?: QueueItem) => {
   await nextTick()
   if (document.activeElement && document.activeElement !== document.body) return
   const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-activity-id]'))
-  rows.find((row) => row.dataset.activityId === item.id)?.focus()
+  const row = item && rows.find((candidate) => candidate.dataset.activityId === item.id)
+  ;(row ?? heading.value)?.focus()
 }
 
 // The server explains why it refused, and that is more use than a general message.
@@ -840,15 +843,23 @@ const confirmRemove = async () => {
           )
         } catch (err) {
           if (clientHasQueueEntry.value) throw err
-          await apiService.cancelDownload(itemToRemove.value.id)
+          // Switched off, already gone or out of reach. Only the person can say whether that is fine.
+          clientHasQueueEntry.value = false
+          useToast().error(
+            'Not removed from the download client',
+            'It could not be found or reached there. You can remove it from Listenarr only, or try again later.',
+          )
+          return
         }
         await refreshQueue()
       }
     }
 
+    useToast().success('Removed', getDisplayTitle(itemToRemove.value))
     showRemoveModal.value = false
     itemToRemove.value = null
     clientHasQueueEntry.value = null
+    await keepPlace()
   } catch (err) {
     errorTracking.captureException(err as Error, {
       component: 'ActivityView',

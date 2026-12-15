@@ -62,7 +62,8 @@ internal static class ReplacementEvaluator
     private static readonly HashSet<string> NarratorNoise = new(StringComparer.OrdinalIgnoreCase)
     {
         "and", "by", "cast", "full", "narrated", "narrator", "read", "the", "with",
-        "artists", "author", "ensemble", "multiple", "narrators", "reader", "readers", "unknown", "various"
+        "artists", "author", "ensemble", "multiple", "narrators", "reader", "readers", "unknown", "various",
+        "jr", "sr", "ii", "iii", "phd", "md"
     };
 
     public static ApplicationConflictException Stop(string code, string message) => new(code, message);

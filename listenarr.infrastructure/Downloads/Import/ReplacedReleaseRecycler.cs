@@ -146,6 +146,7 @@ namespace Listenarr.Infrastructure.Downloads.Import
                 .SingleOrDefaultAsync(ct);
             var data = JsonNode.Parse(entry.Data!)!.AsObject();
             var destination = data[DestinationProperty]?.GetValue<string>();
+            var started = destination != null;
             if (destination == null || !bins.Any(bin => RecycleBinPaths.IsSameOrInside(destination, Path.Combine(bin, BinFolderName))))
             {
                 var bin = ChooseBin(bins, upgrade.Root);
@@ -168,6 +169,12 @@ namespace Listenarr.Infrastructure.Downloads.Import
                 // the book's folder can be seen, or when the book is gone and the folder above can.
                 var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(upgrade.Root));
                 var moved = book?.BasePath;
+                if (started && !Directory.Exists(destination))
+                {
+                    // It may have arrived there before the app stopped, on a drive that is now unplugged.
+                    return;
+                }
+
                 if (Directory.Exists(upgrade.Root) && (string.IsNullOrWhiteSpace(moved) || Directory.Exists(moved))
                     || book == null && Directory.Exists(parent))
                 {

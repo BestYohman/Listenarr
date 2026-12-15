@@ -100,11 +100,13 @@ namespace Listenarr.Infrastructure.Downloads.Processing
             var (recorded, started) = ReadFirstImport(download);
             if (existing.Count == 0)
             {
+                await EnsureNothingHiddenAsync(services, audiobook, cancellationToken);
                 // Moved files are no longer in the download on a second attempt, so keep the larger list.
                 var audio = files.Where(FileUtils.IsAudioFile).ToList();
                 if (audio.Count >= (FirstImportSources(download)?.Count ?? 0))
                 {
-                    download.SetMetadata(Download.FirstImportSourcesMetadataKey, string.Join('\n', audio));
+                    download.SetMetadata(Download.FirstImportSourcesMetadataKey, string.Join('\n', audio.Select(path =>
+                        string.Create(CultureInfo.InvariantCulture, $"{new FileInfo(path).Length}|{path}"))));
                 }
 
                 var planned = Math.Max(recorded, Math.Max(1, audio.Count));
@@ -128,6 +130,24 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 && other.LastImportedAt > started) ? 0 : recorded;
         }
 
+        // Another download's replacement of this book can have been cut off as well.
+        private static async Task EnsureNothingHiddenAsync(
+            IServiceProvider services,
+            Audiobook audiobook,
+            CancellationToken cancellationToken)
+        {
+            var jobs = services.GetRequiredService<IDownloadProcessingJobRepository>();
+            foreach (var other in await services.GetRequiredService<IDownloadRepository>()
+                .GetByAudiobookIdAsync(audiobook.Id, cancellationToken))
+            {
+                if ((await jobs.GetByDownloadIdAsync(other.Id)).Any(job => job.JobData.ContainsKey(DownloadProcessingJob.PendingSwapKey)))
+                {
+                    throw new ApplicationConflictException(ReplacementOutcome.Retry,
+                        "The files from an interrupted replacement are still being put back.");
+                }
+            }
+        }
+
         private static (int Files, DateTime Started) ReadFirstImport(Download download) =>
             download.GetMetadataString(Download.FirstImportMetadataKey)?.Split('|') is { Length: 2 } parts
             && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var count)
@@ -135,10 +155,25 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 ? (count, started)
                 : (0, DateTime.MinValue);
 
-        private static List<string>? FirstImportSources(Download download) =>
-            download.GetMetadataString(Download.FirstImportSourcesMetadataKey) is { Length: > 0 } sources
-                ? [.. sources.Split('\n')]
-                : null;
+        private static List<ImportSourceFile>? FirstImportSources(Download download)
+        {
+            if (download.GetMetadataString(Download.FirstImportSourcesMetadataKey) is not { Length: > 0 } recorded)
+            {
+                return null;
+            }
+
+            var sources = new List<ImportSourceFile>();
+            foreach (var line in recorded.Split('\n'))
+            {
+                var separator = line.IndexOf('|', StringComparison.Ordinal);
+                if (separator > 0 && long.TryParse(line.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var length))
+                {
+                    sources.Add(new ImportSourceFile(line[(separator + 1)..], length));
+                }
+            }
+
+            return sources.Count > 0 ? sources : null;
+        }
 
         /// <summary>
         /// Whether the files missing from the download are the ones its interrupted first import has already
@@ -158,8 +193,10 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 return false;
             }
 
-            var missing = reported.Except(present, StringComparer.Ordinal).Where(FileUtils.IsAudioFile).ToList();
-            if (missing.Count == 0 || missing.Any(path => !sources.Contains(path, StringComparer.OrdinalIgnoreCase)))
+            // A Usenet job lists only what is still in its folder, so what is missing comes from the record.
+            var recorded = sources.Select(source => source.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (recorded.IsSubsetOf(present)
+                || reported.Concat(present).Where(FileUtils.IsAudioFile).Any(path => !recorded.Contains(path)))
             {
                 return false;
             }

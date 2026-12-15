@@ -152,11 +152,12 @@ namespace Listenarr.Application.Downloads.Import
                     var profile = audiobook.QualityProfile;
                     // Only the worker has a durable job to journal a replacement. Standalone
                     // publication and recovery calls must never retire an existing release.
+                    var finishing = IsFinishingFirstImport(audiobook, options);
                     var replacing = options?.ProcessingJob != null && plannedAudioFiles.Count > 0 &&
                         audiobook.Files is { Count: > 0 } && recoveredResults.Count == 0 &&
                         // Finishing an interrupted first import adds the missing parts. Comparing the
                         // release with its own half-copied files would reject it or throw those away.
-                        options.FirstImportFileCount == 0;
+                        !finishing;
                     var approved = replacing && options!.ApprovedFiles == Download.FileSignature(audiobook.Files!.Select(file => file.Id));
                     if (replacing && !approved && profile is { UpgradeAllowed: false })
                     {
@@ -164,7 +165,7 @@ namespace Listenarr.Application.Downloads.Import
                     }
 
                     List<UpgradeFile> upgrades = [], originals = [];
-                    if (options?.FirstImportFileCount is not > 0 && ResolveBestExistingQuality(audiobook, profile) is { } existing)
+                    if (!finishing && ResolveBestExistingQuality(audiobook, profile) is { } existing)
                     {
                         var anyBetter = false;
                         foreach (var chapter in plannedAudioFiles)

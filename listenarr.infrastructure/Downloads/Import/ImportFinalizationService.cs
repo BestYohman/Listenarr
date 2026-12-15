@@ -239,9 +239,10 @@ namespace Listenarr.Infrastructure.Downloads.Import
                     await verify.SaveChangesAsync();
                     job.JobData.Remove(Pending);
                 }
-                else
+                else if ((await TryRollbackAsync(new Swap(book.Id, root, [], staged.ToArray()))).Problems.Count > 0)
                 {
-                    await RollbackAsync(new Swap(book.Id, root, [], staged.ToArray()));
+                    // Copies that could not be removed again only take up space.
+                    logger?.LogWarning("Temporary copies for '{Title}' could not be removed yet", book.Title);
                 }
                 if (ex is ApplicationConflictException or OperationCanceledException) throw;
                 throw new ApplicationConflictException(ReplacementOutcome.Retry, "Release replacement failed. Original files preserved.", ex);

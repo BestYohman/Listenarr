@@ -232,6 +232,8 @@ function keepFocusInside(e: KeyboardEvent) {
 function onKeyDown(e: KeyboardEvent) {
   if (openDialogs[openDialogs.length - 1] !== thisDialog) return
   if (e.key === 'Escape' && props.visible) {
+    // Once this dialog has gone, the one below is on top, and it would hear the same key.
+    e.stopImmediatePropagation()
     onClose()
   } else if (e.key === 'Tab' && props.visible) {
     keepFocusInside(e)

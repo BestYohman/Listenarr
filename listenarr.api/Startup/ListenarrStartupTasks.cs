@@ -43,8 +43,7 @@ public static class ListenarrStartupTasks
             using var authWarningScope = app.Services.CreateScope();
             var configurationService = authWarningScope.ServiceProvider.GetService<IConfigurationService>();
             var startupCfg = configurationService != null ? await configurationService.GetStartupConfigAsync() : null;
-            var authRaw = startupCfg?.AuthenticationRequired;
-            var authEnabled = authRaw?.Trim().ToLowerInvariant() is "true" or "yes" or "1" or "enabled";
+            var authEnabled = startupCfg?.IsAuthenticationEnabled() == true;
             if (!authEnabled)
             {
                 Log.Logger.Warning(

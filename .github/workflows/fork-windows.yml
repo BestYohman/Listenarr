@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   # A build that is to be published gets a group of its own, or the next push would cancel it unnoticed.
-  group: fork-windows-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[release]') && github.sha || 'test' }}
+  group: fork-windows-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')) && github.run_id || 'test' }}
   cancel-in-progress: true
 
 env:

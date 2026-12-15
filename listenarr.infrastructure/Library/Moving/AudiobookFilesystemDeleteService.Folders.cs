@@ -166,7 +166,8 @@ namespace Listenarr.Infrastructure.Library.Moving
         /// </summary>
         private bool ContainsFilesOfAnotherBook(
             DeleteFolderTarget deleteTarget,
-            IReadOnlyCollection<string> trackedFilePaths)
+            IReadOnlyCollection<string> trackedFilePaths,
+            bool folderIsOwned)
         {
             if (!Directory.Exists(deleteTarget.FolderPath))
             {
@@ -186,7 +187,7 @@ namespace Listenarr.Infrastructure.Library.Moving
                             IgnoreInaccessible = false,
                             AttributesToSkip = FileAttributes.ReparsePoint
                         })
-                    .Any(path => !tracked.Contains(path) && !GoesWithABook(path));
+                    .Any(path => !tracked.Contains(path) && !GoesWithABook(path, folderIsOwned));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -205,11 +206,20 @@ namespace Listenarr.Infrastructure.Library.Moving
         {
             ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff",
             ".nfo", ".opf", ".cue", ".txt", ".json", ".xml", ".html", ".htm", ".url", ".pdf",
-            ".log", ".sfv", ".md5", ".m3u", ".m3u8", ".pls", ".db", ".ini"
+            ".log", ".sfv", ".md5", ".m3u", ".m3u8", ".pls", ".db", ".ini",
+            ".avif", ".lrc", ".srt", ".vtt", ".nzb", ".par2"
         };
 
-        private static bool GoesWithABook(string path) =>
-            Path.GetFileName(path).StartsWith('.') || SidecarExtensions.Contains(Path.GetExtension(path));
+        // In a folder Listenarr made for the book, these came with the book.
+        private static readonly HashSet<string> CompanionExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".epub", ".mobi", ".azw", ".azw3", ".doc", ".docx", ".rtf", ".torrent"
+        };
+
+        private static bool GoesWithABook(string path, bool folderIsOwned) =>
+            Path.GetFileName(path).StartsWith('.')
+            || SidecarExtensions.Contains(Path.GetExtension(path))
+            || folderIsOwned && CompanionExtensions.Contains(Path.GetExtension(path));
 
         private async Task TryDeleteAudiobookFolderAsync(
             Audiobook audiobook,

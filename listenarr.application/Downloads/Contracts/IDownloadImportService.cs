@@ -3,7 +3,8 @@ namespace Listenarr.Application.Downloads.Contracts
 {
     // FirstImportFileCount: how many audio files this download started importing while the book had
     // none, or 0. A later attempt then adds what is missing instead of being compared with its own
-    // half-finished copy. FirstImportSources: those files, so that the ones left over keep their numbers.
+    // half-finished copy. FirstImportSources: those files, so that the ones left over keep their numbers
+    // and a copy that came from somewhere else in the meantime is recognised.
     // ApprovedFiles: the signature of the existing files the user agreed to replace, and no others.
     public sealed record DownloadImportOptions(
         bool ForceArchiveExtraction = false,
@@ -12,7 +13,9 @@ namespace Listenarr.Application.Downloads.Contracts
         DownloadProcessingJob? ProcessingJob = null,
         string? ApprovedFiles = null,
         int FirstImportFileCount = 0,
-        IReadOnlyList<string>? FirstImportSources = null);
+        IReadOnlyList<ImportSourceFile>? FirstImportSources = null);
+
+    public sealed record ImportSourceFile(string Path, long Length);
 
     public sealed record UpgradeFile(string Source, string Destination, FilePublicationSourceProof Proof, AudioMetadata Metadata);
 

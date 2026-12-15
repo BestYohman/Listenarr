@@ -19,6 +19,7 @@ namespace Listenarr.Infrastructure.Downloads.Import
     {
         // The service is created per scope, so this is shared to report each stuck swap once.
         private static readonly ConcurrentDictionary<string, bool> Reported = new(StringComparer.Ordinal);
+        private static readonly ConcurrentDictionary<string, (DateTime Until, int Minutes)> Waiting = new(StringComparer.Ordinal);
 
         private static bool SamePath(string left, string right) =>
             string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
@@ -36,6 +37,7 @@ namespace Listenarr.Infrastructure.Downloads.Import
             foreach (var job in jobs)
             {
                 if (!job.TryGetJobDataString(Pending, out var journal)) continue;
+                if (Waiting.TryGetValue(job.Id, out var wait) && DateTime.UtcNow < wait.Until) continue;
                 try
                 {
                     await RecoverAsync(db, job, journal, ct);
@@ -43,6 +45,9 @@ namespace Listenarr.Infrastructure.Downloads.Import
                 }
                 catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException or StackOverflowException))
                 {
+                    // Every attempt holds up other file work, so one that keeps failing is tried less often.
+                    var minutes = Math.Min(60, wait.Minutes == 0 ? 2 : wait.Minutes * 2);
+                    Waiting[job.Id] = (DateTime.UtcNow.AddMinutes(minutes), minutes);
                     if (Reported.TryAdd(job.Id, true))
                     {
                         logger?.LogError(ex,
@@ -65,7 +70,14 @@ namespace Listenarr.Infrastructure.Downloads.Import
             // never overwrites anything, and leaving them hidden would lose them.
             if (bookExists || !NothingLeft(swap))
             {
-                await RollbackAsync(swap);
+                var (remaining, problems) = await TryRollbackAsync(swap);
+                if (problems.Count > 0)
+                {
+                    // What is back is done with, so the next attempt only deals with the rest.
+                    job.JobData[Pending] = JsonSerializer.Serialize(remaining);
+                    await db.SaveChangesAsync(ct);
+                    throw new AggregateException("Not every file could be put back.", problems);
+                }
             }
 
             job.JobData.Remove(Pending);
@@ -81,6 +93,15 @@ namespace Listenarr.Infrastructure.Downloads.Import
 
         private static async Task RollbackAsync(Swap swap)
         {
+            if ((await TryRollbackAsync(swap)).Problems is { Count: > 0 } problems)
+            {
+                throw new AggregateException("Not every file could be put back.", problems);
+            }
+        }
+
+        /// <summary>Put back what can be put back, and say what is left to do.</summary>
+        private static async Task<(Swap Remaining, List<Exception> Problems)> TryRollbackAsync(Swap swap)
+        {
             foreach (var member in swap.Incoming.Concat(swap.Old))
             {
                 ValidatePath(swap.Root, member.Path);
@@ -91,20 +112,21 @@ namespace Listenarr.Infrastructure.Downloads.Import
 
             // One damaged or missing file must not keep the rest of the book hidden.
             List<Exception> problems = [];
+            List<Member> old = [], incoming = [];
             foreach (var original in swap.Old)
             {
-                await AttemptAsync(() => RestoreAsync(swap, original), problems);
+                if (!await AttemptAsync(() => RestoreAsync(swap, original), problems)) old.Add(original);
             }
 
             foreach (var next in swap.Incoming)
             {
-                await AttemptAsync(() => DiscardAsync(swap, next), problems);
+                if (!await AttemptAsync(() => DiscardAsync(swap, next), problems)) incoming.Add(next);
             }
 
-            if (problems.Count > 0)
-            {
-                throw new AggregateException("Not every file could be put back.", problems);
-            }
+            // An original stays listed with its successor, or the successor would be looked for in its place.
+            old.AddRange(swap.Old.Where(original => !old.Contains(original)
+                && incoming.Any(next => SamePath(next.Path, original.Path))));
+            return (swap with { Old = [.. old], Incoming = [.. incoming] }, problems);
         }
 
         // Left when the PC went off while a new file was still being copied in. Each is only a copy of a
@@ -116,20 +138,29 @@ namespace Listenarr.Infrastructure.Downloads.Import
             {
                 foreach (var part in Directory.GetFiles(folder, ".listenarr-upgrade-*.part"))
                 {
-                    File.Delete(part);
+                    try
+                    {
+                        File.Delete(part);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // In use. It only takes up space, and the next replacement tries again.
+                    }
                 }
             }
         }
 
-        private static async Task AttemptAsync(Func<Task> step, List<Exception> problems)
+        private static async Task<bool> AttemptAsync(Func<Task> step, List<Exception> problems)
         {
             try
             {
                 await step();
+                return true;
             }
             catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
             {
                 problems.Add(ex);
+                return false;
             }
         }
 
@@ -139,18 +170,18 @@ namespace Listenarr.Infrastructure.Downloads.Import
             using var backup = parent.TryOpenExistingFile(original.Temporary, true);
             if (backup == null)
             {
-                using var visible = parent.OpenExistingFile(Path.GetFileName(original.Path), false);
-                await VerifyAsync(visible, original, CancellationToken.None);
+                // Never hidden, already back, or removed by someone since. Nothing is left to restore.
                 return;
             }
 
-            await VerifyAsync(backup, original, CancellationToken.None);
             if (swap.Incoming.FirstOrDefault(next => SamePath(next.Path, original.Path)) is { } successor)
             {
                 await WithdrawAsync(successor);
             }
+
+            // Put back even if it was changed while it was hidden: it is still the user's only copy. This
+            // never replaces a file that is in its place.
             backup.MoveTo(parent, Path.GetFileName(original.Path));
-            await VerifyAsync(backup, original, CancellationToken.None);
         }
 
         private static async Task DiscardAsync(Swap swap, Member next)

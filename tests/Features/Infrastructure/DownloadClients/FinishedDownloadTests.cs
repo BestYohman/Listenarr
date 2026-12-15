@@ -129,7 +129,9 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients
 
             await FileService.GetFileAsync(job, "Project Hail Mary.m4b", "another book");
             Assert.NotNull(UsenetSourceGuard.ReasonNotItsOwn(job, "Andy.Weir-Artemis.2017", [book]));
-            Assert.Equal("C:\\Downloads\\a.mp3", UsenetSourceGuard.SourceOf("""{"SourcePath":"C:\\Downloads\\a.mp3"}"""));
+            Assert.Equal("C:\\Downloads\\a.mp3", UsenetSourceGuard.SourceOf("""{"SourcePath":"C:\\Downloads\\a.mp3","FinalPath":"E:\\Books\\a.mp3"}"""));
+            Assert.Null(UsenetSourceGuard.SourceOf("""{"SourcePath":"C:\\Downloads\\a.epub","FinalPath":null}"""));
+            Assert.True(UsenetSourceGuard.IsNamedAfter("/done/Artemis 2017/Artemis (Unabridged)", "Artemis.2017"));
         }
 
         private static Download Poll(QueueItem item) =>
