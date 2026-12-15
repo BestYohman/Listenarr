@@ -14,10 +14,6 @@ internal sealed partial class AudiobookContentMoveService
         long totalUnits,
         CancellationToken cancellationToken)
     {
-        _ = sourceEntry;
-        _ = completedUnitsBeforeFile;
-        _ = totalUnits;
-
         ValidateMarkerlessTargetEntry(entry, targetEntry);
         if (entry.CopyState is not (
             MoveJobEntryCopyState.Pending
@@ -33,10 +29,41 @@ internal sealed partial class AudiobookContentMoveService
         // this publication attempt. Persisted state can identify recovery work,
         // but cannot authorize mutating that pathname after a process boundary.
         // Recovery may only adopt bytes that match the durable content proof.
-        if (!await PinnedFileMatchesManifestAsync(
-                targetEntry,
+        var matchesManifest = await PinnedFileMatchesManifestAsync(
+            targetEntry,
+            entry,
+            cancellationToken);
+        if (!matchesManifest
+            && entry.CopyState != MoveJobEntryCopyState.Verified
+            && await IsUnfinishedCopyAsync(entry, sourceEntry, targetEntry, cancellationToken))
+        {
+            // This move was interrupted while it wrote the file. Everything in it is also in the
+            // source, so writing it again loses nothing.
+            logger.LogInformation(
+                "Move {JobId} starts an interrupted copy again: {File}",
+                request.JobId,
+                LogRedaction.SanitizeFilePath(targetEntry.FullPath));
+            var resumedIdentity = PinnedDirectoryCreation.CaptureDiagnosticIdentity(targetEntry.GetObjectIdentity);
+            await UpdateTargetEntryStateAsync(
+                request.JobId,
+                request.LeaseToken,
+                entry.RelativePath,
+                MoveJobEntryCopyState.Staged,
+                resumedIdentity,
+                cancellationToken);
+            entry.TargetPhysicalObjectIdentity = resumedIdentity;
+            await WriteMarkerlessTargetAsync(
+                request,
                 entry,
-                cancellationToken))
+                sourceEntry,
+                targetEntry,
+                completedUnitsBeforeFile,
+                totalUnits,
+                cancellationToken);
+            return;
+        }
+
+        if (!matchesManifest)
         {
             throw new MoveNeedsAttentionException(
                 $"The existing target does not match the move's verified content proof and was preserved: {entry.RelativePath}");

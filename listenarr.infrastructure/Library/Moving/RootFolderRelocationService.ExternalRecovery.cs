@@ -397,8 +397,8 @@ public sealed partial class RootFolderRelocationService
 
         var deletionOwnerId = await db.AudiobookDeletionIntents
             .AsNoTracking()
-            .Where(intent => audiobookIds.Contains(intent.AudiobookId)
-                && intent.State != AudiobookDeletionIntentState.Completed)
+            .WhereHoldingAudiobook()
+            .Where(intent => audiobookIds.Contains(intent.AudiobookId))
             .Select(intent => (int?)intent.AudiobookId)
             .FirstOrDefaultAsync(cancellationToken);
         if (deletionOwnerId.HasValue)

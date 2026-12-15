@@ -351,6 +351,19 @@ export interface RootFolder {
   activeRelocation?: RootFolderPathChangeResult | null
 }
 
+/** Whether an interrupted file operation keeps the server from changing a book's files. */
+export interface AudiobookLockState {
+  locked: boolean
+  reason?: string | null
+  canUnlock: boolean
+}
+
+export interface AudiobookUnlockResult {
+  unlocked: boolean
+  message: string
+  leftFiles: string[]
+}
+
 export interface AudiobookDeleteCapabilities {
   canRemoveFromLibrary: boolean
   canDeleteTrackedFiles: boolean

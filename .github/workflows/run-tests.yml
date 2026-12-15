@@ -240,10 +240,14 @@ jobs:
       - name: Run backend integration tests (app in process, API only)
         env:
           ASPNETCORE_ENVIRONMENT: Test
-        run: >-
-          dotnet test tests/Listenarr.BackendIntegrationTests/Listenarr.BackendIntegrationTests.csproj -c Release
-          --logger 'console;verbosity=normal'
-          ${{ inputs.coverage && '--settings tests/coverage.runsettings --results-directory TestResults/coverage' || '' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet test tests/Listenarr.BackendIntegrationTests/Listenarr.BackendIntegrationTests.csproj -c Release \
+            --logger 'console;verbosity=normal' \
+            ${{ inputs.coverage && '--settings tests/coverage.runsettings --results-directory TestResults/coverage' || '' }} 2>&1 | tee /tmp/tests.log || {
+            grep -E '^\s+Failed .*\[' -A6 /tmp/tests.log | tr -d '\r' | awk '/Failed .*\[/{if(l)print "::error::" l; l=$0; next}{l=l " | " $0}END{if(l)print "::error::" l}' | cut -c1-900 | head -8
+            exit 1; }
 
       - name: Upload coverage
         if: ${{ !cancelled() && inputs.coverage }}

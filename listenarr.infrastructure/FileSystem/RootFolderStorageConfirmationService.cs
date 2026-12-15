@@ -328,9 +328,8 @@ internal sealed class RootFolderStorageConfirmationService(
         if (audiobookIds.Count > 0
             && await db.AudiobookDeletionIntents
                 .AsNoTracking()
-                .AnyAsync(intent => audiobookIds.Contains(intent.AudiobookId)
-                    && intent.State != AudiobookDeletionIntentState.Completed,
-                    cancellationToken))
+                .WhereHoldingAudiobook()
+                .AnyAsync(intent => audiobookIds.Contains(intent.AudiobookId), cancellationToken))
         {
             throw new InvalidOperationException(
                 "Resolve active audiobook deletion recovery under this root before confirming its storage folder.");

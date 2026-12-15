@@ -93,6 +93,8 @@
       </div>
     </div>
 
+    <BookLockNotice :audiobook-id="audiobook.id" @unlocked="loadAudiobook({ isQuiet: true })" />
+
     <!-- Hero Section -->
     <div class="hero-section">
       <div class="backdrop" :style="{ backgroundImage: `url(${coverImageUrl})` }"></div>
@@ -717,6 +719,7 @@ import { logger } from '@/utils/logger'
 import { errorTracking } from '@/services/errorTracking'
 import { useProtectedImages } from '@/composables/useProtectedImages'
 import { buildAudibleProductUrl } from '@/utils/marketDomains'
+import BookLockNotice from '@/components/domain/audiobook/BookLockNotice.vue'
 import EditAudiobookModal from '@/components/domain/audiobook/EditAudiobookModal.vue'
 import ManualSearchModal from '@/components/domain/search/ManualSearchModal.vue'
 import RenamePreviewModal from '@/components/domain/organize/RenamePreviewModal.vue'
@@ -1789,14 +1792,10 @@ async function executeDelete() {
       deleteFolder: shouldDeleteFolder,
     })
     if (success) {
-      const toast = useToast()
-      if (shouldDeleteFolder) {
-        toast.success('Audiobook deleted', 'The audiobook, its files, and its folder were removed.')
-      } else if (shouldDeleteFiles) {
-        toast.success('Audiobook deleted', 'The audiobook and its tracked files were removed.')
-      } else {
-        toast.success('Audiobook deleted', 'The audiobook was removed from the library.')
-      }
+      useToast().success(
+        'Audiobook deleted',
+        libraryStore.lastDeleteMessage ?? 'The audiobook was removed from the library.',
+      )
       // Navigate back to library after successful deletion
       router.push('/audiobooks')
     } else if (success === false) {

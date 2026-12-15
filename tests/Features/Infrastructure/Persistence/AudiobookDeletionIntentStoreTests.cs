@@ -8,17 +8,31 @@ namespace Listenarr.Tests.Features.Infrastructure.Persistence;
 public sealed class AudiobookDeletionIntentStoreTests : BaseTests
 {
     [Fact]
-    public async Task GetOrCreateAsync_RetryReusesActiveIntentAndPreservesDeleteFolderContract()
+    public async Task GetOrCreateAsync_RetryReusesActiveIntentAndMayChooseTheFolderAnew()
     {
         var store = _provider.GetRequiredService<IAudiobookDeletionIntentStore>();
 
         var created = await store.GetOrCreateAsync(4101, deleteFolder: true);
-        var retried = await store.GetOrCreateAsync(4101, deleteFolder: true);
+        await store.RecordErrorAsync(created.Id, "a file was in use");
+        var retried = await store.GetOrCreateAsync(4101, deleteFolder: false);
 
         Assert.Equal(created.Id, retried.Id);
         Assert.Equal(AudiobookDeletionIntentState.Planned, retried.State);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            store.GetOrCreateAsync(4101, deleteFolder: false));
+        Assert.False(retried.DeleteFolder);
+        Assert.Null(retried.Error);
+    }
+
+    [Fact]
+    public async Task FailedDeletion_NoLongerHoldsTheAudiobook()
+    {
+        var store = _provider.GetRequiredService<IAudiobookDeletionIntentStore>();
+        var probe = _provider.GetRequiredService<IAudiobookDeletionIntentProbe>();
+        var intent = await store.GetOrCreateAsync(4104, deleteFolder: true);
+
+        Assert.True(await probe.HasActiveAsync(4104));
+        await store.RecordErrorAsync(intent.Id, "a file was in use");
+
+        Assert.False(await probe.HasActiveAsync(4104));
     }
 
     [Fact]

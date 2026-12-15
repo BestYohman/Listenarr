@@ -200,10 +200,8 @@ public sealed partial class RootFolderRelocationService
 
         if (await db.AudiobookDeletionIntents
             .AsNoTracking()
-            .AnyAsync(
-                intent => intent.AudiobookId == audiobookId
-                    && intent.State != AudiobookDeletionIntentState.Completed,
-                cancellationToken))
+            .WhereHoldingAudiobook()
+            .AnyAsync(intent => intent.AudiobookId == audiobookId, cancellationToken))
         {
             throw new ApplicationConflictException(
                 "delete_recovery_pending",

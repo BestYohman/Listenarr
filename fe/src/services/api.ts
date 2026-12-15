@@ -24,6 +24,8 @@ import type {
   UpgradeSettings,
   ProwlarrImportConnectionSettings,
   Audiobook,
+  AudiobookLockState,
+  AudiobookUnlockResult,
   AudiobookUpdateRequest,
   History,
   Indexer,
@@ -1497,15 +1499,25 @@ class ApiService {
   async removeFromLibrary(
     id: number,
     options?: { deleteFiles?: boolean; deleteFolder?: boolean },
-  ): Promise<{ message: string; id: number }> {
+  ): Promise<{ message: string; id: number; warnings?: string[] }> {
     const params = new URLSearchParams()
     if (options?.deleteFiles !== undefined) params.set('deleteFiles', String(options.deleteFiles))
     if (options?.deleteFolder !== undefined)
       params.set('deleteFolder', String(options.deleteFolder))
     const suffix = params.toString() ? `?${params.toString()}` : ''
-    return this.request<{ message: string; id: number }>(`/library/${id}${suffix}`, {
-      method: 'DELETE',
-    })
+    return this.request<{ message: string; id: number; warnings?: string[] }>(
+      `/library/${id}${suffix}`,
+      { method: 'DELETE' },
+    )
+  }
+
+  /** Whether an interrupted file operation keeps the server from changing this book's files. */
+  async getAudiobookLock(id: number): Promise<AudiobookLockState> {
+    return this.request<AudiobookLockState>(`/library/${id}/lock`)
+  }
+
+  async unlockAudiobook(id: number): Promise<AudiobookUnlockResult> {
+    return this.request<AudiobookUnlockResult>(`/library/${id}/lock`, { method: 'DELETE' })
   }
 
   async getAudiobookDeleteCapabilities(

@@ -53,6 +53,7 @@ internal static class LibraryRegistrationExtensions
         services.AddScoped<IVerifiedFileRenameRecoveryService,
             VerifiedFileRenameRecoveryService>();
         services.AddScoped<IFileRenameRecoveryReconciler, FileRenameRecoveryReconciler>();
+        services.AddScoped<IAudiobookUnlockService, AudiobookUnlockService>();
         services.AddScoped<IAudiobookFileIdentityReconciler, AudiobookFileIdentityReconciler>();
         services.AddScoped<IRootFolderObjectIdentityReconciler, RootFolderObjectIdentityReconciler>();
         services.AddScoped<ILibraryDirectoryOwnershipReconciler, LibraryDirectoryOwnershipReconciler>();

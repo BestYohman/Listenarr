@@ -19,6 +19,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { apiService } from '@/services/api'
 import { signalRService } from '@/services/signalr'
+import { useToast } from '@/services/toastService'
 import type { Audiobook } from '@/types'
 import { errorTracking } from '@/services/errorTracking'
 import { buildApiPath } from '@/services/apiBase'
@@ -82,6 +83,8 @@ export const useLibraryStore = defineStore('library', () => {
     return inFlightFetch
   }
 
+  const lastDeleteMessage = ref<string | null>(null)
+
   async function removeFromLibrary(
     id: number,
     options?: {
@@ -97,8 +100,9 @@ export const useLibraryStore = defineStore('library', () => {
         deleteFiles: options?.deleteFiles,
         deleteFolder: options?.deleteFolder,
       }
+      let outcome: Awaited<ReturnType<typeof apiService.removeFromLibrary>>
       try {
-        await apiService.removeFromLibrary(id, apiOptions)
+        outcome = await apiService.removeFromLibrary(id, apiOptions)
       } catch (initialError: unknown) {
         const retryDecision = options?.retryAfterBlockedMutation
           ? await options.retryAfterBlockedMutation(initialError)
@@ -108,9 +112,14 @@ export const useLibraryStore = defineStore('library', () => {
           return null
         }
         if (retryDecision !== true) throw initialError
-        await apiService.removeFromLibrary(id, apiOptions)
+        outcome = await apiService.removeFromLibrary(id, apiOptions)
       }
       deleteOperationsStore.completeSingle(operationId)
+      // The server knows what it really removed; a shared folder, for one, stays.
+      lastDeleteMessage.value = outcome?.message ?? null
+      if (outcome?.warnings?.length) {
+        useToast().warning('Some files were kept', outcome.warnings.join(' '), 15000)
+      }
       // Remove from local state
       audiobooks.value = audiobooks.value.filter((book) => book.id !== id)
       // Remove from selection if selected
@@ -317,6 +326,7 @@ export const useLibraryStore = defineStore('library', () => {
     hasLoaded,
     selectedIds,
     fetchLibrary,
+    lastDeleteMessage,
     removeFromLibrary,
     bulkRemoveFromLibrary,
     toggleSelection,

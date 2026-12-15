@@ -24,8 +24,7 @@ public sealed class AudiobookDeletionIntentStore(
             .FirstOrDefaultAsync(cancellationToken);
         if (existing != null)
         {
-            ValidateRetry(existing, deleteFolder);
-            return existing;
+            return await PrepareRetryAsync(db, existing, deleteFolder, cancellationToken);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -51,8 +50,7 @@ public sealed class AudiobookDeletionIntentStore(
                 .SingleAsync(candidate => candidate.AudiobookId == audiobookId
                     && candidate.State != AudiobookDeletionIntentState.Completed,
                     cancellationToken);
-            ValidateRetry(existing, deleteFolder);
-            return existing;
+            return await PrepareRetryAsync(db, existing, deleteFolder, cancellationToken);
         }
     }
 
@@ -151,20 +149,28 @@ public sealed class AudiobookDeletionIntentStore(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static void ValidateRetry(
+    private async Task<AudiobookDeletionIntent> PrepareRetryAsync(
+        ListenArrDbContext db,
         AudiobookDeletionIntent intent,
-        bool deleteFolder)
+        bool deleteFolder,
+        CancellationToken cancellationToken)
     {
         if (intent.State == AudiobookDeletionIntentState.NeedsAttention)
         {
             throw new InvalidOperationException(
                 "An earlier audiobook deletion requires operator attention before it can be retried.");
         }
-        if (intent.DeleteFolder != deleteFolder)
+
+        if (intent.State == AudiobookDeletionIntentState.Planned)
         {
-            throw new InvalidOperationException(
-                "An active audiobook deletion was created with different folder-cleanup semantics.");
+            // Nothing was decided for good yet, so a retry may choose the folder anew.
+            intent.DeleteFolder = deleteFolder;
+            intent.Error = null;
+            intent.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(cancellationToken);
         }
+
+        return intent;
     }
 
     private static void ValidateTransition(

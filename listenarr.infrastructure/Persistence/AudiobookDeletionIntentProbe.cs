@@ -18,8 +18,7 @@ public sealed class AudiobookDeletionIntentProbe(
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         return await db.AudiobookDeletionIntents
             .AsNoTracking()
-            .AnyAsync(intent => intent.AudiobookId == audiobookId
-                && intent.State != AudiobookDeletionIntentState.Completed,
-                cancellationToken);
+            .WhereHoldingAudiobook()
+            .AnyAsync(intent => intent.AudiobookId == audiobookId, cancellationToken);
     }
 }

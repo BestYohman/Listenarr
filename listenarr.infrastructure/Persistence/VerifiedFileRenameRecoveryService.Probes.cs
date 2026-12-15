@@ -38,45 +38,6 @@ internal sealed partial class VerifiedFileRenameRecoveryService
         return (source, destination);
     }
 
-    private async Task<bool> ValidateCommittedBatchAsync(
-        ListenArrDbContext db,
-        VerifiedFileRenameJournal journal,
-        CancellationToken cancellationToken)
-    {
-        var batch = await db.VerifiedFileRenameJournals
-            .AsNoTracking()
-            .Where(candidate => candidate.BatchId == journal.BatchId)
-            .ToListAsync(cancellationToken);
-        if (batch.Count == 0
-            || batch.Count != journal.ExpectedBatchMemberCount
-            || batch.Any(candidate =>
-                candidate.ProtocolVersion != VerifiedFileRenameProtocol.Current
-                || candidate.AudiobookId != journal.AudiobookId
-                || candidate.ExpectedBatchMemberCount != batch.Count
-                || !string.Equals(
-                    candidate.ExpectedBatchManifestSha256,
-                    journal.ExpectedBatchManifestSha256,
-                    StringComparison.OrdinalIgnoreCase)
-                || candidate.State is VerifiedFileRenameState.Planned
-                    or VerifiedFileRenameState.TargetVerified
-                    or VerifiedFileRenameState.RolledBack
-                    or VerifiedFileRenameState.NeedsAttention))
-        {
-            return false;
-        }
-
-        var manifest = VerifiedFileRenameBatchManifest.Create(
-            batch.Select(candidate => new VerifiedFileRenameBatchMember(
-                candidate.AudiobookFileId,
-                candidate.SourcePath,
-                candidate.DestinationPath)));
-        return manifest.ExpectedMemberCount == batch.Count
-            && string.Equals(
-                manifest.ManifestSha256,
-                journal.ExpectedBatchManifestSha256,
-                StringComparison.OrdinalIgnoreCase);
-    }
-
     private async Task<bool?> OwnerPointsToAsync(
         ListenArrDbContext db,
         VerifiedFileRenameJournal journal,

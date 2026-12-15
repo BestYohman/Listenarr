@@ -6,6 +6,8 @@ namespace Listenarr.Infrastructure.Persistence;
 internal interface IVerifiedFileRenameRecoveryService
 {
     Task ReconcileAsync(CancellationToken cancellationToken = default);
+
+    Task ReconcileAudiobookAsync(int audiobookId, CancellationToken cancellationToken = default);
 }
 
 internal sealed partial class VerifiedFileRenameRecoveryService(
@@ -24,8 +26,13 @@ internal sealed partial class VerifiedFileRenameRecoveryService(
         Mismatch
     }
 
-    public async Task ReconcileAsync(
-        CancellationToken cancellationToken = default)
+    public Task ReconcileAsync(CancellationToken cancellationToken = default) =>
+        ReconcileCoreAsync(audiobookId: null, cancellationToken);
+
+    public Task ReconcileAudiobookAsync(int audiobookId, CancellationToken cancellationToken = default) =>
+        ReconcileCoreAsync(audiobookId, cancellationToken);
+
+    private async Task ReconcileCoreAsync(int? audiobookId, CancellationToken cancellationToken)
     {
         await using var readDb = await dbContextFactory.CreateDbContextAsync(
             cancellationToken);
@@ -35,7 +42,7 @@ internal sealed partial class VerifiedFileRenameRecoveryService(
                 journal.State != VerifiedFileRenameState.Completed
                 && journal.State != VerifiedFileRenameState.CompletedSourceRetained
                 && journal.State != VerifiedFileRenameState.RolledBack
-                && journal.State != VerifiedFileRenameState.NeedsAttention)
+                && (audiobookId == null || journal.AudiobookId == audiobookId))
             .OrderBy(journal => journal.CreatedAt)
             .ThenBy(journal => journal.OperationId)
             .Select(journal => journal.OperationId)
@@ -105,221 +112,10 @@ internal sealed partial class VerifiedFileRenameRecoveryService(
             return;
         }
 
-        switch (journal.State)
+        if (!await ResolveByOwnerAsync(
+                db, journal, roots.Value, sourceProbe, targetProbe, cancellationToken))
         {
-            case VerifiedFileRenameState.Planned:
-                {
-                    var ownerAtSource = await OwnerPointsToAsync(
-                        db,
-                        journal,
-                        journal.SourcePath,
-                        cancellationToken);
-                    if (ownerAtSource is null)
-                    {
-                        return;
-                    }
-                    if (ownerAtSource == true
-                        && sourceProbe == ContentProbeOutcome.Match
-                        && targetProbe == ContentProbeOutcome.Missing
-                        && stagingProbe == ContentProbeOutcome.Missing
-                        && retirementProbe == ContentProbeOutcome.Missing)
-                    {
-                        journal.State = VerifiedFileRenameState.RolledBack;
-                        journal.Error =
-                            "Interrupted verified organize recovered before target publication; the original source remained authoritative.";
-                    }
-                    else
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "Verified organize was interrupted before target verification. Source/target artifacts were preserved because restart recovery cannot safely infer publication intent from the surviving paths and content alone.");
-                    }
-                    break;
-                }
-            case VerifiedFileRenameState.TargetVerified:
-                {
-                    var ownerAtSource = await OwnerPointsToAsync(
-                        db,
-                        journal,
-                        journal.SourcePath,
-                        cancellationToken);
-                    if (ownerAtSource is null)
-                    {
-                        return;
-                    }
-                    if (ownerAtSource == true
-                        && sourceProbe == ContentProbeOutcome.Match
-                        && targetProbe == ContentProbeOutcome.Missing
-                        && stagingProbe == ContentProbeOutcome.Missing
-                        && retirementProbe == ContentProbeOutcome.Missing)
-                    {
-                        journal.State = VerifiedFileRenameState.RolledBack;
-                        journal.Error =
-                            "The verified target was no longer present after restart; the still-authoritative source was retained.";
-                    }
-                    else
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "A verified organize target was published before owner metadata committed. The original source and published artifacts were preserved for operator review; restart recovery will not delete either path by hash equality alone.");
-                    }
-                    break;
-                }
-            case VerifiedFileRenameState.OwnerMetadataReconciled:
-                {
-                    if (!await ValidateCommittedBatchAsync(
-                            db,
-                            journal,
-                            cancellationToken))
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "The committed verified organize batch manifest is incomplete or inconsistent.");
-                        break;
-                    }
-
-                    var ownerAtDestination = await OwnerPointsToAsync(
-                        db,
-                        journal,
-                        journal.DestinationPath,
-                        cancellationToken);
-                    if (ownerAtDestination is null)
-                    {
-                        return;
-                    }
-                    if (ownerAtDestination != true
-                        || targetProbe != ContentProbeOutcome.Match)
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "Verified organize owner metadata committed, but the tracked destination can no longer be proven by path identity and content.");
-                        break;
-                    }
-
-                    if (retirementProbe != ContentProbeOutcome.Missing)
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "Verified organize restart found an operation-owned retirement artifact before its quarantine state was durably recorded. The artifact was preserved for operator review.");
-                        break;
-                    }
-
-                    if (sourceProbe == ContentProbeOutcome.Missing)
-                    {
-                        journal.State = VerifiedFileRenameState.Completed;
-                        journal.Error = null;
-                    }
-                    else
-                    {
-                        journal.State = VerifiedFileRenameState.CompletedSourceRetained;
-                        journal.Error =
-                            "Owner metadata committed before restart; the old source was retained because restart recovery cannot recreate source-retirement authority.";
-                    }
-                    break;
-                }
-            case VerifiedFileRenameState.SourceQuarantined:
-                {
-                    if (!await ValidateCommittedBatchAsync(
-                            db,
-                            journal,
-                            cancellationToken))
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "The quarantined verified organize batch manifest is incomplete or inconsistent.");
-                        break;
-                    }
-
-                    var ownerAtDestination = await OwnerPointsToAsync(
-                        db,
-                        journal,
-                        journal.DestinationPath,
-                        cancellationToken);
-                    if (ownerAtDestination is null)
-                    {
-                        return;
-                    }
-                    if (ownerAtDestination != true
-                        || targetProbe != ContentProbeOutcome.Match)
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "Verified organize source quarantine was recorded, but its committed destination can no longer be proven. The retirement artifact was preserved.");
-                        break;
-                    }
-
-                    if (retirementProbe != ContentProbeOutcome.Missing)
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "Verified organize source retirement was interrupted while the exact source was in the operation-owned retirement namespace. Restart recovery preserved it for operator repair.");
-                        break;
-                    }
-
-                    if (sourceProbe == ContentProbeOutcome.Missing)
-                    {
-                        journal.State = VerifiedFileRenameState.Completed;
-                        journal.Error = null;
-                    }
-                    else
-                    {
-                        journal.State = VerifiedFileRenameState.CompletedSourceRetained;
-                        journal.Error =
-                            "The original source path is present after an interrupted retirement. It was treated as retained/new content and was not deleted during restart recovery.";
-                    }
-                    break;
-                }
-            case VerifiedFileRenameState.SourceDeleted:
-                {
-                    if (!await ValidateCommittedBatchAsync(
-                            db,
-                            journal,
-                            cancellationToken))
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "The source-deleted verified organize batch manifest is incomplete or inconsistent.");
-                        break;
-                    }
-
-                    var ownerAtDestination = await OwnerPointsToAsync(
-                        db,
-                        journal,
-                        journal.DestinationPath,
-                        cancellationToken);
-                    if (ownerAtDestination is null)
-                    {
-                        return;
-                    }
-                    if (ownerAtDestination != true
-                        || targetProbe != ContentProbeOutcome.Match)
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "Verified organize source retirement was recorded, but its committed destination can no longer be proven.");
-                        break;
-                    }
-                    if (retirementProbe != ContentProbeOutcome.Missing)
-                    {
-                        MarkNeedsAttention(
-                            journal,
-                            "Verified organize source deletion was recorded, but an operation-owned retirement artifact is still visible. It was preserved for operator review.");
-                        break;
-                    }
-
-                    if (sourceProbe == ContentProbeOutcome.Missing)
-                    {
-                        journal.State = VerifiedFileRenameState.Completed;
-                        journal.Error = null;
-                    }
-                    else
-                    {
-                        journal.State = VerifiedFileRenameState.CompletedSourceRetained;
-                        journal.Error =
-                            "The old source path is present after source retirement was recorded. It was treated as a new/unowned path and was not deleted during restart recovery.";
-                    }
-                    break;
-                }
+            return;
         }
 
         journal.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
@@ -442,8 +238,7 @@ internal sealed partial class VerifiedFileRenameRecoveryService(
     private static bool IsTerminal(VerifiedFileRenameState state) =>
         state is VerifiedFileRenameState.Completed
             or VerifiedFileRenameState.CompletedSourceRetained
-            or VerifiedFileRenameState.RolledBack
-            or VerifiedFileRenameState.NeedsAttention;
+            or VerifiedFileRenameState.RolledBack;
 
     private static void MarkNeedsAttention(
         VerifiedFileRenameJournal journal,
