@@ -50,19 +50,22 @@ to keep Listenarr to this PC. Restart Listenarr after changing it.
 | Recycling bin with cleanup days | Settings > General > Upgrades and Replaced Copies. One folder per drive is supported, and cleanup only deletes what Listenarr put there |
 | Import a held download by hand | Activity > Import anyway, with the reason it was held. Retry import tries again without skipping the checks |
 
-Scheduled upgrades also pause while 5 downloads are active. You can change that number in the same
+Scheduled upgrades also pause while 5 downloads are active. Downloads that are paused, in trouble or more
+than 2 days old do not count. You can change that number in the same
 settings section. Books you do not have yet are not affected.
 
 ### What is checked before a copy is replaced
 
 The files themselves are checked, not the listing:
 
-- Every new file must rank above your best existing one, and the new copy must not sound worse overall.
-  Codecs are compared fairly: 64 kbps AAC counts for more than 64 kbps MP3.
+- The new files must rank above your best existing one, and the new copy must not sound worse overall.
+  Codecs are compared fairly: 64 kbps AAC counts for more than 64 kbps MP3. An intro or credits track of
+  another quality is ignored if it is under 2% of the running time.
 - It may be at most 3 minutes shorter than your copy, or 15 minutes longer. Shorter books have smaller
   limits.
 - No track may be missing from the numbering, when the files are numbered.
-- The narrator must not be someone else, when both copies name one.
+- The narrator must not be someone else, when both copies name one. If yours names none, the narrator
+  listed for the book is used.
 
 A copy that fails one of these waits in Activity with the reason, and your existing copy stays where it is.
 
@@ -76,8 +79,12 @@ copies. Change **Monitor** on the import page if you want that.
 ## Known limits
 
 - The first copy of a book fetched from Usenet is still chosen by score, as in Listenarr, not by quality.
-- If the best release cannot be sent to the download client, the next best is tried at the next search.
-- A Usenet download that was skipped stays in the download client until you remove it in Activity.
+- If the best release cannot be sent to the download client, the next search tries the same one again.
+- A download that was skipped stays in the download client until you remove it in Activity.
+- A finished Usenet download is only deleted from the download folder when its folder is named after it and
+  holds nothing that was not imported. Otherwise it is kept, and the log says why.
+- With no login and a reverse proxy on the same PC that does not pass on the visitor's address, every
+  visitor looks like this PC. Turn on the login before you use a proxy.
 - Logs written by earlier versions may hold indexer keys. Delete the old files in `config/logs` before
   you share that folder.
 

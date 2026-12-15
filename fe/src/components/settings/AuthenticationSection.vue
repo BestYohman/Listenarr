@@ -45,12 +45,14 @@
             @input="(e) => updateField('adminUsername', (e.target as HTMLInputElement).value)"
             type="text"
             placeholder="Admin username"
+            aria-label="Admin username"
             class="admin-input"
           />
           <PasswordInput
             :modelValue="settings.adminPassword"
             @update:modelValue="(v) => updateField('adminPassword', v)"
             placeholder="Admin password (leave blank to keep existing)"
+            aria-label="Admin password, leave blank to keep the existing one"
           />
         </div>
       </FormRow>

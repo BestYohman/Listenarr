@@ -147,6 +147,28 @@ describe('QualityProfileFormModal quality order', () => {
     wrapper.unmount()
   })
 
+  it('keeps focus on the button, so a quality can be moved several places in a row', async () => {
+    const wrapper = await mountModal(false, [
+      { quality: 'MP3 320kbps', allowed: true, priority: 0 },
+      { quality: 'MP3 128kbps', allowed: true, priority: 1 },
+      { quality: 'MP3 64kbps', allowed: true, priority: 2 },
+    ] as Array<{ quality: string; allowed: boolean }>)
+    document.body.appendChild(wrapper.element)
+    const up = wrapper.find('button[aria-label="Move MP3 64 kbps up"]')
+    const button = up.element as HTMLButtonElement
+    button.focus()
+
+    for (let press = 0; press < 3; press++) {
+      await up.trigger('click')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(document.activeElement).toBe(button)
+    }
+
+    expect(order(wrapper.vm as unknown as OrderVm)[0]).toBe('MP3 64kbps')
+    expect(wrapper.find('.overall-order [role="status"]').text()).toContain('already first')
+    wrapper.unmount()
+  })
+
   it('keeps an unticked codec in the list, so copies in that format are still recognised', async () => {
     const wrapper = await mountModal(false)
     const vm = wrapper.vm as unknown as OrderVm

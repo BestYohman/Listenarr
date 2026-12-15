@@ -70,7 +70,7 @@ namespace Listenarr.Infrastructure.Downloads.Monitoring
         }
     }
 
-    public class DownloadMonitorProcessor(
+    public partial class DownloadMonitorProcessor(
         IServiceScopeFactory scopeFactory,
         IDownloadPushService downloadPushService,
         TimeProvider timeProvider,
@@ -226,9 +226,9 @@ namespace Listenarr.Infrastructure.Downloads.Monitoring
                     }
                 }
                 // Trouble with one client must not keep the others from being polled.
-                catch (Exception exception) when (exception is DownloadClientAdapterPollingException or InvalidOperationException)
+                catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException or StackOverflowException))
                 {
-                    logger.LogWarning(exception.Message);
+                    logger.LogWarning(exception, "Could not check on the downloads of client {ClientId}", client.Id);
                     ScheduleNextClientPollOnFailure(client);
                     continue;
                 }
@@ -329,6 +329,9 @@ namespace Listenarr.Infrastructure.Downloads.Monitoring
         {
             switch (previous.Status, current.Status)
             {
+                case (DownloadStatus.Completed, DownloadStatus.Completed):
+                    await EnsureImportIsQueuedAsync(current);
+                    return;
                 case var (old, next) when old == next:
                     return;
                 case (_, DownloadStatus.Failed):
@@ -343,44 +346,6 @@ namespace Listenarr.Infrastructure.Downloads.Monitoring
             ;
 
             await OnDownloadUpdated(current, cancellationToken);
-        }
-
-        /// <summary>
-        /// Enqueue the processing for the given job
-        /// </summary>
-        /// <param name="download">Download that was completed</param>
-        private async Task OnDownloadCompleted(Download download)
-        {
-            try
-            {
-                using var scope = scopeFactory.CreateScope();
-                var downloadProcessingJobService = scope.ServiceProvider.GetRequiredService<IDownloadProcessingJobService>();
-                var historyRepository = scope.ServiceProvider.GetRequiredService<IHistoryRepository>();
-                await historyRepository.AddAsync(new History
-                {
-                    AudiobookId = download.AudiobookId,
-                    AudiobookTitle = download.Title,
-                    SourceTitle = download.Title,
-                    DownloadId = download.Id.ToUpperInvariant(),
-                    DownloadClientId = download.DownloadClientId,
-                    EventType = HistoryEvents.DownloadCompleted,
-                    Outcome = HistoryOutcome.Succeeded,
-                    Source = "DownloadMonitor",
-                    Message = "Download client reported completion",
-                    Timestamp = DateTime.UtcNow,
-                    CorrelationId = download.Id.ToUpperInvariant(),
-                    Data = System.Text.Json.JsonSerializer.Serialize(new
-                    {
-                        download.DownloadPath,
-                        download.CompletedAt
-                    })
-                });
-                await downloadProcessingJobService.EnqueueAsync(download);
-            }
-            catch (InvalidOperationException exception)
-            {
-                logger.LogError($"Unexpected error after a download was detected completed: {exception.Message}, download will not be queued for importing");
-            }
         }
 
         /// <summary>

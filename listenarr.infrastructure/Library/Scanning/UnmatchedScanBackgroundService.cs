@@ -355,21 +355,23 @@ namespace Listenarr.Infrastructure.Library.Scanning
                     : null;
 
             var results = new System.Collections.Concurrent.ConcurrentBag<UnmatchedFileResult>();
+            var unreadable = new System.Collections.Concurrent.ConcurrentBag<string>();
 
             // Parallel.ForEachAsync only allocates active slots and avoids creating all tasks up front.
             await Parallel.ForEachAsync(folderGroups,
                 new ParallelOptions { MaxDegreeOfParallelism = concurrency, CancellationToken = ct },
                 async (folderGroup, token) =>
                 {
-                    var bookFolder = folderGroup.Key;
+                    var groupFolder = folderGroup.Key;
+                    var isBoxSet = false;
                     var folderFiles = folderGroup.ToList();
                     IReadOnlyDictionary<string, PathParsedMetadata>? embeddedTagsByFile = null;
 
                     var isDiscSet = folderFiles.All(file => !semantics.Comparer.Equals(
-                        Path.GetFullPath(Path.GetDirectoryName(file) ?? bookFolder), bookFolder));
+                        Path.GetFullPath(Path.GetDirectoryName(file) ?? groupFolder), groupFolder));
                     var groupedFiles = isDiscSet
                         ? [folderFiles]
-                        : BuildGroupedFilesForFolder(folderFiles, bookFolder, semantics);
+                        : BuildGroupedFilesForFolder(folderFiles, groupFolder, semantics);
                     if (!string.IsNullOrEmpty(ffprobePath))
                     {
                         embeddedTagsByFile = await ReadEmbeddedTagsForFilesAsync(
@@ -378,11 +380,22 @@ namespace Listenarr.Infrastructure.Library.Scanning
                             semantics,
                             enumeration.FileObjectIdentities,
                             token);
-                        if (groupedFiles.Count > 1)
+                        foreach (var file in folderFiles.Where(file => !embeddedTagsByFile.ContainsKey(file)))
+                        {
+                            unreadable.Add(file);
+                        }
+
+                        if (isDiscSet && SplitBoxSet(folderFiles, embeddedTagsByFile, semantics) is { } books)
+                        {
+                            groupedFiles = books;
+                            isDiscSet = false;
+                            isBoxSet = true;
+                        }
+                        else if (groupedFiles.Count > 1)
                         {
                             groupedFiles = BuildGroupedFilesForFolder(
                                 folderFiles,
-                                bookFolder,
+                                groupFolder,
                                 semantics,
                                 embeddedTagsByFile);
                         }
@@ -390,6 +403,7 @@ namespace Listenarr.Infrastructure.Library.Scanning
 
                     foreach (var files in groupedFiles)
                     {
+                        var bookFolder = isBoxSet ? Path.GetDirectoryName(files[0])! : groupFolder;
                         var plans = MultiFileImportPlanner.BuildPlans(
                             files.Select(f => (FullPath: f, RelativePath: (string?)Path.GetRelativePath(bookFolder, f))),
                             semantics.Comparer);
@@ -410,36 +424,6 @@ namespace Listenarr.Infrastructure.Library.Scanning
                         if (embeddedTagsByFile != null && embeddedTagsByFile.TryGetValue(representative, out var cachedTags))
                         {
                             tags = cachedTags;
-                        }
-                        else if (!string.IsNullOrEmpty(ffprobePath))
-                        {
-                            var canonicalRepresentative = FileSystemPathIdentity.Canonicalize(
-                                representative,
-                                semantics.Syntax);
-                            enumeration.FileObjectIdentities.TryGetValue(
-                                canonicalRepresentative,
-                                out var expectedPhysicalObjectIdentity);
-                            if (string.Equals(
-                                    expectedPhysicalObjectIdentity,
-                                    ScanFileDiscovery.PinnedPathOnlyIdentity,
-                                    StringComparison.Ordinal))
-                            {
-                                expectedPhysicalObjectIdentity = null;
-                            }
-
-                            using var lease =
-                                PinnedAudiobookFileRegistrationLease.OpenForMetadataRead(
-                                    representative,
-                                    expectedPhysicalObjectIdentity);
-                            tags = await PathMetadataParser.ReadEmbeddedTagsAsync(
-                                lease.MetadataPath,
-                                ffprobePath,
-                                token);
-                            if (!lease.MatchesCurrentPublication())
-                            {
-                                throw new InvalidOperationException(
-                                    "The unmatched metadata candidate changed during embedded-tag extraction.");
-                            }
                         }
 
                         if (tags != null)
@@ -479,6 +463,12 @@ namespace Listenarr.Infrastructure.Library.Scanning
                         });
                     }
                 });
+
+            if (!unreadable.IsEmpty)
+            {
+                warnings.Add(
+                    $"{unreadable.Count} file(s) could not be opened, often because another program is using them, so they are listed by name only. Scan again later for a better match. First: {Path.GetFileName(unreadable.Order(StringComparer.Ordinal).First())}");
+            }
 
             return new UnmatchedScanOutcome(
                 results

@@ -20,6 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.Text.Json;
+using Listenarr.Application.Common.Exceptions;
 using Listenarr.Domain.Common;
 
 namespace Listenarr.Infrastructure.Downloads.Processing
@@ -75,49 +76,97 @@ namespace Listenarr.Infrastructure.Downloads.Processing
         }
 
         /// <summary>
-        /// Which files the book has now, and whether this download was already putting them there. An
+        /// How many files this download was already putting in place as the book's first copy, or 0. An
         /// interrupted first import must be finished, not judged against its own unfinished copy.
         /// </summary>
-        private static async Task<(string ExistingFiles, int FirstImportFiles)> DescribeExistingCopyAsync(
+        private static async Task<int> CountFirstImportAsync(
             IServiceProvider services,
+            DownloadProcessingJob job,
             IDownloadService downloadService,
             Download download,
             Audiobook audiobook,
             List<string> files,
             CancellationToken cancellationToken)
         {
+            if (job.JobData.ContainsKey(DownloadProcessingJob.PendingSwapKey))
+            {
+                // The book's own files are still hidden, so it could look as if it had none.
+                throw new ApplicationConflictException(ReplacementOutcome.Retry,
+                    "The files from an interrupted replacement are still being put back.");
+            }
+
             var existing = await services.GetRequiredService<IAudiobookFileRepository>()
                 .GetByAudiobookIdAsync(audiobook.Id, cancellationToken);
-            var parts = download.GetMetadataString(Download.FirstImportMetadataKey)?.Split('|');
-            var started = DateTime.MinValue;
-            var recorded = parts is { Length: 2 }
-                && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var count)
-                && DateTime.TryParse(parts[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out started)
-                    ? count
-                    : 0;
+            var (recorded, started) = ReadFirstImport(download);
             if (existing.Count == 0)
             {
-                // Moved files are no longer in the download on a second attempt, so keep the larger count.
-                var planned = Math.Max(recorded, Math.Max(1, files.Count(FileUtils.IsAudioFile)));
+                // Moved files are no longer in the download on a second attempt, so keep the larger list.
+                var audio = files.Where(FileUtils.IsAudioFile).ToList();
+                if (audio.Count >= (FirstImportSources(download)?.Count ?? 0))
+                {
+                    download.SetMetadata(Download.FirstImportSourcesMetadataKey, string.Join('\n', audio));
+                }
+
+                var planned = Math.Max(recorded, Math.Max(1, audio.Count));
                 download.SetMetadata(Download.FirstImportMetadataKey,
                     string.Create(CultureInfo.InvariantCulture, $"{planned}|{DateTime.UtcNow:O}"));
                 await downloadService.UpdateAsync(download);
-                return (string.Empty, planned);
+                return planned;
             }
 
-            var signature = Signature(existing);
-            if (recorded == 0)
+            if (recorded == 0 || existing.Any(file => file.CreatedAt > started
+                && file.Source?.StartsWith("manual", StringComparison.OrdinalIgnoreCase) == true))
             {
-                return (signature, 0);
+                return 0;
             }
 
             // If another download has since supplied the book, this one is an upgrade like any other.
             var downloads = await services.GetRequiredService<IDownloadRepository>()
                 .GetByAudiobookIdAsync(audiobook.Id, cancellationToken);
-            var replacedSince = downloads.Any(other => other.Id != download.Id
+            return downloads.Any(other => other.Id != download.Id
                 && other.Status == DownloadStatus.Moved
-                && other.LastImportedAt > started);
-            return (signature, replacedSince ? 0 : recorded);
+                && other.LastImportedAt > started) ? 0 : recorded;
+        }
+
+        private static (int Files, DateTime Started) ReadFirstImport(Download download) =>
+            download.GetMetadataString(Download.FirstImportMetadataKey)?.Split('|') is { Length: 2 } parts
+            && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+            && DateTime.TryParse(parts[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var started)
+                ? (count, started)
+                : (0, DateTime.MinValue);
+
+        private static List<string>? FirstImportSources(Download download) =>
+            download.GetMetadataString(Download.FirstImportSourcesMetadataKey) is { Length: > 0 } sources
+                ? [.. sources.Split('\n')]
+                : null;
+
+        /// <summary>
+        /// Whether the files missing from the download are the ones its interrupted first import has already
+        /// moved into the library. Torrent clients go on listing them.
+        /// </summary>
+        private static async Task<bool> IsRestOfFirstImportAsync(
+            IServiceProvider services,
+            Download download,
+            Audiobook audiobook,
+            List<string> reported,
+            List<string> present,
+            CancellationToken cancellationToken)
+        {
+            var planned = ReadFirstImport(download).Files;
+            if (planned == 0 || FirstImportSources(download) is not { } sources)
+            {
+                return false;
+            }
+
+            var missing = reported.Except(present, StringComparer.Ordinal).Where(FileUtils.IsAudioFile).ToList();
+            if (missing.Count == 0 || missing.Any(path => !sources.Contains(path, StringComparer.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
+            var existing = await services.GetRequiredService<IAudiobookFileRepository>()
+                .GetByAudiobookIdAsync(audiobook.Id, cancellationToken);
+            return existing.Count(file => File.Exists(file.CanonicalPath ?? file.Path)) + present.Count(FileUtils.IsAudioFile) >= planned;
         }
 
         private static string Signature(IEnumerable<AudiobookFile> files) =>

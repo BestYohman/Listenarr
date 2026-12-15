@@ -49,14 +49,27 @@ public sealed class LocalFileSystem : IFileSystem
         var temporary = path + ".tmp";
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (var writer = new StreamWriter(stream))
-            {
-                writer.Write(contents);
-                writer.Flush();
-                stream.Flush(flushToDisk: true);
-            }
+            using var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var writer = new StreamWriter(stream);
+            writer.Write(contents);
+            writer.Flush();
+            stream.Flush(flushToDisk: true);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Only the file itself may be written to, not its folder.
+            File.WriteAllText(path, contents);
+            return;
+        }
+        catch (IOException)
+        {
+            // On a full disk, writing over the good file would only empty it.
+            File.Delete(temporary);
+            throw;
+        }
 
+        try
+        {
             File.Move(temporary, path, overwrite: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

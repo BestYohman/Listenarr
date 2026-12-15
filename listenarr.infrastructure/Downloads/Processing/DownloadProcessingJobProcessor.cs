@@ -123,8 +123,10 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 logger.LogError($"Job {job.Id} failed: {exception.Message}");
                 await downloadProcessingJobService.UpdateJobAsync(job.MarkAsFailed(exception.Message));
             }
-            catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException or StackOverflowException))
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                && exception is not (OutOfMemoryException or StackOverflowException))
             {
+                // A download client that does not answer in time is reported as a cancellation, and counts too.
                 // Left as it was, the job would look busy until the next restart and block searches for the book.
                 logger.LogError(exception, "Import job {JobId} stopped unexpectedly", job.Id);
                 await downloadProcessingJobService.UpdateJobAsync(
@@ -242,12 +244,11 @@ namespace Listenarr.Infrastructure.Downloads.Processing
 
             if (!job.HasCheckpoint("FilesImported"))
             {
-                if (isDirectDownload &&
-                    (string.IsNullOrEmpty(download.DownloadPath) || (!File.Exists(download.DownloadPath) && !Directory.Exists(download.DownloadPath))))
+                if (isDirectDownload && !File.Exists(download.DownloadPath) && !Directory.Exists(download.DownloadPath))
                 {
                     metrics.Increment("processing.source_missing");
-                    await ScheduleRetryAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
-                        correlationId, $"Direct-download source path not found at processing time: {download.DownloadPath}", cancellationToken);
+                    await RetryOrWaitAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
+                        correlationId, $"Direct-download source path not found at processing time: {download.DownloadPath}", null, cancellationToken);
                     return;
                 }
 
@@ -273,14 +274,16 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                     files = [.. queueItem.SourceFiles.Where(File.Exists)];
                     job.AddLogEntry($"{files.Count} file(s) remaining after checking which ones are effectively on disk");
                 }
-                catch (DownloadProcessingException exception)
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                    && exception is DownloadProcessingException or OperationCanceledException)
                 {
                     await RetryOrWaitAsync(job, downloadProcessingJobService, historyRepository, download, audiobook,
                         correlationId, exception.Message, null, cancellationToken);
                     return;
                 }
 
-                if (files.Count == 0 || files.Count != queueItem.SourceFiles.Count)
+                if ((files.Count == 0 || files.Count != queueItem.SourceFiles.Count)
+                    && !await IsRestOfFirstImportAsync(scope.ServiceProvider, download, audiobook, queueItem.SourceFiles, files, cancellationToken))
                 {
                     var reason = files.Count == 0
                         ? "No importable files found"
@@ -308,8 +311,8 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                         await downloadProcessingJobService.UpdateJobAsync(job);
                         await downloadService.UpdateAsync(download);
                     }
-                    var (existingFiles, firstImportFiles) = await DescribeExistingCopyAsync(
-                        scope.ServiceProvider, downloadService, download, audiobook, files, cancellationToken);
+                    var firstImportFiles = await CountFirstImportAsync(
+                        scope.ServiceProvider, job, downloadService, download, audiobook, files, cancellationToken);
                     var importOptions = new DownloadImportOptions(
                         ForceArchiveExtraction: isDirectDownload && string.Equals(
                             download.GetMetadataString(DirectDownloadMetadataKeys.RequiresArchiveExtraction),
@@ -317,10 +320,11 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                             StringComparison.OrdinalIgnoreCase),
                         CompatibilityBatchId: ResolveCompatibilityBatchId(job.Id),
                         ForceCopyAndRetainSource: retainSource, ProcessingJob: job,
-                        ReplacementApproved: existingFiles.Length > 0
-                            && download.GetMetadataString(Download.ReplacementApprovedMetadataKey) == existingFiles,
-                        FirstImportFileCount: firstImportFiles);
-                    results = await downloadImportService.ImportDownloadFilesAsync(
+                        ApprovedFiles: download.GetMetadataString(Download.ReplacementApprovedMetadataKey),
+                        FirstImportFileCount: firstImportFiles,
+                        FirstImportSources: FirstImportSources(download));
+                    // Nothing is left when every file was already moved before the import was cut off.
+                    results = files.Count == 0 ? [] : await downloadImportService.ImportDownloadFilesAsync(
                         audiobook,
                         files,
                         cancellationToken,

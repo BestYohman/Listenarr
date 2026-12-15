@@ -119,18 +119,19 @@ namespace Listenarr.Application.Search.Upgrades
             var existing = files
                 .Select(file => (File: file, Rank: QualityMatcher.RankForUpgrade(ImportQualityEvaluator.FromFile(file), profile)))
                 .ToList();
-            var best = existing
-                .Where(file => file.Rank.Rung != null)
-                .OrderBy(file => Order(file.Rank))
-                .Select(file => (UpgradeRank?)file.Rank)
-                .FirstOrDefault();
+            var timed = existing.All(file => file.File.DurationSeconds is > 0);
+            List<(UpgradeRank Rank, double Seconds)> weighed =
+                [.. existing.Select(file => (file.Rank, timed ? file.File.DurationSeconds!.Value : 1))];
+            UpgradeRank? best = weighed.Where(file => file.Rank.Rung != null).ToList() is { Count: > 0 } placed
+                ? QualityMatcher.TypicalRank(placed, Order, worst: false)
+                : null;
             if (!profile.UpgradeAllowed || existing.Any(file => file.Rank.Rung == null || file.Rank.EffectiveKbps == null))
             {
                 // Without knowing what is there, nothing can be shown to be better.
                 return new(null, best?.Rung?.Quality, []);
             }
 
-            var sound = AverageKbps(existing);
+            var sound = existing.Count == 0 ? null : QualityMatcher.AverageKbps(weighed, owned: true);
             var tried = AlreadyTried(earlierDownloads);
             var rejections = new List<UpgradeRejection>();
             var accepted = new List<(AutomaticCandidateScore Score, int Priority)>();
@@ -199,19 +200,6 @@ namespace Listenarr.Application.Search.Upgrades
             && candidate.Quality.RejectionReasons.All(reason => reason == SearchResultScorer.NoScoreLeft);
 
         private static int Order(UpgradeRank rank) => rank.BelowLowestRung ? int.MaxValue : rank.Rung!.Priority;
-
-        private static double? AverageKbps(IReadOnlyCollection<(AudiobookFile File, UpgradeRank Rank)> files)
-        {
-            var lossy = files.Where(file => !file.Rank.IsLossless).ToList();
-            if (lossy.Count == 0)
-            {
-                return double.PositiveInfinity;
-            }
-
-            var timed = lossy.All(file => file.File.DurationSeconds is > 0);
-            return lossy.Sum(file => file.Rank.EffectiveKbps!.Value * (timed ? file.File.DurationSeconds!.Value : 1))
-                / lossy.Sum(file => timed ? file.File.DurationSeconds!.Value : 1);
-        }
 
         private static (double? Listed, double? Measured) RunningTime(Audiobook audiobook, IReadOnlyCollection<AudiobookFile> files)
         {

@@ -226,18 +226,18 @@
                   <button
                     type="button"
                     class="order-btn"
-                    :disabled="index === 0"
+                    :aria-disabled="index === 0"
                     :aria-label="`Move ${quality.label} up`"
-                    @click="moveQuality(quality, -1)"
+                    @click="moveQuality(quality, -1, $event)"
                   >
                     <PhCaretUp />
                   </button>
                   <button
                     type="button"
                     class="order-btn"
-                    :disabled="index === tickedQualities.length - 1"
+                    :aria-disabled="index === tickedQualities.length - 1"
                     :aria-label="`Move ${quality.label} down`"
-                    @click="moveQuality(quality, 1)"
+                    @click="moveQuality(quality, 1, $event)"
                   >
                     <PhCaretDown />
                   </button>
@@ -679,20 +679,30 @@ const renumber = () => {
 }
 
 const orderAnnouncement = ref('')
+// Emptied first, so that the same message is read out again.
+const announceOrder = async (message: string) => {
+  orderAnnouncement.value = ''
+  await nextTick()
+  orderAnnouncement.value = message
+}
 
 const sortBySoundQuality = () => {
   qualityItems.value = [...qualityItems.value].sort((a, b) => soundQuality(b) - soundQuality(a))
   renumber()
-  orderAnnouncement.value = 'Sorted by sound quality, best first.'
+  void announceOrder('Sorted by sound quality, best first.')
 }
 
 const tickedQualities = computed(() => qualityItems.value.filter((q) => q.enabled))
 
 /** Move a ticked quality one place among the ticked ones. */
-const moveQuality = (quality: QualityItem, step: -1 | 1) => {
+const moveQuality = async (quality: QualityItem, step: -1 | 1, event?: Event) => {
+  const button = event?.currentTarget as HTMLElement | null | undefined
   const ticked = tickedQualities.value
   const neighbour = ticked[ticked.findIndex((q) => q.id === quality.id) + step]
-  if (!neighbour) return
+  if (!neighbour) {
+    void announceOrder(`${quality.label} is already ${step === -1 ? 'first' : 'last'}.`)
+    return
+  }
   const items = [...qualityItems.value]
   const from = items.findIndex((q) => q.id === quality.id)
   const [moved] = items.splice(from, 1)
@@ -701,7 +711,9 @@ const moveQuality = (quality: QualityItem, step: -1 | 1) => {
   qualityItems.value = items
   renumber()
   const place = tickedQualities.value.findIndex((q) => q.id === quality.id) + 1
-  orderAnnouncement.value = `${quality.label} is now number ${place} of ${ticked.length}.`
+  await announceOrder(`${quality.label} is now number ${place} of ${ticked.length}.`)
+  // The browser drops focus from a row that is moved, and the next press should move it further.
+  button?.focus()
 }
 
 /**

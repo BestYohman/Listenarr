@@ -185,10 +185,9 @@ namespace Listenarr.Application.Configuration.Core
                 if (string.IsNullOrWhiteSpace(_config.ApiKey))
                 {
                     _config.ApiKey = GenerateApiKey();
-                    SaveConfigFile(_config); // Save the updated config with new API key
-                    _logger.LogInformation("Auto-generated API key for existing configuration");
+                    SaveNewApiKey(_config);
                 }
-                else if (!_fileSystem.FileExists(BackupPath))
+                else
                 {
                     SaveBackup(_config);
                 }
@@ -241,7 +240,12 @@ namespace Listenarr.Application.Configuration.Core
         {
             try
             {
-                _fileSystem.WriteAllText(BackupPath, JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
+                // Kept up to date with changes made by hand too, or a later mistake would bring back old settings.
+                var contents = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
+                if (!_fileSystem.FileExists(BackupPath) || _fileSystem.ReadAllText(BackupPath) != contents)
+                {
+                    _fileSystem.WriteAllText(BackupPath, contents);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
             {
@@ -361,6 +365,20 @@ namespace Listenarr.Application.Configuration.Core
                 rng.GetBytes(bytes);
             }
             return Convert.ToBase64String(bytes).TrimEnd('=');
+        }
+
+        private void SaveNewApiKey(StartupConfig config)
+        {
+            try
+            {
+                SaveConfigFile(config);
+                _logger.LogInformation("Auto-generated API key for existing configuration");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The file itself is fine, so its settings still hold.
+                _logger.LogError(ex, "The new API key could not be saved to {Path}, so it changes at every start", _configPath);
+            }
         }
 
         private void SaveDefaultConfig()

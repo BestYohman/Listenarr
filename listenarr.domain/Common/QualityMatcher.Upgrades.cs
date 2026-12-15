@@ -42,6 +42,9 @@ namespace Listenarr.Domain.Common
         // Absorbs encoder variance between two copies of the same nominal quality.
         private const double SoundTolerance = 0.95;
 
+        // How much of a copy's running time may be an intro or credits of another quality.
+        public const double OddFileShare = 0.02;
+
         /// <summary>
         /// Place a file on the profile's ladder by what it is, not by what is ticked. Unticking a
         /// quality means "do not fetch this", not "the copy I own is worthless".
@@ -94,6 +97,39 @@ namespace Listenarr.Domain.Common
             candidateKbps is { } candidate && existingKbps is { } existing
             && (double.IsPositiveInfinity(candidate)
                 || (!double.IsPositiveInfinity(existing) && candidate >= existing * SoundTolerance));
+
+        /// <summary>
+        /// The worst (or best) place on the ladder that a copy holds for more than a moment. A short
+        /// credits track at another bitrate does not decide for a whole book.
+        /// </summary>
+        public static UpgradeRank TypicalRank(
+            IEnumerable<(UpgradeRank Rank, double Seconds)> files,
+            Func<UpgradeRank, int> order,
+            bool worst)
+        {
+            var sorted = files.OrderBy(file => worst ? -(long)order(file.Rank) : order(file.Rank)).ToList();
+            var allowance = sorted.Sum(file => file.Seconds) * OddFileShare;
+            return sorted.SkipWhile(file => (allowance -= file.Seconds) > 0).First().Rank;
+        }
+
+        /// <summary>How a whole copy sounds, by running time, or null when part of it was never measured.</summary>
+        /// <param name="owned">
+        /// Whether this is the copy that would be replaced. One with mostly lossless files is worth
+        /// keeping even if its intro is not; in a new copy, the lossy part is what would be noticed.
+        /// </param>
+        public static double? AverageKbps(IReadOnlyCollection<(UpgradeRank Rank, double Seconds)> files, bool owned)
+        {
+            if (files.Any(file => file.Rank.EffectiveKbps is null))
+            {
+                return null;
+            }
+
+            var lossy = files.Where(file => !file.Rank.IsLossless).ToList();
+            var seconds = lossy.Sum(file => file.Seconds);
+            return lossy.Count == 0 || owned && seconds < files.Sum(file => file.Seconds) / 2
+                ? double.PositiveInfinity
+                : lossy.Sum(file => file.Rank.EffectiveKbps!.Value * file.Seconds) / seconds;
+        }
 
         /// <summary>
         /// How a rung sounds relative to the others, for putting a ladder in quality order. A variable

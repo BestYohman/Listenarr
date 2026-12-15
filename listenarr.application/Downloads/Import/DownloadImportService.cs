@@ -131,8 +131,9 @@ namespace Listenarr.Application.Downloads.Import
                     sourceFiles.Where(FileUtils.IsAudioFile).Select(f => (f, (string?)null)),
                     sourcePathComparer);
                 var planByPath = plannedAudioFiles.ToDictionary(p => p.FullPath, sourcePathComparer);
-                var diskNumbersForNaming = MultiFileImportPlanner.BuildStableNamingNumbers(plannedAudioFiles, p => p.DiskNumberHint, sourcePathComparer);
-                var chapterNumbersForNaming = MultiFileImportPlanner.BuildStableNamingNumbers(plannedAudioFiles, p => p.ChapterNumberHint, sourcePathComparer);
+                var numberedFiles = PlanWholeRelease(plannedAudioFiles, options?.FirstImportSources, sourcePathComparer);
+                var diskNumbersForNaming = MultiFileImportPlanner.BuildStableNamingNumbers(numberedFiles, p => p.DiskNumberHint, sourcePathComparer);
+                var chapterNumbersForNaming = MultiFileImportPlanner.BuildStableNamingNumbers(numberedFiles, p => p.ChapterNumberHint, sourcePathComparer);
                 var isMultiFileBatch = plannedAudioFiles.Count > 1 || options?.FirstImportFileCount > 1;
                 var usedDestinations = new HashSet<string>(destinationSemantics.Comparer);
                 var orderedFiles = plannedAudioFiles.Select(p => p.FullPath)
@@ -156,9 +157,14 @@ namespace Listenarr.Application.Downloads.Import
                         // Finishing an interrupted first import adds the missing parts. Comparing the
                         // release with its own half-copied files would reject it or throw those away.
                         options.FirstImportFileCount == 0;
-                    var approved = replacing && options!.ReplacementApproved;
+                    var approved = replacing && options!.ApprovedFiles == Download.FileSignature(audiobook.Files!.Select(file => file.Id));
+                    if (replacing && !approved && profile is { UpgradeAllowed: false })
+                    {
+                        throw Stop(ReplacementOutcome.Hold, "You already have this book, and its quality profile has upgrades switched off.");
+                    }
+
                     List<UpgradeFile> upgrades = [], originals = [];
-                    if (ResolveBestExistingQuality(audiobook, profile) is { } existing)
+                    if (options?.FirstImportFileCount is not > 0 && ResolveBestExistingQuality(audiobook, profile) is { } existing)
                     {
                         foreach (var chapter in plannedAudioFiles)
                         {
@@ -177,8 +183,8 @@ namespace Listenarr.Application.Downloads.Import
                                     ? await metadataService.ExtractFileMetadataAsync(source)
                                     : null;
                                 var candidate = ImportQualityEvaluator.FromMetadata(metadata, source);
-                                if (!approved && !ImportQualityEvaluator.IsAcceptable(candidate, existing, profile) &&
-                                    (!replacing || metadata?.BitRate > 0 && existing.BitrateBitsPerSecond > 0 && profile?.Qualities is not { Count: > 0 }))
+                                // A replacement is judged as a whole below, not file by file.
+                                if (!replacing && !ImportQualityEvaluator.IsAcceptable(candidate, existing, profile))
                                 {
                                     var reason = $"Batch skipped because candidate quality '{ImportQualityEvaluator.Describe(candidate, profile)}' " +
                                         $"is not better than existing '{ImportQualityEvaluator.Describe(existing, profile)}'";

@@ -198,6 +198,14 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
 
         private async Task<DownloadProcessingJob> JobAsync(string id, bool complete = false, bool blocked = false)
         {
+            // A book can have only one active download, so the one before this has to be finished.
+            foreach (var earlier in (await _downloadRepository.GetByAudiobookIdAsync(_book.Id))
+                .Where(earlier => earlier.Status == DownloadStatus.ImportPending))
+            {
+                earlier.SetStatus(DownloadStatus.Moved);
+                await _downloadRepository.UpdateAsync(earlier);
+            }
+
             var download = await _downloadRepository.AddAsync(new DownloadBuilder().WithId(id)
                 .WithAudiobookId(_book.Id).WithStatus(DownloadStatus.ImportPending).Build());
             download.ActiveAudiobookDeduplicationKey = null;
@@ -207,7 +215,6 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             }
             else if (blocked)
             {
-                // A book can have only one active download, and these tests leave several behind.
                 download.SetStatus(DownloadStatus.ImportBlocked);
             }
             await _downloadRepository.UpdateAsync(download);

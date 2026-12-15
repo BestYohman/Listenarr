@@ -61,6 +61,11 @@
   </teleport>
 </template>
 
+<script lang="ts">
+// The dialogs that are open, the top one last. Only that one answers to Escape and Tab.
+const openDialogs: symbol[] = []
+</script>
+
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch, nextTick, useSlots } from 'vue'
 import type { VNode } from 'vue'
@@ -87,6 +92,12 @@ const contentRef = ref<HTMLElement | null>(null)
 const ariaLabelledBy = ref<string | undefined>(undefined)
 const ariaDescribedBy = ref<string | undefined>(undefined)
 let openedFrom: HTMLElement | null = null
+const thisDialog = Symbol('dialog')
+
+function forgetDialog() {
+  const index = openDialogs.indexOf(thisDialog)
+  if (index >= 0) openDialogs.splice(index, 1)
+}
 let modalObserver: MutationObserver | null = null
 
 // Synchronously inspect slot VNodes to decide whether to render default wrappers.
@@ -188,7 +199,15 @@ function returnFocus() {
 
 function keepFocusInside(e: KeyboardEvent) {
   const el = contentRef.value
-  if (!el || !el.contains(document.activeElement)) return
+  if (!el) return
+  if (!el.contains(document.activeElement)) {
+    // Focus drops to the page when the focused element goes away. Bring it back to the dialog.
+    if (document.activeElement === document.body) {
+      e.preventDefault()
+      el.focus()
+    }
+    return
+  }
   const stops = Array.from(
     el.querySelectorAll<HTMLElement>(
       'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -211,6 +230,7 @@ function keepFocusInside(e: KeyboardEvent) {
 }
 
 function onKeyDown(e: KeyboardEvent) {
+  if (openDialogs[openDialogs.length - 1] !== thisDialog) return
   if (e.key === 'Escape' && props.visible) {
     onClose()
   } else if (e.key === 'Tab' && props.visible) {
@@ -219,6 +239,7 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
+  if (props.visible) openDialogs.push(thisDialog)
   nextTick().then(() => {
     ensureHeaderLabel()
     detectCustomRegions()
@@ -233,6 +254,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeyDown)
+  forgetDialog()
   returnFocus()
   if (modalObserver) {
     modalObserver.disconnect()
@@ -243,6 +265,8 @@ onUnmounted(() => {
 watch(
   () => props.visible,
   (v) => {
+    forgetDialog()
+    if (v) openDialogs.push(thisDialog)
     if (v)
       nextTick().then(() => {
         ensureHeaderLabel()

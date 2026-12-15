@@ -270,7 +270,7 @@ namespace Listenarr.Infrastructure.Downloads.Cleanup
 
                     if (removed)
                     {
-                        if (removalPolicy == "remove_and_delete") await DeleteUsenetSourceAsync(scope.ServiceProvider, clientConfig, download, cancellationToken);
+                        if (removalPolicy == "remove_and_delete") await DeleteUsenetSourceAsync(scope.ServiceProvider, clientConfig, download, proof, cancellationToken);
                         logger.LogInformation("Deferred removal: Successfully removed {DownloadId} (deleteFiles={DeleteFiles})",
                             download.Id, deleteFiles);
                         await AddCleanupHistoryAsync(

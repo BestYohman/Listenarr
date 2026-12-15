@@ -33,7 +33,10 @@ namespace Listenarr.Api.Middleware
         {
             var connectedFrom = context.Items[OriginKey] as IPAddress;
             if (startupConfig.IsLocalOnly()
-                && !(IsThisComputer(connectedFrom, context) && IsThisComputer(context.Connection.RemoteIpAddress, context)))
+                && !(IsThisComputer(connectedFrom, context)
+                    && IsThisComputer(context.Connection.RemoteIpAddress, context)
+                    && context.Items[ForwardedKey] is not true
+                    && NamesThisComputer(context.Request.Host.Host)))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
@@ -53,6 +56,9 @@ namespace Listenarr.Api.Middleware
         }
 
         private static readonly object OriginKey = new();
+        private static readonly object ForwardedKey = new();
+        private static readonly string[] VisitorHeaders = ["X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP"];
+        private static readonly string[] HomeSuffixes = [".local", ".lan", ".home", ".home.arpa", ".internal"];
 
         /// <summary>
         /// Note who connected before any proxy header is applied. Such a header can be written by the
@@ -61,7 +67,32 @@ namespace Listenarr.Api.Middleware
         public static Task RememberOriginAsync(HttpContext context, RequestDelegate next)
         {
             context.Items[OriginKey] = context.Connection.RemoteIpAddress;
+            // With two proxies in a row, only the nearest one is undone and it is on this computer too.
+            context.Items[ForwardedKey] = context.Request.Headers.ContainsKey("Forwarded")
+                || VisitorHeaders
+                    .SelectMany(header => context.Request.Headers[header])
+                    .SelectMany(value => (value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    .Any(visitor => !IPAddress.TryParse(visitor, out var address) || !IsThisComputer(address, context))
+                || !NamesThisComputer(context.Request.Host.Host);
             return next(context);
+        }
+
+        /// <summary>
+        /// A web page can make its own address lead to this computer and so reach Listenarr through the
+        /// visitor's browser. The browser still sends the page's name, which an address typed here never has.
+        /// </summary>
+        private static bool NamesThisComputer(string? host)
+        {
+            if (string.IsNullOrEmpty(host)
+                || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+                || IPAddress.TryParse(host.Trim('[', ']'), out _))
+            {
+                return true;
+            }
+
+            var name = Environment.MachineName;
+            return string.Equals(host, name, StringComparison.OrdinalIgnoreCase)
+                || HomeSuffixes.Any(suffix => string.Equals(host, name + suffix, StringComparison.OrdinalIgnoreCase));
         }
 
         // No address at all means the request never crossed a network.

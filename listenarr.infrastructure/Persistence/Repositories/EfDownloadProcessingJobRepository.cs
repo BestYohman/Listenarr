@@ -132,6 +132,7 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
                         .SetProperty(j => j.ErrorMessage, requeued.ErrorMessage)
                         .SetProperty(j => j.CompletedAt, requeued.CompletedAt)
                         .SetProperty(j => j.ProcessingLog, requeued.ProcessingLog)
+                        .SetProperty(j => j.JobData, requeued.JobData)
                         .SetProperty(j => j.ActiveDeduplicationKey, deduplicationKey));
                 return affected == 1;
             }

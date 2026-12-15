@@ -27,6 +27,7 @@
         <textarea
           id="recycle-bin-paths"
           v-model="paths"
+          :disabled="!loaded"
           rows="3"
           spellcheck="false"
           placeholder="F:\_Deleted"
@@ -41,6 +42,7 @@
         <input
           id="recycle-bin-days"
           v-model.number="days"
+          :disabled="!loaded"
           type="number"
           min="0"
           max="3650"
@@ -56,6 +58,7 @@
         <input
           id="max-active-downloads"
           v-model.number="maxActive"
+          :disabled="!loaded"
           type="number"
           min="0"
           max="100"
@@ -64,7 +67,7 @@
       </FormRow>
 
       <div class="save-row">
-        <button type="button" class="btn btn-primary" :disabled="saving || !loaded" @click="save">
+        <button type="button" class="btn btn-primary" :disabled="!loaded" :aria-disabled="saving" @click="save()">
           {{ saving ? 'Saving...' : 'Save upgrade settings' }}
         </button>
         <span role="status" aria-live="polite" :class="['save-message', { error: failed }]">{{
@@ -85,6 +88,7 @@ import type { UpgradeSettings } from '@/types'
 const paths = ref('')
 const days = ref<number | ''>(0)
 const maxActive = ref<number | ''>(5)
+const stored = ref({ days: 0, maxActive: 5 })
 const saved = ref('')
 const loaded = ref(false)
 const saving = ref(false)
@@ -96,8 +100,10 @@ const entered = computed<UpgradeSettings>(() => ({
     .split(/\r?\n/)
     .map((path) => path.trim())
     .filter(Boolean),
-  recycleBinCleanupDays: Number(days.value) || 0,
-  maxActiveDownloads: Number(maxActive.value) || 0,
+  // An emptied box is not a 0, which would mean forever and no limit.
+  recycleBinCleanupDays: days.value === '' ? stored.value.days : Number(days.value) || 0,
+  maxActiveDownloads:
+    maxActive.value === '' ? stored.value.maxActive : Number(maxActive.value) || 0,
 }))
 
 const isChanged = computed(() => loaded.value && JSON.stringify(entered.value) !== saved.value)
@@ -106,6 +112,10 @@ const show = (settings: UpgradeSettings) => {
   paths.value = settings.recycleBinPaths.join('\n')
   days.value = settings.recycleBinCleanupDays
   maxActive.value = settings.maxActiveDownloads
+  stored.value = {
+    days: settings.recycleBinCleanupDays,
+    maxActive: settings.maxActiveDownloads,
+  }
   saved.value = JSON.stringify(entered.value)
 }
 
@@ -137,12 +147,13 @@ onMounted(async () => {
   }
 })
 
-const save = async (): Promise<string | null> => {
+const save = async (announce = true): Promise<string | null> => {
+  if (saving.value) return null
   saving.value = true
   report('')
   try {
     show(await apiService.saveUpgradeSettings(entered.value))
-    report('Saved.')
+    if (announce) report('Saved.')
     return null
   } catch (error) {
     const problem = errorText(error)
@@ -153,8 +164,11 @@ const save = async (): Promise<string | null> => {
   }
 }
 
-/** Save only when something was changed. Returns what went wrong, or null. Used by the page's own Save. */
-const saveChanges = async () => (isChanged.value ? save() : null)
+/**
+ * Save only when something was changed, for the page's own Save. Returns what went wrong, or null. The
+ * page says when it worked, so that is not announced here as well.
+ */
+const saveChanges = async () => (isChanged.value ? save(false) : null)
 
 defineExpose({ saveChanges })
 </script>

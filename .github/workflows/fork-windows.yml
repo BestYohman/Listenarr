@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: fork-windows-${{ github.ref }}
+  # A build that is to be published gets a group of its own, or the next push would cancel it unnoticed.
+  group: fork-windows-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[release]') && github.sha || 'test' }}
   cancel-in-progress: true
 
 env:
@@ -182,9 +183,46 @@ jobs:
           path: out/
           retention-days: 1
 
+  start:
+    name: Start it on Windows
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: out
+      - name: Start the app and open it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:RUNNER_TEMP 'Listenarr'
+          Expand-Archive out/listenarr-upgrades-win-x64.zip $folder
+          # Twice, because the second start finds the settings and database of the first.
+          foreach ($run in 1, 2) {
+            $log = Join-Path $env:RUNNER_TEMP "run$run.log"
+            $app = Start-Process (Join-Path $folder 'Listenarr.Api.exe') -WorkingDirectory $folder -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+            $page = $null
+            foreach ($try in 1..60) {
+              Start-Sleep 2
+              if ($app.HasExited) { break }
+              try { $page = Invoke-WebRequest http://localhost:4545/ -UseBasicParsing -TimeoutSec 5; break } catch { }
+            }
+            if (-not $page -or $page.Content -notmatch '<div id="app"') {
+              Get-Content $log, "$log.err" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "::error::$_" }
+              throw "Start $run did not serve the app"
+            }
+            $books = Invoke-WebRequest http://localhost:4545/api/v1/library -UseBasicParsing -TimeoutSec 20
+            $profiles = Invoke-WebRequest http://localhost:4545/api/v1/qualityprofile -UseBasicParsing -TimeoutSec 20
+            "::notice::Start ${run}: page $($page.StatusCode), library $($books.StatusCode), quality profiles $($profiles.StatusCode)"
+            Stop-Process -Id $app.Id -Force
+            $app.WaitForExit()
+          }
+
   release:
     name: Publish the download
-    needs: windows
+    needs: [windows, start]
     # Every push is tested and built, but only a commit that asks for it becomes a release.
     if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]') }}
     runs-on: ubuntu-24.04

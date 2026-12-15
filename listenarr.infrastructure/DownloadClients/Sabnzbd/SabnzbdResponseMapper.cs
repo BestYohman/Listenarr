@@ -18,6 +18,7 @@
 
 using System.Text.Json;
 using System.Globalization;
+using Listenarr.Infrastructure.Downloads.Cleanup;
 
 namespace Listenarr.Infrastructure.DownloadClients.Sabnzbd;
 
@@ -174,7 +175,8 @@ internal static class SabnzbdResponseMapper
             Message = "Completed",
             Progress = 100,
             CanBeRemoved = true,
-            CanMoveFiles = true,
+            // In a folder that other jobs share, whatever is there would be taken along.
+            CanMoveFiles = UsenetSourceGuard.IsNamedAfter(GetString(slot, "storage"), GetString(slot, "name")),
             DownloadClientInfo = DownloadClientItemClientInfo.FromClient(
                 clientId: client.Id,
                 clientName: client.Name,

@@ -120,10 +120,10 @@ namespace Listenarr.Infrastructure.Library.Moving
             }
 
             if (deleteTarget != null
-                && ContainsAudioOfAnotherBook(deleteTarget, trackedFilePaths))
+                && ContainsFilesOfAnotherBook(deleteTarget, trackedFilePaths))
             {
                 result.Warnings.Add(
-                    "The audiobook folder also holds audio files that do not belong to this book, so only this book's files were deleted.");
+                    "The audiobook folder also holds files that may belong to another book, so only this book's files were deleted.");
                 deleteTarget = null;
             }
 

@@ -126,6 +126,7 @@ namespace Listenarr.Infrastructure.Downloads.Import
                 !await db.Downloads.AnyAsync(d => d.Id == current.DownloadId && d.AudiobookId == book.Id &&
                     d.Status == DownloadStatus.ImportPending, ct))
                 throw Review("Replacement no longer belongs to an active import.");
+            RemoveAbandonedParts(files);
             var prepared = false;
             try
             {
@@ -301,6 +302,7 @@ namespace Listenarr.Infrastructure.Downloads.Import
             var reason = results.First().Message;
             Record(HistoryEvents.QualitySkipped, download.Title, reason);
             download.SetStatus(DownloadStatus.QualitySkipped);
+            download.AddBlockMessage(reason ?? "The new copy is not better than the existing one.");
             download.Metadata.Remove(Download.ReplacementApprovedMetadataKey);
             download.SetMetadata(Download.ReplacementReviewMetadataKey, Download.FileSignature(
                 await db.AudiobookFiles.Where(file => file.AudiobookId == download.AudiobookId).Select(file => file.Id).ToListAsync(ct)));

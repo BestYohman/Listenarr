@@ -99,7 +99,8 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
             await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(CancellationToken.None);
 
             Assert.Equal([2, 2], seen.Select(options => options.FirstImportFileCount));
-            Assert.All(seen, options => Assert.False(options.ReplacementApproved));
+            Assert.All(seen, options => Assert.Null(options.ApprovedFiles));
+            Assert.All(seen, options => Assert.Equal(2, options.FirstImportSources!.Count));
         }
 
         [Theory]

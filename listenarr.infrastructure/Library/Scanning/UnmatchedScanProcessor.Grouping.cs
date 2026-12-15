@@ -196,7 +196,8 @@ namespace Listenarr.Infrastructure.Library.Scanning
                             "The unmatched metadata candidate changed during embedded-tag extraction.");
                     }
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                    or System.ComponentModel.Win32Exception)
                 {
                     // In use by another program, or just gone. It is grouped by its name instead, so one
                     // file cannot throw away a scan of the whole library.

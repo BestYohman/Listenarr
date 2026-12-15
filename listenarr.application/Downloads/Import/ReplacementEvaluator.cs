@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 using System.Globalization;
+using System.Text;
 using Listenarr.Application.Common.Exceptions;
 using Listenarr.Domain.Common;
 
@@ -40,7 +41,10 @@ public static class ReplacementOutcome
 }
 
 /// <summary>What is known about the book, beyond the files themselves.</summary>
-public sealed record ReplacementContext(double? ListedSeconds = null, IReadOnlyCollection<string>? Authors = null);
+public sealed record ReplacementContext(
+    double? ListedSeconds = null,
+    IReadOnlyCollection<string>? Authors = null,
+    IReadOnlyCollection<string>? Narrators = null);
 
 /// <summary>Decides whether a downloaded release is a complete and better copy of the book it would replace.</summary>
 internal static class ReplacementEvaluator
@@ -57,7 +61,8 @@ internal static class ReplacementEvaluator
 
     private static readonly HashSet<string> NarratorNoise = new(StringComparer.OrdinalIgnoreCase)
     {
-        "and", "by", "cast", "full", "narrated", "narrator", "read", "the", "with"
+        "and", "by", "cast", "full", "narrated", "narrator", "read", "the", "with",
+        "artists", "author", "ensemble", "multiple", "narrators", "reader", "readers", "unknown", "various"
     };
 
     public static ApplicationConflictException Stop(string code, string message) => new(code, message);
@@ -92,10 +97,7 @@ internal static class ReplacementEvaluator
             return false;
         }
 
-        if (NarratorsConflict(existing, candidates, context?.Authors))
-        {
-            throw Stop(ReplacementOutcome.Review, "The new copy appears to have a different narrator.");
-        }
+        CompareNarrators(existing, candidates, context);
 
         CompareRunningTime(existing, candidates, context?.ListedSeconds);
 
@@ -133,45 +135,37 @@ internal static class ReplacementEvaluator
                 throw Stop(ReplacementOutcome.Review, "The format of the new copy is not in this profile.");
             }
 
-            if (after.Any(file => !file.Rank.Rung!.Allowed || file.Rank.BelowLowestRung))
+            if (after.Where(file => !file.Rank.Rung!.Allowed).Sum(file => Timed(file).Seconds)
+                > after.Sum(file => Timed(file).Seconds) * QualityMatcher.OddFileShare)
             {
                 return false;
             }
         }
 
-        // The worst new file must beat the best old one.
-        var bestBefore = before.Min(file => Order(file.File, file.Rank, ranked));
-        var worstAfter = after.Max(file => Order(file.File, file.Rank, ranked));
-        return worstAfter < bestBefore
-            && QualityMatcher.SoundsAtLeastAsGood(Average(after), Average(before));
+        // The worst of the new copy must beat the best of the old one.
+        var worstAfter = QualityMatcher.TypicalRank(after.Select(Timed), rank => Order(rank, ranked), worst: true);
+        var bestBefore = QualityMatcher.TypicalRank(before.Select(Timed), rank => Order(rank, ranked), worst: false);
+        return !(ranked && worstAfter.BelowLowestRung)
+            && Order(worstAfter, ranked) < Order(bestBefore, ranked)
+            && QualityMatcher.SoundsAtLeastAsGood(
+                QualityMatcher.AverageKbps([.. after.Select(Timed)], owned: false),
+                QualityMatcher.AverageKbps([.. before.Select(Timed)], owned: true));
     }
+
+    private static (UpgradeRank Rank, double Seconds) Timed((AudioMetadata File, UpgradeRank Rank) file) =>
+        (file.Rank, file.File.Duration.TotalSeconds);
 
     private static UpgradeRank RankOf(AudioMetadata file, QualityProfile? profile) =>
         QualityMatcher.RankForUpgrade(ImportQualityEvaluator.FromMetadata(file, string.Empty), profile);
 
-    private static int Order(AudioMetadata file, UpgradeRank rank, bool ranked)
+    private static int Order(UpgradeRank rank, bool ranked)
     {
         if (ranked)
         {
             return rank.BelowLowestRung ? int.MaxValue : rank.Rung!.Priority;
         }
 
-        return rank.IsLossless ? int.MinValue : -file.BitRate!.Value;
-    }
-
-    private static double? Average(IReadOnlyList<(AudioMetadata File, UpgradeRank Rank)> files)
-    {
-        if (files.Any(file => file.Rank.EffectiveKbps is null))
-        {
-            return null;
-        }
-
-        // One lossy file among lossless ones is what the listener would notice.
-        var lossy = files.Where(file => !file.Rank.IsLossless).ToList();
-        return lossy.Count == 0
-            ? double.PositiveInfinity
-            : lossy.Sum(file => file.Rank.EffectiveKbps!.Value * file.File.Duration.TotalSeconds)
-                / lossy.Sum(file => file.File.Duration.TotalSeconds);
+        return rank.IsLossless ? int.MinValue : -(int)rank.EffectiveKbps!.Value;
     }
 
     private static void CompareRunningTime(
@@ -198,7 +192,11 @@ internal static class ReplacementEvaluator
                 $"Your existing copy runs {Length(before)}, but this book should run about {Length(listed.Value)}. The new copy runs {Length(after)}.");
         }
 
-        throw Stop(ReplacementOutcome.Review,
+        // Discs announce themselves and retail copies do not, which adds up without anything missing. Or the
+        // existing copy is the one that is short. Neither is certain enough to rule the release out.
+        var uncertain = shorter && before - after <= before * 0.01
+            || listed is > 0 && Math.Abs(after - listed.Value) * 2 < Math.Abs(before - listed.Value);
+        throw Stop(uncertain ? ReplacementOutcome.Hold : ReplacementOutcome.Review,
             $"The new copy is {Length(Math.Abs(before - after))} {(shorter ? "shorter" : "longer")} than the existing one ({Length(after)} instead of {Length(before)}).");
     }
 
@@ -208,7 +206,8 @@ internal static class ReplacementEvaluator
 
     /// <summary>
     /// The first gap in the track numbers, or null when they are complete or cannot be relied on.
-    /// Plenty of good copies number every file 1 or not at all, so only a clean sequence is judged.
+    /// Plenty of good copies number every file 1 or not at all, so only a clean sequence is judged, and
+    /// one that starts late may simply be a later volume. The running time would show a missing start.
     /// </summary>
     internal static int? FirstMissingTrack(IReadOnlyList<AudioMetadata> files)
     {
@@ -231,8 +230,11 @@ internal static class ReplacementEvaluator
         {
             var numbers = sequence.Select(file => file.TrackNumber!.Value).ToHashSet();
             var totals = sequence.Select(file => file.TrackTotal ?? 0).Distinct().ToList();
-            var last = Math.Max(numbers.Max(), totals.Count == 1 ? totals[0] : 0);
-            for (var number = 1; number <= last; number++)
+            var total = totals.Count == 1 ? totals[0] : 0;
+            var first = numbers.Min();
+            // Counted from zero, the last of ten tracks is number nine.
+            var last = Math.Max(numbers.Max(), first == 0 ? total - 1 : total);
+            for (var number = first; number <= last; number++)
             {
                 if (!numbers.Contains(number))
                 {
@@ -245,31 +247,64 @@ internal static class ReplacementEvaluator
     }
 
     /// <summary>
-    /// Whether both copies name a narrator and the names are different people. One shared word is not
-    /// enough, or Michael Kramer would pass for Michael Page.
+    /// Stop when both copies name a narrator and the names are different people. One shared first name is
+    /// not enough, or Michael Kramer would pass for Michael Page.
     /// </summary>
-    private static bool NarratorsConflict(
+    private static void CompareNarrators(
         IReadOnlyList<AudioMetadata> existing,
         IReadOnlyList<AudioMetadata> candidates,
-        IReadOnlyCollection<string>? authors)
+        ReplacementContext? context)
     {
-        var writers = Words(authors ?? []);
-        var before = Words(existing.Select(file => file.Narrator));
-        var after = Words(candidates.Select(file => file.Narrator));
+        var writers = People(context?.Authors ?? []).SelectMany(words => words).ToHashSet(StringComparer.Ordinal);
         // The tag that holds the narrator sometimes holds the author instead, which says nothing.
-        before.ExceptWith(writers);
-        after.ExceptWith(writers);
-        if (before.Count == 0 || after.Count == 0)
+        var after = Without(People(candidates.Select(file => file.Narrator)), writers);
+        var before = Without(People(existing.Select(file => file.Narrator)), writers);
+        if (after.Count == 0)
         {
-            return false;
+            return;
         }
 
-        return before.Intersect(after, StringComparer.OrdinalIgnoreCase).Count() < Math.Min(2, Math.Min(before.Count, after.Count));
+        if (before.Count > 0)
+        {
+            if (AreDifferent(before, after))
+            {
+                throw Stop(ReplacementOutcome.Review, "The new copy appears to have a different narrator.");
+            }
+        }
+        else if (People(context?.Narrators ?? []) is { Count: > 0 } listed && AreDifferent(listed, after))
+        {
+            // Only the catalogue says who reads the copy on disk, so this is worth asking about, no more.
+            throw Stop(ReplacementOutcome.Hold, "The new copy names a different narrator from the one listed for this book.");
+        }
     }
 
-    private static HashSet<string> Words(IEnumerable<string?> names) => names
-        .SelectMany(name => (name ?? string.Empty).Split(
-            [' ', ',', ';', '/', '&', '.', '(', ')'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        .Where(word => word.Length > 1 && !NarratorNoise.Contains(word))
-        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    private static bool AreDifferent(List<string[]> before, List<string[]> after)
+    {
+        var old = before.SelectMany(words => words).ToHashSet(StringComparer.Ordinal);
+        var next = after.SelectMany(words => words).ToHashSet(StringComparer.Ordinal);
+        var shared = old.Intersect(next).Count();
+        // Bill and William are the same man when the surname agrees.
+        return shared < Math.Min(2, Math.Min(old.Count, next.Count))
+            && !before.Select(words => words[^1]).Intersect(after.Select(words => words[^1])).Any();
+    }
+
+    private static List<string[]> Without(List<string[]> people, HashSet<string> words) =>
+        [.. people.Select(person => person.Where(word => !words.Contains(word)).ToArray()).Where(person => person.Length > 0)];
+
+    private static List<string[]> People(IEnumerable<string?> names) =>
+    [
+        .. names
+            .SelectMany(name => Plain(name).Split([',', ';', '/', '&', '(', ')'], StringSplitOptions.RemoveEmptyEntries))
+            .Select(person => person
+                .Split([' ', '.', '-'], StringSplitOptions.RemoveEmptyEntries)
+                .Where(word => word.Length > 1 && !NarratorNoise.Contains(word))
+                .ToArray())
+            .Where(person => person.Length > 0)
+    ];
+
+    // José and Jose are one person.
+    private static string Plain(string? name) => new([.. (name ?? string.Empty)
+        .Normalize(NormalizationForm.FormD)
+        .Where(letter => CharUnicodeInfo.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark)
+        .Select(char.ToLowerInvariant)]);
 }

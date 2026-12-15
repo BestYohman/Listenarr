@@ -47,6 +47,8 @@ namespace Listenarr.Domain.Downloads
         public const string ReplacementApprovedMetadataKey = "ReplacementApproved";
         /// <summary>How many files this download began importing, and when, while the book had none.</summary>
         public const string FirstImportMetadataKey = "FirstImport";
+        /// <summary>The audio files of that import, one per line.</summary>
+        public const string FirstImportSourcesMetadataKey = "FirstImportSources";
         public const string ImportSourceRetentionRequiredMetadataKey = "ImportSourceRetentionRequired";
         public static int MaxImportAttempts = 3;
 

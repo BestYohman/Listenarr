@@ -164,7 +164,7 @@ namespace Listenarr.Infrastructure.Library.Moving
         /// Whether the folder holds audio this book does not track. A loose book's folder is often
         /// the author's folder, so a recursive delete there would take other books with it.
         /// </summary>
-        private bool ContainsAudioOfAnotherBook(
+        private bool ContainsFilesOfAnotherBook(
             DeleteFolderTarget deleteTarget,
             IReadOnlyCollection<string> trackedFilePaths)
         {
@@ -186,7 +186,7 @@ namespace Listenarr.Infrastructure.Library.Moving
                             IgnoreInaccessible = false,
                             AttributesToSkip = FileAttributes.ReparsePoint
                         })
-                    .Any(path => FileUtils.IsAudioFile(path) && !tracked.Contains(path));
+                    .Any(path => !tracked.Contains(path) && !GoesWithABook(path));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -198,6 +198,18 @@ namespace Listenarr.Infrastructure.Library.Moving
                 return true;
             }
         }
+
+        // What usually sits beside an audiobook. Anything else, such as a book still in its zip or in a
+        // format Listenarr does not import, may be the only copy of something.
+        private static readonly HashSet<string> SidecarExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff",
+            ".nfo", ".opf", ".cue", ".txt", ".json", ".xml", ".html", ".htm", ".url", ".pdf",
+            ".log", ".sfv", ".md5", ".m3u", ".m3u8", ".pls", ".db", ".ini"
+        };
+
+        private static bool GoesWithABook(string path) =>
+            Path.GetFileName(path).StartsWith('.') || SidecarExtensions.Contains(Path.GetExtension(path));
 
         private async Task TryDeleteAudiobookFolderAsync(
             Audiobook audiobook,

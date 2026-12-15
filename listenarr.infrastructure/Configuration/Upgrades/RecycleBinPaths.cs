@@ -43,7 +43,27 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
             var relative = Path.GetRelativePath(Resolve(folder).ToUpperInvariant(), Resolve(path).ToUpperInvariant());
             return relative == "." || !Path.IsPathRooted(relative)
                 && relative != ".."
-                && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+                && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || IsReachedAnotherWay(path, folder);
+        }
+
+        // Z:\Books and \\nas\media\Books can be one folder. Only the file system knows.
+        private static bool IsReachedAnotherWay(string path, string folder)
+        {
+            if (FolderIdentity.Of(folder) is not { } identity)
+            {
+                return false;
+            }
+
+            for (var current = Path.GetFullPath(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+            {
+                if (FolderIdentity.Of(current) == identity)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>The real location of a folder, following any link or junction along the way.</summary>

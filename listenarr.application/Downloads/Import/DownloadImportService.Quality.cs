@@ -33,6 +33,18 @@ public partial class DownloadImportService
         return bestExisting;
     }
 
+    /// <summary>
+    /// Number the files of an interrupted import as part of the whole release. Numbered by themselves,
+    /// the last five of ten would become parts 1 to 5 again and play in the wrong order.
+    /// </summary>
+    private static List<PlannedImportFile> PlanWholeRelease(
+        List<PlannedImportFile> remaining,
+        IReadOnlyList<string>? release,
+        StringComparer comparer) =>
+        release != null && remaining.All(file => release.Contains(file.FullPath, comparer))
+            ? MultiFileImportPlanner.BuildPlans(release.Select(path => (path, (string?)null)), comparer)
+            : remaining;
+
     private static ApplicationConflictException Stop(string code, string message) =>
         ReplacementEvaluator.Stop(code, message);
 
@@ -72,7 +84,7 @@ public partial class DownloadImportService
         if (candidates.Length == 0 || candidates.Any(metadata => metadata == null))
             throw Stop(ReplacementOutcome.Retry, "A downloaded file could not be read.");
         if (!IsCompleteUpgrade([.. originals.Select(x => x.Metadata)], [.. candidates.OfType<AudioMetadata>()], profile, approved,
-            new(book.Runtime is > 0 ? book.Runtime.Value * 60d : null, book.Authors)))
+            new(book.Runtime is > 0 ? book.Runtime.Value * 60d : null, book.Authors, book.Narrators)))
             return false;
         if (options?.ProcessingJob == null || replacement == null)
             throw Stop(ReplacementOutcome.Unavailable, "A recoverable download job is required for release replacement.");

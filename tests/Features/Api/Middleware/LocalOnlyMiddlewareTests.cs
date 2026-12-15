@@ -56,5 +56,34 @@ namespace Listenarr.Tests.Features.Api.Middleware
             Assert.Equal(allowed, reached);
             Assert.Equal(allowed ? StatusCodes.Status200OK : StatusCodes.Status403Forbidden, context.Response.StatusCode);
         }
+
+        [Theory]
+        [InlineData("localhost:4545", null, null, true)]
+        [InlineData("127.0.0.1:4545", null, null, true)]
+        [InlineData("[::1]:4545", null, null, true)]
+        [InlineData("localhost", "X-Forwarded-For", "127.0.0.1", true)]
+        [InlineData("localhost", "X-Forwarded-For", "203.0.113.9, 127.0.0.1", false)]
+        [InlineData("localhost", "CF-Connecting-IP", "203.0.113.9", false)]
+        [InlineData("localhost", "Forwarded", "for=203.0.113.9", false)]
+        [InlineData("books.example.com:4545", null, null, false)]
+        public async Task AVisitorCannotPassForThisComputer(string host, string? header, string? value, bool allowed)
+        {
+            var reached = false;
+            var middleware = new LocalOnlyMiddleware(
+                _ => { reached = true; return Task.CompletedTask; },
+                Mock.Of<IStartupConfigService>(config => config.IsLocalOnly()));
+            var context = new DefaultHttpContext();
+            context.Response.Body = new MemoryStream();
+            context.Connection.RemoteIpAddress = IPAddress.Loopback;
+            context.Request.Host = new HostString(host);
+            if (header != null)
+            {
+                context.Request.Headers[header] = value;
+            }
+
+            await LocalOnlyMiddleware.RememberOriginAsync(context, middleware.InvokeAsync);
+
+            Assert.Equal(allowed, reached);
+        }
     }
 }

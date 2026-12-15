@@ -89,39 +89,82 @@ namespace Listenarr.Infrastructure.Downloads.Import
                     throw Review("Invalid recovery name.");
             }
 
+            // One damaged or missing file must not keep the rest of the book hidden.
+            List<Exception> problems = [];
             foreach (var original in swap.Old)
             {
-                using var parent = Parent(original.Path);
-                using var backup = parent.TryOpenExistingFile(original.Temporary, true);
-                if (backup == null)
-                {
-                    using var visible = parent.OpenExistingFile(Path.GetFileName(original.Path), false);
-                    await VerifyAsync(visible, original, CancellationToken.None);
-                    continue;
-                }
-
-                await VerifyAsync(backup, original, CancellationToken.None);
-                if (swap.Incoming.FirstOrDefault(next => SamePath(next.Path, original.Path)) is { } successor)
-                {
-                    await WithdrawAsync(successor);
-                }
-                backup.MoveTo(parent, Path.GetFileName(original.Path));
-                await VerifyAsync(backup, original, CancellationToken.None);
+                await AttemptAsync(() => RestoreAsync(swap, original), problems);
             }
 
             foreach (var next in swap.Incoming)
             {
-                using var parent = Parent(next.Path);
-                using var staged = parent.TryOpenExistingFile(next.Temporary, true);
-                if (staged != null)
+                await AttemptAsync(() => DiscardAsync(swap, next), problems);
+            }
+
+            if (problems.Count > 0)
+            {
+                throw new AggregateException("Not every file could be put back.", problems);
+            }
+        }
+
+        // Left when the PC went off while a new file was still being copied in. Each is only a copy of a
+        // file that is still in the download, so nothing is lost with it.
+        private static void RemoveAbandonedParts(IReadOnlyList<UpgradeFile> files)
+        {
+            foreach (var folder in files.Select(file => Path.GetDirectoryName(file.Destination)!).Distinct(StringComparer.Ordinal)
+                .Where(Directory.Exists))
+            {
+                foreach (var part in Directory.GetFiles(folder, ".listenarr-upgrade-*.part"))
                 {
-                    await VerifyAsync(staged, next, CancellationToken.None);
-                    staged.Delete();
+                    File.Delete(part);
                 }
-                else if (!swap.Old.Any(original => SamePath(original.Path, next.Path)))
-                {
-                    await WithdrawAsync(next);
-                }
+            }
+        }
+
+        private static async Task AttemptAsync(Func<Task> step, List<Exception> problems)
+        {
+            try
+            {
+                await step();
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+            {
+                problems.Add(ex);
+            }
+        }
+
+        private static async Task RestoreAsync(Swap swap, Member original)
+        {
+            using var parent = Parent(original.Path);
+            using var backup = parent.TryOpenExistingFile(original.Temporary, true);
+            if (backup == null)
+            {
+                using var visible = parent.OpenExistingFile(Path.GetFileName(original.Path), false);
+                await VerifyAsync(visible, original, CancellationToken.None);
+                return;
+            }
+
+            await VerifyAsync(backup, original, CancellationToken.None);
+            if (swap.Incoming.FirstOrDefault(next => SamePath(next.Path, original.Path)) is { } successor)
+            {
+                await WithdrawAsync(successor);
+            }
+            backup.MoveTo(parent, Path.GetFileName(original.Path));
+            await VerifyAsync(backup, original, CancellationToken.None);
+        }
+
+        private static async Task DiscardAsync(Swap swap, Member next)
+        {
+            using var parent = Parent(next.Path);
+            using var staged = parent.TryOpenExistingFile(next.Temporary, true);
+            if (staged != null)
+            {
+                await VerifyAsync(staged, next, CancellationToken.None);
+                staged.Delete();
+            }
+            else if (!swap.Old.Any(original => SamePath(original.Path, next.Path)))
+            {
+                await WithdrawAsync(next);
             }
         }
 

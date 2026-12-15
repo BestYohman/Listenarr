@@ -68,7 +68,8 @@ namespace Listenarr.Domain.Configuration
                 return parsed;
             }
 
-            return value.Trim().ToLowerInvariant() is "enabled" or "true" or "yes" or "1";
+            // A word that is not understood must not open the app up.
+            return value.Trim().ToLowerInvariant() is not ("disabled" or "disable" or "false" or "no" or "none" or "off" or "0");
         }
 
         /// <summary>Whether only the computer Listenarr runs on may use it.</summary>

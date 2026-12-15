@@ -146,7 +146,11 @@ namespace Listenarr.Infrastructure.DownloadClients.Sabnzbd
 
                 var historyLimit = isMonitorPoll ? MonitorHistoryLimit : DisplayHistoryLimit;
                 var historyFailureIsFatal = !isMonitorPoll || missingTrackedIds.Count > 0;
-                await AddHistoryItemsAsync(client, requestContext, configuredCategory, items, http, historyLimit, historyFailureIsFatal, monitoredIdSet, ct);
+                // Asked for by id, a job is found however many others finished after it.
+                foreach (var ids in isMonitorPoll ? BatchHistoryIds(missingTrackedIds) : [[]])
+                {
+                    await AddHistoryItemsAsync(client, requestContext, configuredCategory, items, http, historyLimit, historyFailureIsFatal, monitoredIdSet, ids, ct);
+                }
             }
             catch (DownloadClientAdapterPollingException)
             {
@@ -284,17 +288,20 @@ namespace Listenarr.Infrastructure.DownloadClients.Sabnzbd
             int historyLimit,
             bool historyFailureIsFatal,
             ISet<string> monitoredIdSet,
+            HashSet<string> ids,
             CancellationToken ct)
         {
             var existingNzoIds = new HashSet<string>(items.Select(i => i.Id), StringComparer.OrdinalIgnoreCase);
             try
             {
-                var historyUrl = requestBuilder.BuildUrl(requestContext, new Dictionary<string, string>
+                var parameters = new Dictionary<string, string>
                 {
                     ["mode"] = "history",
                     ["output"] = "json",
                     ["limit"] = historyLimit.ToString(CultureInfo.InvariantCulture)
-                });
+                };
+                if (ids.Count > 0) parameters["nzo_ids"] = string.Join(',', ids);
+                var historyUrl = requestBuilder.BuildUrl(requestContext, parameters);
                 using var historyResp = await http.GetAsync(historyUrl, ct);
                 if (!historyResp.IsSuccessStatusCode)
                 {

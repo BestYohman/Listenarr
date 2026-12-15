@@ -161,6 +161,8 @@ export interface Download {
   startedAt: string
   completedAt?: string
   errorMessage?: string
+  importBlockReason?: string | null
+  importBlockMessages?: string[] | null
   downloadClientId: string
   metadata: Record<string, unknown>
   // Optional link to an audiobook record when the download was queued for a specific audiobook

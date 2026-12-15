@@ -17,7 +17,7 @@
 -->
 <template>
   <div class="form-group">
-    <label v-if="label" :for="labelFor" class="form-row-label">{{ label }}</label>
+    <label v-if="label" :for="fieldId" class="form-row-label">{{ label }}</label>
     <div ref="control" class="form-row-control">
       <slot />
     </div>
@@ -30,18 +30,27 @@ import { computed, onMounted, onUpdated, ref } from 'vue'
 
 const props = defineProps<{ label?: string; help?: string; labelFor?: string }>()
 const control = ref<HTMLElement | null>(null)
-const helpId = computed(() => (props.labelFor ? `${props.labelFor}-help` : undefined))
+const ownId = `form-row-${Math.random().toString(36).slice(2, 9)}`
+const foundId = ref<string>()
+const fieldId = computed(() => props.labelFor ?? foundId.value)
+const helpId = computed(() => `${props.labelFor ?? ownId}-help`)
 
-// The field comes in through a slot, so the help text is tied to it here. Without this a screen
-// reader announces only the label.
+// The field comes in through a slot, so its label and help text are tied to it here. Without this a
+// screen reader announces neither.
 const describeField = () => {
-  if (!props.labelFor || !control.value) return
-  const field = Array.from(control.value.querySelectorAll('input, select, textarea')).find(
-    (element) => element.id === props.labelFor,
-  )
+  const fields = Array.from(control.value?.querySelectorAll('input, select, textarea') ?? [])
+  const field = props.labelFor
+    ? fields.find((element) => element.id === props.labelFor)
+    : fields.length === 1
+      ? fields[0]
+      : undefined
   if (!field) return
+  if (!props.labelFor) {
+    if (!field.id) field.id = ownId
+    foundId.value = field.id
+  }
   if (props.help && !field.hasAttribute('aria-describedby')) {
-    field.setAttribute('aria-describedby', `${props.labelFor}-help`)
+    field.setAttribute('aria-describedby', helpId.value)
   }
 }
 

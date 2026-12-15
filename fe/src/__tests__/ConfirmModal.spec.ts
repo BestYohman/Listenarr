@@ -35,6 +35,22 @@ describe('ConfirmModal', () => {
     expect(wrapper.emitted()).toHaveProperty('confirm')
   })
 
+  it('closes only the top dialog on Escape', async () => {
+    const props = { visible: true, message: 'Sure?' }
+    const below = mount(ConfirmModal, { props })
+    const above = mount(ConfirmModal, { props })
+    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+
+    escape()
+    expect(above.emitted('cancel')).toHaveLength(1)
+    expect(below.emitted('cancel')).toBeUndefined()
+
+    above.unmount()
+    escape()
+    expect(below.emitted('cancel')).toHaveLength(1)
+    below.unmount()
+  })
+
   it('moves focus in, reads out the message, keeps focus inside and gives it back', async () => {
     const opener = document.createElement('button')
     document.body.appendChild(opener)

@@ -94,6 +94,8 @@ public class DownloadsController : ControllerBase
             var all = await _downloadRepository.GetAllAsync();
             var filtered = all.Where(d =>
                 d.DownloadClientId == "DDL" ||
+                // These wait for a decision, whatever happened to the client since.
+                d.Status is DownloadStatus.ImportBlocked or DownloadStatus.QualitySkipped ||
                 (!string.IsNullOrEmpty(d.DownloadClientId) && enabledClientIds.Contains(d.DownloadClientId)));
 
             if (!string.IsNullOrEmpty(status) && Enum.TryParse<DownloadStatus>(status, true, out var parsedStatus))

@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System.Globalization;
 using System.Text.Json;
 using Listenarr.Infrastructure.Configuration.Upgrades;
 using Listenarr.Infrastructure.Persistence;
@@ -32,6 +33,12 @@ namespace Listenarr.Infrastructure.Downloads.Import
             DateTime cutoffUtc,
             CancellationToken ct)
         {
+            var unfinished = (await db.History.AsNoTracking()
+                    .Where(entry => entry.EventType == UpgradeEvent && entry.Data != null && entry.Data.Contains(DestinationProperty))
+                    .Select(entry => entry.Id)
+                    .ToListAsync(ct))
+                .Select(id => string.Create(CultureInfo.InvariantCulture, $"({id})"))
+                .ToList();
             foreach (var bin in bins)
             {
                 try
@@ -45,6 +52,7 @@ namespace Listenarr.Infrastructure.Downloads.Import
                     foreach (var stored in folder.EnumerateDirectories())
                     {
                         ct.ThrowIfCancellationRequested();
+                        if (unfinished.Any(id => stored.Name.EndsWith(id, StringComparison.Ordinal))) continue;
                         await RemoveIfExpiredAsync(db, stored, cutoffUtc, ct);
                     }
                 }
@@ -71,8 +79,9 @@ namespace Listenarr.Infrastructure.Downloads.Import
                     return;
                 }
 
-                var prefix = stored.FullName + Path.DirectorySeparatorChar;
-                if (await db.AudiobookFiles.AnyAsync(file => file.Path != null && file.Path.StartsWith(prefix), ct))
+                // By name and not by full path: the library may reach this folder through another drive letter.
+                var name = stored.Name;
+                if (await db.AudiobookFiles.AnyAsync(file => file.Path != null && file.Path.Contains(name), ct))
                 {
                     logger.LogWarning("Kept {Folder} because the library uses a file in it", LogRedaction.SanitizeFilePath(stored.FullName));
                     return;

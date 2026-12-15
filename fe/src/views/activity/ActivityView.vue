@@ -31,7 +31,12 @@
             class="filter-input"
             placeholder="Filter activity..."
           />
-          <button v-if="filterText" class="filter-clear" @click="filterText = ''">
+          <button
+            v-if="filterText"
+            class="filter-clear"
+            aria-label="Clear filter"
+            @click="filterText = ''"
+          >
             <PhX />
           </button>
         </div>
@@ -84,8 +89,13 @@
               item.eta,
               item.downloadSpeed,
               item.downloadClient,
+              item.canApprove,
+              item.errorMessage,
+              getDisplayTitle(item),
             ]"
             class="queue-row"
+            :data-activity-id="item.id"
+            tabindex="-1"
           >
             <div class="col-title">
               <div class="title-cell">
@@ -96,6 +106,9 @@
                   >{{ getDisplayTitle(item) }}</RouterLink
                 >
                 <span v-else class="title-text">{{ getDisplayTitle(item) }}</span>
+                <span v-if="item.errorMessage" class="problem-text" :title="item.errorMessage">{{
+                  item.errorMessage
+                }}</span>
               </div>
             </div>
             <div class="col-quality">
@@ -162,6 +175,7 @@
                 class="btn-icon btn-danger-icon"
                 @click="removeFromQueue(item)"
                 title="Remove from Queue"
+                :aria-label="`Remove ${getDisplayTitle(item)} from the queue`"
               >
                 <PhX />
               </button>
@@ -190,53 +204,51 @@
     <LoadingState v-if="loading && queue.length === 0" message="Loading queue..." />
 
     <!-- Remove Confirmation Modal -->
-    <div v-if="showRemoveModal" class="modal-overlay" @click="showRemoveModal = false">
-      <div class="modal-content" @click.stop>
-        <div class="modal-header">
-          <h3>
-            <PhWarningCircle />
-            Remove from Queue
-          </h3>
-          <button class="modal-close" @click="showRemoveModal = false">
-            <PhX />
-          </button>
-        </div>
-        <div class="modal-body">
-          <p v-if="clientHasQueueEntry === null">Are you sure you want to remove this download?</p>
-          <p v-else-if="clientHasQueueEntry === true">
-            Are you sure you want to remove this download?
-          </p>
-          <p v-else>
-            This download was not found in the selected download client's queue. Do you want to
-            remove it from Listenarr only (this will delete the record from Listenarr's downloads)?
-          </p>
-          <div class="remove-item-info">
-            <strong>{{ itemToRemove ? getDisplayTitle(itemToRemove) : '' }}</strong>
-            <div class="item-details">
-              <span v-if="itemToRemove?.downloadClient">
-                <PhDesktop />
-                {{ itemToRemove.downloadClient }}
-              </span>
-              <span>
-                <PhChartBar />
-                {{ itemToRemove?.progress.toFixed(1) }}% complete
-              </span>
-            </div>
+    <Modal :visible="showRemoveModal" size="sm" @close="showRemoveModal = false">
+      <template #header>
+        <ModalHeader title="Remove from Queue" :icon="PhWarningCircle" @close="showRemoveModal = false" />
+      </template>
+
+      <ModalBody>
+        <p v-if="clientHasQueueEntry === null">Are you sure you want to remove this download?</p>
+        <p v-else-if="clientHasQueueEntry === true">
+          Are you sure you want to remove this download?
+        </p>
+        <p v-else>
+          This download was not found in the selected download client's queue. Do you want to
+          remove it from Listenarr only (this will delete the record from Listenarr's downloads)?
+        </p>
+        <div class="remove-item-info">
+          <strong>{{ itemToRemove ? getDisplayTitle(itemToRemove) : '' }}</strong>
+          <div class="item-details">
+            <span v-if="itemToRemove?.downloadClient">
+              <PhDesktop />
+              {{ itemToRemove.downloadClient }}
+            </span>
+            <span>
+              <PhChartBar />
+              {{ itemToRemove?.progress.toFixed(1) }}% complete
+            </span>
           </div>
-          <p class="warning-text" v-if="clientHasQueueEntry !== false">
-            <PhInfo />
-            This will remove the download from your download client. Files may or may not be deleted
-            depending on your client settings.
-          </p>
-          <p class="warning-text" v-else>
-            <PhInfo />
-            The download was not found in the remote client's queue. Removing it here will only
-            delete the Listenarr record (no action will be taken against the remote client).
-          </p>
         </div>
-        <div class="modal-footer">
-          <button class="btn btn-secondary" @click="showRemoveModal = false">Cancel</button>
-          <button class="btn btn-danger" @click="confirmRemove" :disabled="removing">
+        <p class="warning-text" v-if="clientHasQueueEntry !== false">
+          <PhInfo />
+          This will remove the download from your download client. Files may or may not be deleted
+          depending on your client settings.
+        </p>
+        <p class="warning-text" v-else>
+          <PhInfo />
+          The download was not found in the remote client's queue. Removing it here will only
+          delete the Listenarr record (no action will be taken against the remote client).
+        </p>
+      </ModalBody>
+
+      <template #footer>
+        <div class="modal-footer" data-modal-footer="true">
+          <button type="button" class="btn btn-secondary" @click="showRemoveModal = false">
+            Cancel
+          </button>
+          <button type="button" class="btn btn-danger" :disabled="removing" @click="confirmRemove">
             <component :is="removing ? PhSpinner : PhTrash" />
             {{
               removing
@@ -247,13 +259,13 @@
             }}
           </button>
         </div>
-      </div>
-    </div>
+      </template>
+    </Modal>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, unref } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, unref, watch } from 'vue'
 import {
   PhActivity,
   PhSpinner,
@@ -277,6 +289,7 @@ import { useDownloadsStore } from '@/stores/downloads'
 import { useLibraryStore } from '@/stores/library'
 import { useMoveJobsStore, type TrackedMoveJob } from '@/stores/moveJobs'
 import { EmptyState, LoadingState, ProgressBar } from '@/components/base'
+import { Modal, ModalBody, ModalHeader } from '@/components/feedback'
 import { useConfigurationStore } from '@/stores/configuration'
 import type { QueueClientStatus, QueueItem, QueueUpdatePayload, Download } from '@/types'
 import { normalizeQueueSnapshot } from '@/utils/queueSnapshot'
@@ -485,6 +498,11 @@ const convertDownloadToQueueItem = (download: Download): QueueItem => {
     Failed: 'failed',
   }
   const status = statusMap[download.status] ?? 'downloading'
+  // Why an import was held or skipped. Anything after the first only points to the log.
+  const stopped = status === 'importblocked' || status === 'qualityskipped'
+  const problem = stopped
+    ? download.importBlockMessages?.[0] || download.importBlockReason
+    : download.errorMessage
 
   const clientName = (download as unknown as Record<string, unknown>)['downloadClientName'] as
     | string
@@ -508,6 +526,7 @@ const convertDownloadToQueueItem = (download: Download): QueueItem => {
     canApprove: Boolean(
       download.metadata?.['ReplacementReview'] ?? download.metadata?.['replacementReview'],
     ),
+    errorMessage: problem || undefined,
     canPause: false,
     canRemove: true,
   }
@@ -621,7 +640,12 @@ const allActivityItems = computed(() => {
       finalMap.set(it.id, it)
     } else if (it.status === 'importblocked') {
       // Also still listed by its download client, which can only say that it finished.
-      finalMap.set(it.id, { ...listed, status: it.status, canApprove: it.canApprove })
+      finalMap.set(it.id, {
+        ...listed,
+        status: it.status,
+        canApprove: it.canApprove,
+        errorMessage: it.errorMessage,
+      })
     }
   }
   for (const download of downloadsStore.skippedDownloads || []) {
@@ -637,7 +661,9 @@ const allActivityItems = computed(() => {
   )
 
   return Array.from(finalMap.values()).filter(
-    (item) => !unavailableClientIds.has((item.downloadClientId || '').toLowerCase()),
+    // What waits for a decision here does not depend on the client.
+    (item) =>
+      isHeld(item) || !unavailableClientIds.has((item.downloadClientId || '').toLowerCase()),
   )
 })
 
@@ -675,6 +701,9 @@ const filteredQueue = computed(() => {
   })
 })
 
+// Rows that arrive while the page is open have to be drawn too, not only after scrolling.
+watch(() => filteredQueue.value.length, syncActivityLayout)
+
 const refreshQueue = async () => {
   loading.value = true
   try {
@@ -693,8 +722,18 @@ const refreshQueue = async () => {
   }
 }
 
-const isHeld = (item: QueueItem) =>
-  item.status === 'importblocked' || item.status === 'qualityskipped'
+function isHeld(item: QueueItem) {
+  return item.status === 'importblocked' || item.status === 'qualityskipped'
+}
+
+// The button that was pressed goes away once the import is queued. Without this, keyboard and screen
+// reader users are sent back to the top of the page.
+const keepPlace = async (item: QueueItem) => {
+  await nextTick()
+  if (document.activeElement && document.activeElement !== document.body) return
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-activity-id]'))
+  rows.find((row) => row.dataset.activityId === item.id)?.focus()
+}
 
 // The server explains why it refused, and that is more use than a general message.
 const serverMessage = (err: unknown, fallback: string): string => {
@@ -714,6 +753,7 @@ const retryHeldImport = async (item: QueueItem) => {
     await apiService.retryImport(item.id)
     toast.success('Import queued', getDisplayTitle(item))
     await refreshQueue()
+    await keepPlace(item)
   } catch (err) {
     errorTracking.captureException(err as Error, {
       component: 'ActivityView',
@@ -731,12 +771,7 @@ const retryHeldImport = async (item: QueueItem) => {
 const importAnyway = async (item: QueueItem) => {
   const toast = useToast()
   try {
-    const details = (await apiService.getDownload(item.id)) as unknown as {
-      importBlockMessages?: string[] | null
-      importBlockReason?: string | null
-    }
-    const reason =
-      details?.importBlockMessages?.[0] || details?.importBlockReason || 'The import was stopped.'
+    const reason = item.errorMessage || 'The import was stopped.'
     const confirmed = await showConfirm(
       `${reason} Import it anyway? It replaces the copy you have now.`,
       'Import anyway',
@@ -747,6 +782,7 @@ const importAnyway = async (item: QueueItem) => {
     await apiService.retryImport(item.id, true)
     toast.success('Import queued', getDisplayTitle(item))
     await refreshQueue()
+    await keepPlace(item)
   } catch (err) {
     errorTracking.captureException(err as Error, {
       component: 'ActivityView',
@@ -771,8 +807,9 @@ const removeFromQueue = async (item: QueueItem) => {
     return
   }
 
+  // The queue leaves skipped downloads out, so whether the client still has one is found out by trying.
   const found = queue.value.some((q) => q.id === item.id)
-  clientHasQueueEntry.value = found
+  clientHasQueueEntry.value = found || (isHeld(item) ? null : false)
   showRemoveModal.value = true
 }
 
@@ -792,7 +829,15 @@ const confirmRemove = async () => {
         await apiService.cancelDownload(itemToRemove.value.id)
         await downloadsStore.loadDownloads()
       } else {
-        await apiService.removeFromQueue(itemToRemove.value.id, itemToRemove.value.downloadClientId)
+        try {
+          await apiService.removeFromQueue(
+            itemToRemove.value.id,
+            itemToRemove.value.downloadClientId,
+          )
+        } catch (err) {
+          if (clientHasQueueEntry.value) throw err
+          await apiService.cancelDownload(itemToRemove.value.id)
+        }
         await refreshQueue()
       }
     }
@@ -1031,7 +1076,7 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns:
     minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr)
-    minmax(0, 1fr) 40px;
+    minmax(0, 1fr) 104px;
   align-items: center;
 }
 
@@ -1127,6 +1172,14 @@ onUnmounted(() => {
 
 .title-link {
   text-decoration: none;
+}
+
+.problem-text {
+  color: #ffa94d;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .title-link:hover {
@@ -1288,92 +1341,6 @@ onUnmounted(() => {
 }
 
 /* Modal Styles */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.85);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.2s ease;
-  backdrop-filter: blur(4px);
-}
-
-.modal-content {
-  background-color: #2a2a2a;
-  border-radius: 6px;
-  width: 90%;
-  max-width: 500px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-  animation: slideUp 0.3s ease;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(20px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.modal-header h3 {
-  margin: 0;
-  color: white;
-  font-size: 1.25rem;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-}
-
-.modal-header h3 svg {
-  color: #ffd43b;
-  width: 24px;
-  height: 24px;
-}
-
-.modal-close {
-  background: none;
-  border: none;
-  color: #868e96;
-  cursor: pointer;
-  padding: 0.5rem;
-  border-radius: 6px;
-  transition: all 0.2s;
-  font-size: 1.5rem;
-  line-height: 1;
-}
-
-.modal-close:hover {
-  background-color: rgba(255, 255, 255, 0.08);
-  color: white;
-}
-
-.modal-close svg {
-  width: 20px;
-  height: 20px;
-}
-
-.modal-body {
-  padding: 1.5rem;
-}
-
 .modal-body > p:first-child {
   color: #adb5bd;
   margin: 0 0 1rem 0;

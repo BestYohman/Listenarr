@@ -31,7 +31,10 @@ namespace Listenarr.Domain.Audiobooks.Rules
             ArgumentException.ThrowIfNullOrWhiteSpace(folder);
             var trimmed = folder.TrimEnd('/', '\\');
             var separator = trimmed.LastIndexOfAny(['/', '\\']);
-            return separator > 0 && IsDiscName(trimmed[(separator + 1)..]) ? trimmed[..separator] : folder;
+            // Directly on a drive there is no folder above, only "E:", which means something else.
+            return separator > 0 && trimmed[separator - 1] != ':' && IsDiscName(trimmed[(separator + 1)..])
+                ? trimmed[..separator]
+                : folder;
         }
 
         public static bool IsDiscName(string name) => DiscName().IsMatch(name);

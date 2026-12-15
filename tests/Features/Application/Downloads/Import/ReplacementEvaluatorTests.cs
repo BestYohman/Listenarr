@@ -69,21 +69,22 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
         }
 
         [Theory]
-        [InlineData(30 * 3600, 170, true)]
-        [InlineData(30 * 3600, 900, false)]
-        [InlineData(600, 80, true)]
-        public void AMissingChapterIsNoticedHoweverLongTheBookIs(double seconds, double missing, bool accepted)
+        [InlineData(30 * 3600, 170, null)]
+        [InlineData(30 * 3600, 900, ReplacementOutcome.Hold)]
+        [InlineData(30 * 3600, 1800, ReplacementOutcome.Review)]
+        [InlineData(600, 80, null)]
+        public void AMissingChapterIsNoticedHoweverLongTheBookIs(double seconds, double missing, string? code)
         {
             var old = Audio("mp3", 64, seconds);
             var next = Audio("mp3", 128, seconds - missing);
-            if (accepted)
+            if (code == null)
             {
                 Assert.True(Evaluate([old], [next], null));
             }
             else
             {
                 var stop = Assert.Throws<ApplicationConflictException>(() => Evaluate([old], [next], null));
-                Assert.Equal(ReplacementOutcome.Review, stop.Code);
+                Assert.Equal(code, stop.Code);
                 Assert.Contains("shorter", stop.Message, StringComparison.Ordinal);
             }
         }
@@ -103,7 +104,8 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
         [InlineData(new[] { 1, 2, 3 }, null)]
         [InlineData(new[] { 0, 1, 2 }, null)]
         [InlineData(new[] { 1, 2, 4 }, 3)]
-        [InlineData(new[] { 2, 3, 4 }, 1)]
+        [InlineData(new[] { 31, 32, 33 }, null)]
+        [InlineData(new[] { 31, 33 }, 32)]
         [InlineData(new[] { 1, 1, 1 }, null)]
         public void FirstMissingTrack_ReadsOnlyCleanSequences(int[] tracks, int? expected)
         {
@@ -126,6 +128,10 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
         [InlineData("Dale, Jim", "Jim Dale", false)]
         [InlineData("Brandon Sanderson", "Michael Kramer", false)]
         [InlineData(null, "Michael Kramer", false)]
+        [InlineData("Various", "Michael Kramer", false)]
+        [InlineData("Jean-Luc Picard", "Jean Luc Picard", false)]
+        [InlineData("José Ruiz", "Jose Ruiz", false)]
+        [InlineData("Bill Bryson", "William Bryson", false)]
         public void NarratorsAreComparedAsPeople(string? before, string? after, bool conflict)
         {
             var old = Audio("mp3", 64);
@@ -141,6 +147,50 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
             {
                 Assert.True(Evaluate([old], [next], null, book));
             }
+        }
+
+        [Theory]
+        [InlineData("Neil Gaiman", "George Guidall", true)]
+        [InlineData("Neil Gaiman", "Neil Gaiman", false)]
+        public void TheListedNarratorIsUsedWhenTheExistingFilesNameNone(string listed, string tagged, bool held)
+        {
+            var next = Audio("mp3", 128);
+            next.Narrator = tagged;
+            ReplacementContext book = new(Authors: ["Neil Gaiman"], Narrators: [listed]);
+            var code = Record.Exception(() => Evaluate([Audio("mp3", 64)], [next], null, book)) is ApplicationConflictException stop
+                ? stop.Code
+                : null;
+
+            Assert.Equal(held ? ReplacementOutcome.Hold : null, code);
+        }
+
+        [Fact]
+        public void AShortIntroDoesNotDecideForTheWholeBook()
+        {
+            var profile = Profile(GroupedByCodec);
+
+            // The new credits are a rung lower, and the old intro a rung higher, than the rest.
+            Assert.True(Evaluate([Audio("mp3", 64, 35900), Audio("mp3", 128, 100)],
+                [Audio("mp3", 128, 35900), Audio("mp3", 64, 100)], profile));
+            // Half the book is not an intro.
+            Assert.False(Evaluate([Audio("mp3", 64)], [Audio("mp3", 128, 18000), Audio("mp3", 64, 18000)], profile));
+        }
+
+        [Fact]
+        public void AMostlyLosslessCopyIsNotReplacedBecauseItsIntroIsLossy()
+        {
+            var flac = Audio("flac", 700, 35900);
+            Assert.False(Evaluate([flac, Audio("mp3", 64, 100)], [Audio("mp3", 320)],
+                Profile(["MP3 320kbps", "MP3 64kbps", "FLAC"])));
+        }
+
+        [Fact]
+        public void AnExistingCopyThatIsALittleShortIsNotTheReleasesFault()
+        {
+            var stop = Assert.Throws<ApplicationConflictException>(() => Evaluate(
+                [Audio("mp3", 64, 19 * 3600)], [Audio("mp3", 128, 20 * 3600)], null, new(ListedSeconds: 20 * 3600)));
+
+            Assert.Equal(ReplacementOutcome.Hold, stop.Code);
         }
 
         private static bool Evaluate(

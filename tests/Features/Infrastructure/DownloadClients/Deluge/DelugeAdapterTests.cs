@@ -42,7 +42,7 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients.Deluge
         [InlineData("Downloading", 42.5, DownloadItemStatus.Downloading)]
         [InlineData("Downloading Metadata", 0.0, DownloadItemStatus.Downloading)]
         [InlineData("Checking", 100.0, DownloadItemStatus.Checking)]
-        [InlineData("Error", 0.0, DownloadItemStatus.Failed)]
+        [InlineData("Error", 0.0, DownloadItemStatus.Paused)]
         public async Task GetItemsAsync_MapsDelugeStatesToNormalizedStatuses(string state, double progress, DownloadItemStatus expectedStatus)
         {
             var mock = _provider.GetRequiredService<DelugeApiMock>();

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Listenarr.Domain.Common;
 using Listenarr.Infrastructure.Configuration.Upgrades;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -30,8 +32,15 @@ public partial class MovedDownloadCleanupProcessor
         IServiceProvider services,
         DownloadClientConfiguration client,
         Download download,
+        ImportProof proof,
         CancellationToken cancellationToken)
     {
+        // Only a recorded import shows which files are now in the library. An old record marked as moved does not.
+        if (proof.Kind is not (ImportProofKind.CompletedProcessingJob or ImportProofKind.ImportedHistory))
+        {
+            return;
+        }
+
         var path = download.GetMetadataString("ClientContentPath");
         if (!(string.Equals(client.Type, "sabnzbd", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(client.Type, "nzbget", StringComparison.OrdinalIgnoreCase))
@@ -49,8 +58,13 @@ public partial class MovedDownloadCleanupProcessor
                 .Select(other => other.GetMetadataString("ClientContentPath"));
             var book = await services.GetRequiredService<IAudiobookFileRepository>()
                 .GetByAudiobookIdAsync(download.AudiobookId ?? 0, cancellationToken);
+            var imported = (await services.GetRequiredService<IHistoryRepository>()
+                    .GetByCorrelationIdAsync(proof.CorrelationId, cancellationToken))
+                .Select(entry => UsenetSourceGuard.SourceOf(entry.Data))
+                .OfType<string>();
             var reason = UsenetSourceGuard.ReasonToKeep(
-                path, libraries.Select(library => library.Path), others, book.Select(file => file.Path));
+                path, libraries.Select(library => library.Path), others, book.Select(file => file.Path))
+                ?? UsenetSourceGuard.ReasonNotItsOwn(path, download.Title, [.. imported]);
             if (reason != null)
             {
                 logger.LogWarning("Kept {Path}: {Reason}", LogRedaction.SanitizeFilePath(path), reason);
@@ -78,6 +92,64 @@ public partial class MovedDownloadCleanupProcessor
 /// <summary>Decides whether a finished download's folder can be deleted without touching anything else.</summary>
 internal static class UsenetSourceGuard
 {
+    // Left behind by unpacking and repairing, or sitting beside the audio in the release.
+    private static readonly HashSet<string> Leftovers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".par2", ".nzb", ".sfv", ".srr", ".srs", ".nfo", ".txt", ".url", ".log", ".md5", ".m3u", ".cue", ".opf",
+        ".jpg", ".jpeg", ".png", ".webp", ".json", ".xml", ".html", ".db", ".ini"
+    };
+
+    /// <summary>
+    /// A category can be set to have no folder per job, and a sorter can put several jobs in one. Such a
+    /// folder is not named after the job, and deleting it would take other downloads along.
+    /// </summary>
+    public static bool IsNamedAfter(string? path, string? title)
+    {
+        var name = (path ?? string.Empty).Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
+        var wanted = Letters(title);
+        return FileUtils.IsAudioFile(name) || wanted.Length > 0 && Letters(name).StartsWith(wanted, StringComparison.Ordinal);
+    }
+
+    public static string? ReasonNotItsOwn(string path, string? title, IReadOnlyCollection<string> importedFiles)
+    {
+        if (!IsNamedAfter(path, title))
+        {
+            return "its name does not match the download, so other downloads may share it";
+        }
+
+        var imported = importedFiles.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files = Directory.Exists(path) ? Directory.GetFiles(path, "*", SearchOption.AllDirectories) : [path];
+        return files.Any(file => !imported.Contains(file) && !Leftovers.Contains(Path.GetExtension(file)))
+            ? "it holds files that were not imported"
+            : null;
+    }
+
+    /// <summary>The downloaded file that an import history entry is about.</summary>
+    public static string? SourceOf(string? data)
+    {
+        if (string.IsNullOrWhiteSpace(data))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(data);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("SourcePath", out var source)
+                && source.ValueKind == JsonValueKind.String
+                    ? source.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string Letters(string? text) =>
+        string.Concat((text ?? string.Empty).Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant));
+
     public static string? ReasonToKeep(
         string path,
         IEnumerable<string> libraries,

@@ -46,7 +46,7 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients
         public void Sabnzbd_OnlyAFinishedJobGivesUpItsFiles()
         {
             Assert.True(SabnzbdResponseMapper.MapHistorySlotToDownloadClientItem(
-                Client, Json("""{"nzo_id":"a","status":"Completed"}"""), string.Empty)!.CanMoveFiles);
+                Client, Json("""{"nzo_id":"a","status":"Completed","name":"A Book","storage":"/done/A Book"}"""), string.Empty)!.CanMoveFiles);
             Assert.Null(SabnzbdResponseMapper.MapHistorySlotToDownloadClientItem(
                 Client, Json("""{"nzo_id":"a","status":"Extracting"}"""), string.Empty));
         }
@@ -113,6 +113,23 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients
             Assert.NotNull(UsenetSourceGuard.ReasonToKeep(downloads, [library], [job], [imported]));
             Assert.NotNull(UsenetSourceGuard.ReasonToKeep(job, [library], [], []));
             Assert.NotNull(UsenetSourceGuard.ReasonToKeep(job, [library], [], [Path.Join(library, "missing.mp3")]));
+        }
+
+        [Fact]
+        public async Task AUsenetFolderThatOtherDownloadsShareIsKept()
+        {
+            var downloads = FileService.GetTempDirectory("usenet-shared");
+            var job = Directory.CreateDirectory(Path.Join(downloads, "Andy Weir - Artemis (2017)")).FullName;
+            var book = await FileService.GetFileAsync(job, "Artemis.m4b", "audio");
+            await FileService.GetFileAsync(job, "Artemis.vol01+02.par2", "repair");
+
+            Assert.Null(UsenetSourceGuard.ReasonNotItsOwn(job, "Andy.Weir-Artemis.2017", [book]));
+            Assert.NotNull(UsenetSourceGuard.ReasonNotItsOwn(job, "Andy.Weir-Artemis.2017", []));
+            Assert.NotNull(UsenetSourceGuard.ReasonNotItsOwn(downloads, "Andy.Weir-Artemis.2017", [book]));
+
+            await FileService.GetFileAsync(job, "Project Hail Mary.m4b", "another book");
+            Assert.NotNull(UsenetSourceGuard.ReasonNotItsOwn(job, "Andy.Weir-Artemis.2017", [book]));
+            Assert.Equal("C:\\Downloads\\a.mp3", UsenetSourceGuard.SourceOf("""{"SourcePath":"C:\\Downloads\\a.mp3"}"""));
         }
 
         private static Download Poll(QueueItem item) =>

@@ -511,6 +511,55 @@ describe('ActivityView', () => {
     })
   })
 
+  it('shows why an import was held and queues it again, with a confirmation when it replaces', async () => {
+    const showConfirm = vi.fn(async () => true)
+    vi.doMock('@/composables/confirmService', () => ({ showConfirm }))
+    mockSignalR()
+    const apiService = mockApi({ retryImport: vi.fn(async () => undefined) })
+    mockConfigurationStore(false)
+    mockLibraryStore()
+    mockDownloadsStore({
+      skippedDownloads: [
+        {
+          id: 'skipped',
+          title: 'Skipped Book',
+          status: 'QualitySkipped',
+          progress: 100,
+          totalSize: 1000,
+          downloadedSize: 1000,
+          downloadClientId: 'sab-1',
+          startedAt: new Date().toISOString(),
+          metadata: { ReplacementReview: '4' },
+          importBlockMessages: ['The new copy is not a strict quality upgrade'],
+        },
+      ],
+    })
+
+    const wrapper = await mountActivityView()
+    const vm = wrapper.vm as unknown as ActivityViewVm
+    expect(wrapper.text()).toContain('The new copy is not a strict quality upgrade')
+
+    await wrapper.find('button[aria-label="Retry importing Skipped Book"]').trigger('click')
+    await flushPromises()
+    expect(apiService.retryImport).toHaveBeenLastCalledWith('skipped')
+
+    await wrapper.find('button[aria-label="Import Skipped Book anyway"]').trigger('click')
+    await flushPromises()
+    expect(showConfirm).toHaveBeenCalledWith(
+      expect.stringContaining('not a strict quality upgrade'),
+      'Import anyway',
+      expect.anything(),
+    )
+    expect(apiService.retryImport).toHaveBeenLastCalledWith('skipped', true)
+
+    // The queue leaves it out, but its files are still in the client.
+    await vm.removeFromQueue(vm.allActivityItems.find((item) => item.id === 'skipped')!)
+    await vm.confirmRemove()
+    expect(apiService.removeFromQueue).toHaveBeenCalledWith('skipped', 'sab-1')
+    expect(apiService.cancelDownload).not.toHaveBeenCalled()
+    vi.doUnmock('@/composables/confirmService')
+  })
+
   it('shows unavailable client health even when no queue items are returned', async () => {
     mockSignalR()
     mockApi({

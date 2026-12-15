@@ -111,6 +111,8 @@ public sealed class AudiobookFilesystemDeleteServiceTrackedFileGateTests : BaseT
     [LinuxTheory]
     [InlineData("loose-sibling.m4b")]
     [InlineData("Another Book/01.mp3")]
+    [InlineData("Project Hail Mary.zip")]
+    [InlineData("The Martian/The Martian.aax")]
     public async Task DeleteAsync_FolderAlsoHoldsAudioOfAnotherBook_DeletesOnlyItsOwnFiles(string neighbour)
     {
         var root = await CreateLibraryAsync("delete-gate-neighbour");
@@ -125,7 +127,7 @@ public sealed class AudiobookFilesystemDeleteServiceTrackedFileGateTests : BaseT
         AssertManifestLosesOnly(root, before, [.. parts]);
         Assert.False(result.DeletedFolder);
         Assert.True(result.TrackedFileCleanupComplete, string.Join("; ", result.Warnings));
-        Assert.Contains(result.Warnings, warning => warning.Contains("do not belong to this book", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, warning => warning.Contains("may belong to another book", StringComparison.Ordinal));
     }
 
     private async Task<string> CreateLibraryAsync(string name)

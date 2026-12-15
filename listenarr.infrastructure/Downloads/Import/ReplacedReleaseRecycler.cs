@@ -167,8 +167,11 @@ namespace Listenarr.Infrastructure.Downloads.Import
                 // An unplugged drive looks the same as a missing file, so only believe the second when
                 // the book's folder can be seen, or when the book is gone and the folder above can.
                 var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(upgrade.Root));
-                if (Directory.Exists(upgrade.Root) || book == null && Directory.Exists(parent))
+                var moved = book?.BasePath;
+                if (Directory.Exists(upgrade.Root) && (string.IsNullOrWhiteSpace(moved) || Directory.Exists(moved))
+                    || book == null && Directory.Exists(parent))
                 {
+                    data.Remove(DestinationProperty);
                     data[RecycledProperty] = "missing";
                     entry.Data = data.ToJsonString();
                     entry.Message = "Previous copy is no longer beside the book.";
@@ -184,12 +187,17 @@ namespace Listenarr.Infrastructure.Downloads.Import
 
             Directory.CreateDirectory(destination);
             var markerPath = Path.Combine(destination, MarkerFileName);
-            if (!File.Exists(markerPath))
+            async Task WriteMarkerAsync()
             {
                 var partial = markerPath + ".partial";
                 await File.WriteAllTextAsync(partial, JsonSerializer.Serialize(new Marker(
                     upgrade.Book, entry.AudiobookTitle, DateTime.UtcNow, [.. planned.Select(file => file.Record)])), ct);
                 File.Move(partial, markerPath, overwrite: true);
+            }
+
+            if (!File.Exists(markerPath))
+            {
+                await WriteMarkerAsync();
             }
 
             foreach (var file in planned.Where(file => file.Backup != null))
@@ -199,6 +207,8 @@ namespace Listenarr.Infrastructure.Downloads.Import
                     string.Equals(Path.GetPathRoot(file.Backup), Path.GetPathRoot(file.Target), StringComparison.OrdinalIgnoreCase), ct);
             }
 
+            // The keep period starts now, however long the files took to get here.
+            await WriteMarkerAsync();
             var stored = planned.Count(file => File.Exists(file.Target));
             data.Remove(DestinationProperty);
             data[RecycledProperty] = destination;
@@ -261,22 +271,48 @@ namespace Listenarr.Infrastructure.Downloads.Import
                 return;
             }
 
-            var partial = target + ".partial";
-            await using (var read = new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, useAsync: true))
-            await using (var write = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 131072, useAsync: true))
+            if (FreeSpace(target) is { } free && free < length)
             {
-                await read.CopyToAsync(write, ct);
-                write.Flush(flushToDisk: true);
+                throw new IOException("There is not enough free space for it in the recycle bin.");
             }
 
-            if (!await MatchesAsync(partial, length, digest, ct))
+            var partial = target + ".partial";
+            try
             {
+                await using (var read = new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, useAsync: true))
+                await using (var write = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 131072, useAsync: true))
+                {
+                    await read.CopyToAsync(write, ct);
+                    write.Flush(flushToDisk: true);
+                }
+
+                if (!await MatchesAsync(partial, length, digest, ct))
+                {
+                    throw new IOException("The copy in the recycle bin did not match the original, so the original was kept.");
+                }
+            }
+            catch
+            {
+                // A half copy would otherwise keep a full drive full.
                 File.Delete(partial);
-                throw new IOException("The copy in the recycle bin did not match the original, so the original was kept.");
+                throw;
             }
 
             File.Move(partial, target);
             File.Delete(backup);
+        }
+
+        private static long? FreeSpace(string path)
+        {
+            try
+            {
+                return Path.GetPathRoot(path) is { Length: > 0 } root ? new DriveInfo(root).AvailableFreeSpace : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // A network share without a drive letter does not say.
+                return null;
+            }
         }
 
         private static async Task<bool> MatchesAsync(string path, long length, string? digest, CancellationToken ct)
@@ -288,14 +324,10 @@ namespace Listenarr.Infrastructure.Downloads.Import
 
         private static string? ChooseBin(IReadOnlyList<string> bins, string root)
         {
-            // With a bin on the book's own drive, wait for it: the old copy is safe where it is, and
-            // sending it across drives instead would be a slow copy nobody asked for.
-            var sameDrive = bins.FirstOrDefault(bin => string.Equals(
-                Path.GetPathRoot(bin), Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase)
-                && (Directory.Exists(bin) || Path.GetPathRoot(bin) != "/"));
-            return sameDrive != null
-                ? Directory.Exists(sameDrive) ? sameDrive : null
-                : bins.FirstOrDefault(Directory.Exists);
+            // One on the book's own drive needs no copying. A listed folder that was deleted is passed over.
+            return bins.FirstOrDefault(bin => Directory.Exists(bin) && string.Equals(
+                    Path.GetPathRoot(bin), Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase))
+                ?? bins.FirstOrDefault(Directory.Exists);
         }
 
         private static string FolderName(History entry)

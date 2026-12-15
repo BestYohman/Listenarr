@@ -63,14 +63,15 @@ namespace Listenarr.Infrastructure.DownloadClients.Deluge
                         Status = MapStatus(state, total, done).ToString().ToLowerInvariant(),
                         Progress = progress,
                         Size = total,
-                        Downloaded = done,
+                        Downloaded = HasError(state) ? Math.Min(done, Math.Max(0, total - 1)) : done,
                         DownloadSpeed = GetDouble(t, "download_payload_rate"),
                         Eta = GetLong(t, "eta") > 0 ? (int?)GetLong(t, "eta") : null,
                         DownloadClient = client.Name,
                         DownloadClientId = client.Id,
                         DownloadClientType = client.Type,
                         AddedAt = FromUnix(GetDouble(t, "time_added")),
-                        ErrorMessage = GetString(t, "message"),
+                        // Deluge fills this in with OK when nothing is wrong.
+                        ErrorMessage = HasError(state) ? GetString(t, "message") : null,
                         Seeders = (int)GetLong(t, "num_seeds"),
                         Leechers = (int)GetLong(t, "num_peers"),
                         Ratio = GetDouble(t, "ratio"),
@@ -150,11 +151,15 @@ namespace Listenarr.Infrastructure.DownloadClients.Deluge
                 "queued" when payloadComplete => DownloadItemStatus.Completed,
                 "queued" => DownloadItemStatus.Queued,
                 "downloading" or "downloading metadata" => DownloadItemStatus.Downloading,
-                "error" => DownloadItemStatus.Failed,
+                // A full or unplugged disk, which says nothing about the torrent. Calling it failed would
+                // have it removed and its release blocked.
+                "error" => DownloadItemStatus.Paused,
                 "checking" => DownloadItemStatus.Checking,
                 _ => payloadComplete ? DownloadItemStatus.Completed : DownloadItemStatus.Unknown
             };
         }
+
+        private static bool HasError(string? state) => string.Equals(state, "Error", StringComparison.OrdinalIgnoreCase);
 
         private static string BuildOutputPath(JsonElement t)
         {
