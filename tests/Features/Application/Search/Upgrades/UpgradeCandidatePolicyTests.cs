@@ -113,6 +113,118 @@ namespace Listenarr.Tests.Features.Application.Search.Upgrades
             Assert.Null(Select([Candidate("Book 320", "MP3 320kbps", score: 90)], existingKbps: 320).Best);
         }
 
+        [Fact]
+        public void Select_DoesNotTakeASmallFileFromACodecRankedHigher()
+        {
+            var profile = new QualityProfile
+            {
+                Name = "Grouped",
+                CutoffQuality = "AAC 64kbps",
+                Qualities =
+                [
+                    new() { Quality = "AAC 128kbps", Priority = 0 }, new() { Quality = "AAC 64kbps", Priority = 1 },
+                    new() { Quality = "MP3 320kbps", Priority = 2 }, new() { Quality = "MP3 128kbps", Priority = 3 }
+                ]
+            };
+            var small = Candidate("Small M4B", "AAC 64kbps", score: 90);
+            var large = Candidate("Large MP3", "MP3 320kbps", score: 10);
+
+            var selection = UpgradeCandidatePolicy.Select(
+                new AutomaticSearchAssessment("target", [small, large]), profile, [File(128)], []);
+
+            Assert.Same(large, selection.Best);
+            Assert.Contains("sound", Assert.Single(selection.Rejections).Reason, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Select_FindsNothingWhenUpgradesAreOff()
+        {
+            var profile = Profile();
+            profile.UpgradeAllowed = false;
+
+            Assert.Null(UpgradeCandidatePolicy.Select(
+                new AutomaticSearchAssessment("target", [Candidate("Book 320", "MP3 320kbps", 90)]), profile, [File(64)], []).Best);
+        }
+
+        [Fact]
+        public void ApplyEstimatedQuality_DropsALabelTheSizeRulesOut()
+        {
+            var profile = Profile();
+            profile.Qualities.Single(quality => quality.Quality == "MP3 64kbps").Allowed = false;
+            var overstated = Torrent("Author - Book MP3 320kbps", "MP3 320kbps", 64);
+            var sample = Torrent("Author - Book 320kbps sample", "MP3 320kbps", 4);
+            var unknownSize = Torrent("Author - Book MP3 192kbps", "MP3 192kbps", 0);
+
+            UpgradeCandidatePolicy.ApplyEstimatedQuality(
+                [overstated, sample, unknownSize], Book(profile), [File(128)]);
+
+            Assert.Equal("Unknown", overstated.Quality);
+            Assert.Equal("Unknown", sample.Quality);
+            Assert.Equal("MP3 192kbps", unknownSize.Quality);
+        }
+
+        [Fact]
+        public void ReasonNotToUpgrade_LeavesAnOrdinaryBookToTheSearch()
+        {
+            Assert.Null(UpgradeCandidatePolicy.ReasonNotToUpgrade(Book(Profile(), runtimeMinutes: 600), [File(64)], []));
+            Assert.Null(UpgradeCandidatePolicy.ReasonNotToUpgrade(Book(Profile()), [], []));
+        }
+
+        [Theory]
+        [InlineData("off", "switched off")]
+        [InlineData("unmeasured", "measured")]
+        [InlineData("format", "format")]
+        [InlineData("doubled", "running time")]
+        [InlineData("held", "decision")]
+        public void ReasonNotToUpgrade_StopsBeforeAnythingIsDownloaded(string situation, string expected)
+        {
+            var profile = Profile();
+            var file = File(64);
+            var runtime = 600;
+            List<Download> downloads = [];
+            switch (situation)
+            {
+                case "off": profile.UpgradeAllowed = false; break;
+                case "unmeasured": file.Bitrate = 0; break;
+                case "format": file.Codec = file.Format = "flac"; break;
+                case "doubled": runtime = 300; break;
+                case "held":
+                    downloads.Add(new Download
+                    {
+                        Status = DownloadStatus.ImportBlocked,
+                        Metadata = new Dictionary<string, object> { [Download.ReplacementReviewMetadataKey] = "1" }
+                    });
+                    break;
+            }
+
+            Assert.Contains(expected, UpgradeCandidatePolicy.ReasonNotToUpgrade(Book(profile, runtime), [file], downloads), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void ExcludeAlreadyTried_LeavesOutAReleaseThatCouldNotBeImported()
+        {
+            var broken = Candidate("Broken", "MP3 320kbps", 90);
+            var other = Candidate("Other", "MP3 128kbps", 10);
+
+            var left = UpgradeCandidatePolicy.ExcludeAlreadyTried(
+                [broken.SearchResult, other.SearchResult],
+                [Grabbed(broken, DownloadStatus.ImportBlocked), Grabbed(other, DownloadStatus.Failed)]);
+
+            Assert.Same(other.SearchResult, Assert.Single(left));
+        }
+
+        private static Audiobook Book(QualityProfile profile, int? runtimeMinutes = null) =>
+            new() { Id = 1, Title = "Book", QualityProfile = profile, Runtime = runtimeMinutes };
+
+        private static AudiobookFile File(int kbps) => new()
+        {
+            AudiobookId = 1,
+            Codec = "mp3",
+            Format = "mp3",
+            Bitrate = kbps * 1000,
+            DurationSeconds = TenHours
+        };
+
         private static UpgradeSelection Select(
             AutomaticCandidateScore[] candidates,
             int existingKbps,
@@ -120,7 +232,7 @@ namespace Listenarr.Tests.Features.Application.Search.Upgrades
             UpgradeCandidatePolicy.Select(
                 new AutomaticSearchAssessment("target", candidates),
                 Profile(),
-                [new AudiobookFile { AudiobookId = 1, Codec = "mp3", Format = "mp3", Bitrate = existingKbps * 1000, DurationSeconds = TenHours }],
+                [File(existingKbps)],
                 earlier);
 
         private static AutomaticCandidateScore Candidate(string title, string quality, int score)

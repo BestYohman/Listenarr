@@ -76,7 +76,7 @@ public sealed class AudiobookFilesystemDeleteServiceTrackedFileGateTests : BaseT
         var store = _provider.GetRequiredService<ILibraryDirectoryOwnershipStore>();
         await store.RecordCreatedAsync(new LibraryDirectoryOwnershipClaim(
             folder, FileSystemPathSemantics.CurrentHostDefault, "test"));
-        File.Move(parts[1], Path.Join(folder, "renamed.m4b"));
+        File.Delete(parts[1]);
         var before = Manifest(root);
 
         var result = await DeleteAsync(book);
@@ -106,6 +106,26 @@ public sealed class AudiobookFilesystemDeleteServiceTrackedFileGateTests : BaseT
         Assert.False(result.DeletedFolder);
         Assert.True(result.TrackedFileCleanupComplete, string.Join("; ", result.Warnings));
         Assert.Contains(result.Warnings, warning => warning.StartsWith(MissingFileWarning, StringComparison.Ordinal));
+    }
+
+    [LinuxTheory]
+    [InlineData("loose-sibling.m4b")]
+    [InlineData("Another Book/01.mp3")]
+    public async Task DeleteAsync_FolderAlsoHoldsAudioOfAnotherBook_DeletesOnlyItsOwnFiles(string neighbour)
+    {
+        var root = await CreateLibraryAsync("delete-gate-neighbour");
+        var (book, parts) = await AddBookAsync(root, "The Three Musketeers", "Alexandre Dumas", partCount: 2);
+        var other = Path.Join(Path.GetDirectoryName(parts[0])!, neighbour);
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        File.WriteAllText(other, "a book that was never imported");
+        var before = Manifest(root);
+
+        var result = await DeleteAsync(book);
+
+        AssertManifestLosesOnly(root, before, [.. parts]);
+        Assert.False(result.DeletedFolder);
+        Assert.True(result.TrackedFileCleanupComplete, string.Join("; ", result.Warnings));
+        Assert.Contains(result.Warnings, warning => warning.Contains("do not belong to this book", StringComparison.Ordinal));
     }
 
     private async Task<string> CreateLibraryAsync(string name)

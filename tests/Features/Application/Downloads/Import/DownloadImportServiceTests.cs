@@ -1259,7 +1259,7 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
         }
 
         [Theory]
-        [InlineData(36000, 35700, true)]
+        [InlineData(36000, 35850, true)]
         [InlineData(36000, 35000, false)]
         [InlineData(36000, 36900, true)]
         [InlineData(36000, 38000, false)]

@@ -27,7 +27,7 @@ public partial class DownloadImportService
         Audiobook audiobook,
         string file,
         List<ImportResult> results,
-        CompanionSourceRoots companionSourceRoots,
+        ImportCompanionDestinationResolver.CompanionSourceRoots companionSourceRoots,
         HashSet<string> usedDestinations,
         FileSystemPathSemantics fileSourceSemantics,
         FileSystemPathSemantics destinationSemantics,

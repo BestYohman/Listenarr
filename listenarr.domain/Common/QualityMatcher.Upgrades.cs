@@ -20,6 +20,7 @@ namespace Listenarr.Domain.Common
     /// <summary>Where one audio file stands when deciding whether another copy should replace it.</summary>
     /// <param name="Rung">The profile rung the file sits on, whether or not that rung is ticked.</param>
     /// <param name="EffectiveKbps">Bitrate adjusted for codec, or null when it was never measured.</param>
+    /// <param name="IsLossless">The file keeps everything the recording has.</param>
     /// <param name="BelowLowestRung">The file is worse than the lowest rung for its codec.</param>
     public readonly record struct UpgradeRank(
         QualityDefinition? Rung,
