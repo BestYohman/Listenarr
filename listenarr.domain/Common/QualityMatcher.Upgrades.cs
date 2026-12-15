@@ -113,6 +113,7 @@ namespace Listenarr.Domain.Common
         }
 
         /// <summary>How a whole copy sounds, by running time, or null when part of it was never measured.</summary>
+        /// <param name="files"></param>
         /// <param name="owned">
         /// Whether this is the copy that would be replaced. One with mostly lossless files is worth
         /// keeping even if its intro is not; in a new copy, the lossy part is what would be noticed.

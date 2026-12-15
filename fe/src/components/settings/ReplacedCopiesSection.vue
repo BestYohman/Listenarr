@@ -67,7 +67,13 @@
       </FormRow>
 
       <div class="save-row">
-        <button type="button" class="btn btn-primary" :disabled="!loaded" :aria-disabled="saving" @click="save()">
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="!loaded"
+          :aria-disabled="saving"
+          @click="save()"
+        >
           {{ saving ? 'Saving...' : 'Save upgrade settings' }}
         </button>
         <span role="status" aria-live="polite" :class="['save-message', { error: failed }]">{{
