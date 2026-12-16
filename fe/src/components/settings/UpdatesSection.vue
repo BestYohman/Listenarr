@@ -19,7 +19,12 @@
   <section class="form-section" aria-labelledby="updates-heading">
     <h3 id="updates-heading"><PhArrowsClockwise aria-hidden="true" /> Updates</h3>
     <div class="form-body">
-      <p ref="statusText" role="status" tabindex="-1" :class="['status-text', { error: isProblem }]">
+      <p
+        ref="statusText"
+        role="status"
+        tabindex="-1"
+        :class="['status-text', { error: isProblem }]"
+      >
         {{ text }}
       </p>
       <p v-if="status?.updateAvailable && status.releaseUrl">
@@ -61,8 +66,9 @@
         Install updates automatically
       </label>
       <p v-if="status?.canInstall" id="automatic-updates-help" class="form-help">
-        Listenarr looks for a new build once a day, only on this fork's own GitHub page. It restarts by itself
-        when no books are being moved or imported. If the new build does not start, the old one is put back.
+        Listenarr looks for a new build once a day, only on this fork's own GitHub page. It restarts
+        by itself when no books are being moved or imported. If the new build does not start, the
+        old one is put back.
       </p>
     </div>
   </section>
@@ -159,7 +165,11 @@ const setAutomatic = async (automatic: boolean) => {
   try {
     show(await apiService.setAutomaticUpdates(automatic))
     if (!isBusy.value) {
-      say(automatic ? 'Updates are installed automatically.' : 'Updates are only installed when you ask.')
+      say(
+        automatic
+          ? 'Updates are installed automatically.'
+          : 'Updates are only installed when you ask.',
+      )
     }
   } catch {
     say('That could not be saved. Try again.', true)
