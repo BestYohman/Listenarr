@@ -103,7 +103,8 @@ internal sealed partial class MoveSourceManifestService(
             sourceRoot,
             sourceIdentity,
             entries,
-            validated.Select(file => file.AudiobookFileId).ToList());
+            validated.Select(file => file.AudiobookFileId).ToList(),
+            companionEntries.Select(entry => entry.RelativePath).ToList());
     }
 
     private static PathIdentitySnapshot GetRequiredIdentity(AudiobookFile file)

@@ -17,6 +17,10 @@ public static class MoveJobPublicProjection
     public const string TargetOccupied =
         "The destination folder already has a different file with the same name as one of this book's files. Nothing was moved.";
 
+    /// <inheritdoc cref="TargetOccupied"/>
+    public const string TargetNotEmpty =
+        "The destination folder already holds other files. Choose a new or empty folder. Nothing was moved.";
+
     public static string? ToError(MoveJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -35,6 +39,11 @@ public static class MoveJobPublicProjection
         if (internalError.StartsWith(TargetOccupied, StringComparison.Ordinal))
         {
             return TargetOccupied;
+        }
+
+        if (internalError.StartsWith(TargetNotEmpty, StringComparison.Ordinal))
+        {
+            return TargetNotEmpty;
         }
 
         return failureKind switch

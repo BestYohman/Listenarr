@@ -362,6 +362,7 @@ export interface AudiobookUnlockResult {
   unlocked: boolean
   message: string
   leftFiles: string[]
+  filesToCheck: string[]
 }
 
 export interface AudiobookDeleteCapabilities {

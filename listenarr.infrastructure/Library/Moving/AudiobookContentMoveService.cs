@@ -36,7 +36,8 @@ internal sealed record AudiobookContentMoveRequest(
     int? SourceStorageContractRevision = null,
     int? TargetStorageContractRevision = null,
     bool ForceCopyAndRetainSource = false,
-    Func<AudiobookContentMoveResult, CancellationToken, Task>? CommitOwnerMetadataAsync = null)
+    Func<AudiobookContentMoveResult, CancellationToken, Task>? CommitOwnerMetadataAsync = null,
+    bool DestinationMayHoldOtherBooks = false)
 {
     public string LeaseOwner => LeaseToken.Owner;
     public int LeaseGeneration => LeaseToken.Generation;

@@ -36,6 +36,11 @@ internal sealed partial class AudiobookContentMoveService
             throw new MoveNeedsAttentionException(reason);
         }
 
+        if (request.DestinationMayHoldOtherBooks)
+        {
+            return;
+        }
+
         var expectedPaths = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in manifest)
         {

@@ -81,11 +81,14 @@ Books that lie loose in one folder, such as an author's folder, can each be impo
 ### Which files go along with a book
 
 Organize, Move, Import and Delete take a book's cover, notes and ebook along only when the folder holds
-nothing that may be another book. Untracked audio, a zip or several ebooks count as that. Then:
+nothing that may be another book. Untracked audio and archives always count as that. An ebook of another
+name counts too, unless the folder has the book's title in its name. Then:
 
 - Move and Import take only files with the same name as the book, such as `Title.jpg` beside `Title.m4b`.
 - Organize leaves the others where they are.
 - Delete removes only the book's own audio files.
+
+Audio you did not choose is imported with a book only when its name is the same apart from part numbers.
 
 An import with Move refuses a file that already belongs to another book in the library.
 
@@ -95,11 +98,16 @@ A move, organize or delete that was cut off is finished or undone by itself wher
 still holds a book, the book's page says **This book is locked** and why, with an **Unlock this book** button.
 
 Unlocking ends the unfinished job. The book keeps the files the library lists, and any of them that had
-already been moved is put back. Extra copies stay on disk, and the page lists them so that you can delete
-them yourself. Nothing is unlocked while a drive it needs is away.
+already been moved is put back. Copies stay on disk, and the page lists them in two groups: those checked
+to be the same as the book's own files, which you can delete, and those to look at first. If a drive is
+away, a book is only unlocked when all its listed files are there without it.
 
 ## Known limits
 
+- An organize that is cut off at the wrong moment can leave old files beside the renamed ones. A later scan
+  may then list them as extra chapters.
+- When loose books that share a folder are moved with a whole library, files that do not have a book's own
+  name, such as `cover.jpg`, stay in the old folder.
 - A whole library cannot be moved while a file it lists is missing on disk. Rescan that book first.
 - A book that is stuck in an unfinished move of a whole library is not unlocked from its page. Retry the
   library move in Settings > Root Folders.

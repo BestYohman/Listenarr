@@ -30,10 +30,10 @@ internal sealed partial class AudiobookContentMoveService
     }
 
     /// <summary>
-    /// Refuses a move before anything is written when the destination already holds a different file under
-    /// the name of one of the book's. Found later, it would leave the book half moved.
+    /// Refuses a move before anything is written when the destination holds other files, or a different file
+    /// under the name of one of the book's. Found later, it would leave the book half moved.
     /// </summary>
-    private async Task EnsureTargetNamesAreFreeAsync(
+    private async Task EnsureTargetCanTakeBookAsync(
         AudiobookContentMoveRequest request,
         string source,
         string target,
@@ -43,6 +43,17 @@ internal sealed partial class AudiobookContentMoveService
         if (await GetJobPhaseAsync(request.JobId, cancellationToken) >= MoveJobPhase.Copying)
         {
             return;
+        }
+
+        try
+        {
+            ValidateExistingDestinationContents(
+                request, source, target, manifest, request.TargetSemantics, request.TargetDirectoryOwnership);
+        }
+        catch (MoveNeedsAttentionException exception)
+        {
+            logger.LogWarning(exception, "Move {JobId} was refused because of its destination", request.JobId);
+            throw new MoveTargetOccupiedException(MoveJobPublicProjection.TargetNotEmpty);
         }
 
         foreach (var entry in manifest.Where(entry =>
@@ -67,7 +78,7 @@ internal sealed partial class AudiobookContentMoveService
                     "Move {JobId} was refused because a different file already exists at {File}",
                     request.JobId,
                     LogRedaction.SanitizeFilePath(targetPath));
-                throw new MoveTargetOccupiedException();
+                throw new MoveTargetOccupiedException(MoveJobPublicProjection.TargetOccupied);
             }
         }
     }

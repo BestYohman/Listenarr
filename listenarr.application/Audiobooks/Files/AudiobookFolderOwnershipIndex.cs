@@ -25,6 +25,9 @@ public sealed class AudiobookFolderOwnershipIndex(
         {
             index = new ReferenceIndex(semantics);
             var owners = books.ToDictionary(book => book.AudiobookId);
+            var booksWithFiles = files.Where(file => file.Path != null).Select(file => file.AudiobookId)
+                .Concat(books.Where(book => !string.IsNullOrWhiteSpace(book.FilePath)).Select(book => book.AudiobookId))
+                .ToHashSet();
             foreach (var book in books)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -32,7 +35,8 @@ public sealed class AudiobookFolderOwnershipIndex(
                 {
                     if (FileSystemPathIdentity.TryCanonicalizeUnambiguousStoredAbsolutePathForHost(
                             book.BasePath, out var path, out _))
-                        index.Add(path, book.AudiobookId, isBasePath: true);
+                        index.Add(path, book.AudiobookId,
+                            claimsSubfolders: !booksWithFiles.Contains(book.AudiobookId));
                     else
                         index.AddUnresolved(book.AudiobookId);
                 }
@@ -58,7 +62,7 @@ public sealed class AudiobookFolderOwnershipIndex(
         string path, FileSystemPathSemantics semantics)
     {
         if (AudiobookExclusiveFolderReference.TryResolveStoredFilePath(owner.BasePath, path, semantics, out var resolved))
-            index.Add(resolved, owner.AudiobookId, isBasePath: false);
+            index.Add(resolved, owner.AudiobookId, claimsSubfolders: false);
         else
             index.AddUnresolved(owner.AudiobookId);
     }
@@ -71,10 +75,12 @@ public sealed class AudiobookFolderOwnershipIndex(
 
         public void AddUnresolved(int id) => _unresolved = _unresolved.Add(id);
 
-        public void Add(string path, int id, bool isBasePath)
+        // A book that has files claims the folders they are in. Its folder may be the author's, where
+        // the other books have folders of their own.
+        public void Add(string path, int id, bool claimsSubfolders)
         {
             var canonical = FileSystemPathIdentity.Canonicalize(path, semantics.Syntax);
-            if (isBasePath)
+            if (claimsSubfolders)
                 AddOwner(_basePaths, canonical, id);
             foreach (var ancestor in EnumerateSelfAndParents(canonical))
                 AddOwner(_containedReferences, ancestor, id);

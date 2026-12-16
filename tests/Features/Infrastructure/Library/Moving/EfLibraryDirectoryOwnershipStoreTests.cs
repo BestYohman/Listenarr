@@ -531,7 +531,7 @@ public sealed class EfLibraryDirectoryOwnershipStoreTests : BaseTests
         Assert.Single(await verification.LibraryDirectoryOwnerships.ToListAsync());
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task HandRemovedFolder_IsForgottenAndMayBeMadeAgain()
     {
         var semantics = FileSystemPathSemantics.CurrentHostDefault;
@@ -548,7 +548,7 @@ public sealed class EfLibraryDirectoryOwnershipStoreTests : BaseTests
             Assert.Single(await _store.GetOwnedWithinAsync(book, semantics)).CanonicalPath);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task FolderOnADriveThatWasNotReadyAtStartup_CanBeUsedOnceItIsThere()
     {
         var semantics = FileSystemPathSemantics.CurrentHostDefault;

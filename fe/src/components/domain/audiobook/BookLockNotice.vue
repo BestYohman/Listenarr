@@ -5,16 +5,27 @@
     aria-labelledby="book-lock-heading"
     data-testid="book-lock-notice"
   >
-    <h2 id="book-lock-heading">
+    <h2 id="book-lock-heading" ref="heading" tabindex="-1">
       {{ lock?.locked ? 'This book is locked' : 'This book was unlocked' }}
     </h2>
     <p v-if="lock?.locked && !result">{{ lock.reason }}</p>
     <p role="status">{{ result?.message }}</p>
-    <ul v-if="result?.leftFiles.length" aria-label="Files left on disk">
-      <li v-for="file in result.leftFiles" :key="file">
-        <code>{{ file }}</code>
-      </li>
-    </ul>
+    <template v-if="result?.leftFiles.length">
+      <h3 id="book-lock-extra">Extra copies you can delete</h3>
+      <ul aria-labelledby="book-lock-extra">
+        <li v-for="file in result.leftFiles" :key="file">
+          <code>{{ file }}</code>
+        </li>
+      </ul>
+    </template>
+    <template v-if="result?.filesToCheck.length">
+      <h3 id="book-lock-check">Files to check before you delete any</h3>
+      <ul aria-labelledby="book-lock-check">
+        <li v-for="file in result.filesToCheck" :key="file">
+          <code>{{ file }}</code>
+        </li>
+      </ul>
+    </template>
     <template v-if="lock?.locked && lock.canUnlock">
       <p>
         Unlocking ends the unfinished job. The book keeps the files the library lists, and no book
@@ -34,8 +45,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { apiService } from '@/services/api'
+import { useMoveJobsStore } from '@/stores/moveJobs'
 import { logger } from '@/utils/logger'
 import type { AudiobookLockState, AudiobookUnlockResult } from '@/types'
 
@@ -45,6 +57,16 @@ const emit = defineEmits<{ unlocked: [] }>()
 const lock = ref<AudiobookLockState | null>(null)
 const result = ref<AudiobookUnlockResult | null>(null)
 const unlocking = ref(false)
+const heading = ref<HTMLElement | null>(null)
+const moveJobsStore = useMoveJobsStore()
+
+// A finished or failed move changes whether the book is held, also while this page stays open.
+const moveStates = computed(() =>
+  (moveJobsStore.trackedJobs ?? [])
+    .filter((job) => job.audiobookId === props.audiobookId)
+    .map((job) => `${job.jobId}:${job.status}`)
+    .join(),
+)
 
 async function refresh() {
   const id = props.audiobookId
@@ -64,13 +86,19 @@ async function unlock() {
     if (id !== props.audiobookId) return
     result.value = outcome
     await refresh()
-    if (outcome.unlocked) emit('unlocked')
+    if (outcome.unlocked) {
+      emit('unlocked')
+      // The button is gone now, so keyboard focus would fall back to the top of the page.
+      await nextTick()
+      heading.value?.focus()
+    }
   } catch (error) {
     if (id !== props.audiobookId) return
     result.value = {
       unlocked: false,
       message: error instanceof Error ? error.message : 'The book could not be unlocked.',
       leftFiles: [],
+      filesToCheck: [],
     }
   } finally {
     unlocking.value = false
@@ -86,6 +114,14 @@ watch(
   },
   { immediate: true },
 )
+watch(moveStates, () => void refresh())
+
+const timer = setInterval(() => {
+  if (lock.value?.locked && !unlocking.value) void refresh()
+}, 15000)
+onUnmounted(() => clearInterval(timer))
+
+defineExpose({ refresh })
 </script>
 
 <style scoped>
@@ -100,6 +136,11 @@ watch(
 .book-lock-notice h2 {
   margin: 0 0 0.5rem;
   font-size: 1.1rem;
+}
+
+.book-lock-notice h3 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1rem;
 }
 
 .book-lock-notice p {

@@ -20,8 +20,12 @@ public sealed partial class RootFolderRelocationService
         FileSystemPathSemantics targetSemantics,
         CancellationToken cancellationToken)
     {
-        var sourceSemantics = RootFolderPathSemantics.ResolvePersisted(root)?.Semantics
-            ?? FileSystemPathSemantics.CurrentHostDefault;
+        if (RootFolderPathSemantics.ResolvePersisted(root) is not { } persisted)
+        {
+            return;
+        }
+
+        var sourceSemantics = persisted.Semantics;
         var candidates = await db.Audiobooks
             .Include(audiobook => audiobook.Files)
             .Where(audiobook => audiobook.BasePath != null

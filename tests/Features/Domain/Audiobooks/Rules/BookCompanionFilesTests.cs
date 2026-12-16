@@ -11,20 +11,34 @@ public sealed class BookCompanionFilesTests : BaseTests
     [InlineData(".hack.zip", false)]
     [InlineData("Other Book.aax", false)]
     [InlineData("Other Book.epub", false)]
+    [InlineData("Other Book.pdf", false)]
+    [InlineData("Book.pdf", true)]
+    [InlineData("Author.pdf", true)]
     [InlineData("cover.jpg", true)]
     [InlineData(".DS_Store", true)]
     [InlineData("._Book.m4b", true)]
     public void MayBeDeletedWithBook_KeepsWhatMayBeAnotherBook(string name, bool expected) =>
         Assert.Equal(expected, BookCompanionFiles.MayBeDeletedWithBook(
-            Path.Join("Author", name), folderWasMadeForBook: false));
+            Path.Join("Author", name),
+            folderWasMadeForBook: false,
+            [Path.Join("Author", "Book.m4b")],
+            StringComparer.Ordinal));
 
     [Theory]
-    [InlineData(true, "cover.jpg", "Other.zip")]
-    [InlineData(true, "Other.m4b")]
-    [InlineData(true, "One.epub", "Two.epub")]
-    [InlineData(false, "cover.jpg", "One.epub", "One.mobi", "metadata.json", "notes.dat")]
-    public void FolderHoldsOtherBooks_LooksForAudioArchivesAndSeveralEbooks(bool expected, params string[] names) =>
-        Assert.Equal(expected, BookCompanionFiles.FolderHoldsOtherBooks(names));
+    [InlineData("Frank Herbert", true, "cover.jpg", "Other.zip")]
+    [InlineData("Frank Herbert", true, "Dune Messiah.epub")]
+    [InlineData("Frank Herbert", false, "cover.jpg", "Dune.epub", "metadata.json", "notes.dat")]
+    [InlineData("Frank Herbert - Dune (1965)", false, "Guide.pdf", "Whatever.epub", "cover.jpg")]
+    [InlineData("Dune", true, "Other.m4b")]
+    [InlineData("Dunes", true, "Whatever.epub")]
+    public void FolderHoldsOtherBooks_LooksForAudioArchivesAndStrangeEbooks(
+        string folder, bool expected, params string[] names) =>
+        Assert.Equal(expected, BookCompanionFiles.FolderHoldsOtherBooks(
+            folder,
+            "Dune",
+            names.Select(name => Path.Join(folder, name)),
+            [Path.Join(folder, "Dune.m4b")],
+            StringComparer.Ordinal));
 
     [Theory]
     [InlineData("Title.jpg", true)]

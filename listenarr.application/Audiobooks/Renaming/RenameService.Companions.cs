@@ -96,9 +96,13 @@ public partial class RenameService
         try
         {
             if (BookCompanionFiles.FolderHoldsOtherBooks(
-                _fileSystem.EnumerateFiles(previous, "*", SearchOption.AllDirectories)))
+                previous,
+                audiobook.Title,
+                _fileSystem.EnumerateFiles(previous, "*", SearchOption.AllDirectories),
+                result.RenamedFiles.Select(file => file.PreviousPath).OfType<string>().ToList(),
+                semantics.Comparer))
             {
-                // Audio, a container that may carry audio (.mp4), an archive or several ebooks are
+                // Audio, a container that may carry audio (.mp4), an archive or another book's ebook is
                 // still there or below it and this book does not track them: the folder is shared
                 // with another book, tracked or not, whose cover and metadata must stay with it.
                 return;

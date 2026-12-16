@@ -4,6 +4,11 @@ namespace Listenarr.Infrastructure.FileSystem;
 
 public sealed partial class VerifiedFileRenameTransactionCoordinator
 {
+    private const int RollbackAttempts = 6;
+
+    private static bool IsFileInUse(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception;
+
     // A batch keeps only observations. Reopened mutation handles live for one
     // rollback/retirement call, including quarantine and restoration on failure.
     private sealed class VerifiedFileRenameLease : IVerifiedFileRenameLease
@@ -87,8 +92,19 @@ public sealed partial class VerifiedFileRenameTransactionCoordinator
             if (current?.State != VerifiedFileRenameState.TargetVerified) return false;
             try
             {
-                await using var active = OpenActive();
-                return await active.RollBackAsync(cancellationToken);
+                for (var attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        await using var active = OpenActive();
+                        return await active.RollBackAsync(cancellationToken);
+                    }
+                    catch (Exception exception) when (attempt < RollbackAttempts && IsFileInUse(exception))
+                    {
+                        // A scanner or a player often lets go within moments.
+                        await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), CancellationToken.None);
+                    }
+                }
             }
             catch (Exception exception) when (exception is not (
                 OperationCanceledException or OutOfMemoryException or StackOverflowException))
@@ -127,8 +143,7 @@ public sealed partial class VerifiedFileRenameTransactionCoordinator
                     "The observed source changed before retirement; the source was retained.", CancellationToken.None);
                 return VerifiedFileRenameRetirementOutcome.SourceRetained;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-                or System.ComponentModel.Win32Exception)
+            catch (Exception exception) when (IsFileInUse(exception))
             {
                 // Another program has a file open. The book is already at its new place, so only the
                 // old copy is left over.

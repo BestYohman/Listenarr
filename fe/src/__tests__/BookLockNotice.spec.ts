@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BookLockNotice from '@/components/domain/audiobook/BookLockNotice.vue'
 import { apiService } from '@/services/api'
@@ -12,6 +13,7 @@ const unlock = vi.mocked(apiService.unlockAudiobook)
 
 describe('BookLockNotice', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     getLock.mockReset()
     unlock.mockReset()
   })
@@ -32,8 +34,12 @@ describe('BookLockNotice', () => {
       unlocked: true,
       message: 'The book is unlocked. One extra copy stays on disk; you can delete it yourself.',
       leftFiles: ['E:\\Books\\Title.m4b'],
+      filesToCheck: [],
     })
-    const wrapper = mount(BookLockNotice, { props: { audiobookId: 7 } })
+    const wrapper = mount(BookLockNotice, {
+      props: { audiobookId: 7 },
+      attachTo: document.body,
+    })
     await flushPromises()
     expect(wrapper.text()).toContain('An interrupted move.')
 
@@ -45,6 +51,8 @@ describe('BookLockNotice', () => {
     expect(wrapper.text()).toContain('E:\\Books\\Title.m4b')
     expect(wrapper.find('[data-testid="unlock-book-button"]').exists()).toBe(false)
     expect(wrapper.emitted('unlocked')).toHaveLength(1)
+    expect(document.activeElement?.id).toBe('book-lock-heading')
+    wrapper.unmount()
   })
 
   it('offers no unlock while the operation still runs', async () => {

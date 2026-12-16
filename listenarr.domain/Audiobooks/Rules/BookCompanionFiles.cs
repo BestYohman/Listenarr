@@ -13,7 +13,7 @@ namespace Listenarr.Domain.Audiobooks.Rules
         private static readonly HashSet<string> SidecarExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
             ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff",
-            ".nfo", ".opf", ".cue", ".txt", ".json", ".xml", ".html", ".htm", ".url", ".pdf",
+            ".nfo", ".opf", ".cue", ".txt", ".json", ".xml", ".html", ".htm", ".url",
             ".log", ".sfv", ".md5", ".m3u", ".m3u8", ".pls", ".db", ".ini",
             ".avif", ".lrc", ".srt", ".vtt", ".nzb", ".par2"
         };
@@ -21,7 +21,7 @@ namespace Listenarr.Domain.Audiobooks.Rules
         // In a folder Listenarr made for the book, these came with the book.
         private static readonly HashSet<string> DocumentExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
-            ".epub", ".mobi", ".azw", ".azw3", ".doc", ".docx", ".rtf", ".torrent"
+            ".epub", ".mobi", ".azw", ".azw3", ".pdf", ".doc", ".docx", ".rtf", ".torrent"
         };
 
         private static readonly HashSet<string> EbookExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -54,36 +54,53 @@ namespace Listenarr.Domain.Audiobooks.Rules
                 || OtherBookExtensions.Contains(extension);
         }
 
-        /// <summary>Whether deleting the book's folder may take this untracked file with it.</summary>
-        public static bool MayBeDeletedWithBook(string path, bool folderWasMadeForBook) =>
-            IsSystemFile(path)
-            || SidecarExtensions.Contains(Path.GetExtension(path))
-            || folderWasMadeForBook && DocumentExtensions.Contains(Path.GetExtension(path));
+        /// <summary>
+        /// Whether deleting the book's folder may take this untracked file with it. A PDF in a folder that
+        /// Listenarr did not make goes only when it has the book's or the folder's name.
+        /// </summary>
+        public static bool MayBeDeletedWithBook(
+            string path,
+            bool folderWasMadeForBook,
+            IReadOnlyCollection<string> bookFiles,
+            StringComparer comparer)
+        {
+            var extension = Path.GetExtension(path);
+            return IsSystemFile(path)
+                || SidecarExtensions.Contains(extension)
+                || folderWasMadeForBook && DocumentExtensions.Contains(extension)
+                || extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+                    && (IsNamedAfterBook(path, bookFiles, comparer)
+                        || comparer.Equals(
+                            Path.GetFileNameWithoutExtension(path),
+                            Path.GetFileName(Path.GetDirectoryName(path))));
+        }
 
         /// <summary>
-        /// Whether the files around a book include something that may be another book: untracked audio,
-        /// an archive, or ebooks with different names.
+        /// Whether the files around a book include something that may be another book: untracked audio, an
+        /// archive, or, in a folder that does not carry the book's title, an ebook of another name.
         /// </summary>
-        public static bool FolderHoldsOtherBooks(IEnumerable<string> untrackedFiles)
+        public static bool FolderHoldsOtherBooks(
+            string folder,
+            string? title,
+            IEnumerable<string> untrackedFiles,
+            IReadOnlyCollection<string> bookFiles,
+            StringComparer comparer)
         {
-            var ebookNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in untrackedFiles)
-            {
-                if (MayBeAnotherBook(path))
-                {
-                    return true;
-                }
+            var folderIsTheBooks = CarriesTitle(folder, title);
+            return untrackedFiles.Any(path => MayBeAnotherBook(path)
+                || !folderIsTheBooks
+                    && EbookExtensions.Contains(Path.GetExtension(path))
+                    && !IsSystemFile(path)
+                    && !IsNamedAfterBook(path, bookFiles, comparer));
+        }
 
-                // A booklet often has a name of its own, so a PDF counts only beside another ebook.
-                if (EbookExtensions.Contains(Path.GetExtension(path)) && !IsSystemFile(path)
-                    && ebookNames.Add(Path.GetFileNameWithoutExtension(path))
-                    && ebookNames.Count > 1)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+        /// <summary>Whether a folder is named for the book, as in "Dune" or "Frank Herbert - Dune (1965)".</summary>
+        private static bool CarriesTitle(string folder, string? title)
+        {
+            var words = FileUtils.NormalizeComparisonValue(title);
+            return words.Length > 0
+                && $" {FileUtils.NormalizeComparisonValue(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)))} "
+                    .Contains($" {words} ", StringComparison.Ordinal);
         }
 
         /// <summary>

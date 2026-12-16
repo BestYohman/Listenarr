@@ -27,14 +27,21 @@ internal sealed partial class AudiobookUnlockService
                     Target: Path.GetFullPath(Path.Join(job.RequestedPath, entry.RelativePath))))
                 .Where(file => !PathComparer.Equals(file.Source, file.Target))
                 .ToList();
-            // The library was pointed at the new folder in one step, so the book is wholly at one of them.
             var bookIsAtTarget = files.Any(file => tracked.Contains(file.Target));
-            var bookIsKnown = bookIsAtTarget || files.Any(file => tracked.Contains(file.Source));
-            foreach (var (entry, source, target) in bookIsKnown ? files : [])
+            if (!bookIsAtTarget && !files.Any(file => tracked.Contains(file.Source)))
             {
+                // The library lists neither folder, so nobody can say which of these files are the book's.
+                AddExisting(outcome.Check, files.SelectMany(file => new[] { file.Source, file.Target }));
+                files = [];
+            }
+
+            foreach (var (entry, source, target) in files)
+            {
+                // A cover is not listed itself; it goes where the book is.
+                var homeIsTarget = tracked.Contains(target) || bookIsAtTarget && !tracked.Contains(source);
                 await SettleFileAsync(
-                    bookIsAtTarget ? target : source,
-                    [bookIsAtTarget ? source : target],
+                    homeIsTarget ? target : source,
+                    [homeIsTarget ? source : target],
                     entry.Length,
                     entry.Sha256,
                     outcome,
@@ -173,76 +180,5 @@ internal sealed partial class AudiobookUnlockService
         return libraryFolders
             .Concat(paths.Select(path => Path.GetPathRoot(path)!))
             .FirstOrDefault(folder => !Directory.Exists(folder));
-    }
-
-    /// <summary>
-    /// Makes sure the file the library lists is at <paramref name="home"/>, carrying it back from where the
-    /// interrupted operation put it, and notes every other copy.
-    /// </summary>
-    private async Task SettleFileAsync(
-        string home,
-        IReadOnlyCollection<string> elsewhere,
-        long length,
-        string? sha256,
-        UnlockOutcome outcome,
-        CancellationToken cancellationToken)
-    {
-        var copies = elsewhere
-            .Where(path => !PathComparer.Equals(Path.GetFullPath(path), Path.GetFullPath(home)) && File.Exists(path))
-            .ToList();
-        if (!File.Exists(home))
-        {
-            string? found = null;
-            try
-            {
-                foreach (var copy in copies)
-                {
-                    if (await HasContentAsync(copy, length, sha256, cancellationToken))
-                    {
-                        found = copy;
-                        break;
-                    }
-                }
-
-                if (found != null)
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(home)!);
-                    File.Move(found, home, overwrite: false);
-                    copies.Remove(found);
-                    outcome.Restored++;
-                }
-                else
-                {
-                    outcome.Missing++;
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning(
-                    exception,
-                    "Could not put {File} back while unlocking its audiobook",
-                    LogRedaction.SanitizeFilePath(home));
-                outcome.Failures.Add(found ?? home);
-                return;
-            }
-        }
-
-        outcome.Left.AddRange(copies.Where(copy => !outcome.Left.Contains(copy, PathComparer)));
-    }
-
-    private static async Task<bool> HasContentAsync(
-        string path,
-        long length,
-        string? sha256,
-        CancellationToken cancellationToken)
-    {
-        await using var stream = new FileStream(
-            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1024 * 1024);
-        return stream.Length == length
-            && (string.IsNullOrWhiteSpace(sha256)
-                || string.Equals(
-                    Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)),
-                    sha256,
-                    StringComparison.OrdinalIgnoreCase));
     }
 }

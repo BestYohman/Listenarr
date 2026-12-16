@@ -7,8 +7,13 @@ public sealed record AudiobookLockState(bool Locked, string? Reason, bool CanUnl
 
 /// <param name="Unlocked">Whether the book can be changed again.</param>
 /// <param name="Message">What happened, in words for the user.</param>
-/// <param name="LeftFiles">Copies that stay on disk and that no book uses.</param>
-public sealed record AudiobookUnlockResult(bool Unlocked, string Message, IReadOnlyList<string> LeftFiles);
+/// <param name="LeftFiles">Extra copies, checked to hold what the book's own files hold.</param>
+/// <param name="FilesToCheck">Other files that were left, any of which may be the better or the only copy.</param>
+public sealed record AudiobookUnlockResult(
+    bool Unlocked,
+    string Message,
+    IReadOnlyList<string> LeftFiles,
+    IReadOnlyList<string> FilesToCheck);
 
 /// <summary>
 /// Lets the user end an interrupted move, organize, import or deletion that still holds a book. The book

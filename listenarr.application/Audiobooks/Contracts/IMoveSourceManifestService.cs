@@ -13,7 +13,8 @@ public sealed record MoveSourceManifest(
     string SourceRoot,
     PathIdentitySnapshot SourceIdentity,
     IReadOnlyList<MoveSourceManifestEntry> Entries,
-    IReadOnlyList<int> AudiobookFileIds);
+    IReadOnlyList<int> AudiobookFileIds,
+    IReadOnlyList<string>? CompanionPaths = null);
 
 public interface IMoveSourceManifestService
 {

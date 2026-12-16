@@ -65,6 +65,21 @@ namespace Listenarr.Domain.Common
             return new AudioMatchProfile(filePath, stemKey, titleKey, albumKey, artistKey);
         }
 
+        /// <summary>
+        /// Whether an audio file nobody chose is another part of the chosen book. Its name must be the same
+        /// once part numbers are taken off: "Dune Messiah" is not a part of "Dune", whatever its tags say.
+        /// Files that are only numbered go by their album.
+        /// </summary>
+        public static bool IsPartOfSameBook(AudioMatchProfile candidate, IReadOnlyCollection<AudioMatchProfile> references) =>
+            references.Any(reference =>
+                string.Equals(candidate.StemKey, reference.StemKey, StringComparison.Ordinal)
+                && (candidate.StemKey.Length > 0
+                    || candidate.AlbumKey.Length > 0
+                        && string.Equals(candidate.AlbumKey, reference.AlbumKey, StringComparison.Ordinal))
+                && (candidate.ArtistKey.Length == 0
+                    || reference.ArtistKey.Length == 0
+                    || ValuesOverlap(candidate.ArtistKey, reference.ArtistKey)));
+
         public static bool LikelyMatchesAnyReference(AudioMatchProfile candidate, IReadOnlyCollection<AudioMatchProfile> references)
         {
             foreach (var reference in references)

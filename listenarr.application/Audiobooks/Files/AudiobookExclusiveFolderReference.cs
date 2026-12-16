@@ -38,6 +38,8 @@ public static class AudiobookExclusiveFolderReference
         var otherAudiobooks = (await audiobookRepository
                 .GetOtherPathReferenceSnapshotsAsync(audiobookId, cancellationToken))
             .ToDictionary(candidate => candidate.AudiobookId);
+        var otherFiles = await fileRepository.GetOtherPathReferenceSnapshotsAsync(audiobookId, cancellationToken);
+        var booksWithFiles = otherFiles.Select(file => file.AudiobookId).ToHashSet();
         foreach (var other in otherAudiobooks.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -51,8 +53,12 @@ public static class AudiobookExclusiveFolderReference
                     return false;
                 }
 
+                // A book that has files claims the folders they are in. Its folder may be the author's,
+                // where the other books have folders of their own.
+                var claimsSubfolders = string.IsNullOrWhiteSpace(other.FilePath)
+                    && !booksWithFiles.Contains(other.AudiobookId);
                 if (FileSystemPathIdentity.IsSameOrInside(otherBasePath, folder, semantics)
-                    || FileSystemPathIdentity.IsSameOrInside(folder, otherBasePath, semantics))
+                    || claimsSubfolders && FileSystemPathIdentity.IsSameOrInside(folder, otherBasePath, semantics))
                 {
                     return false;
                 }
@@ -72,8 +78,7 @@ public static class AudiobookExclusiveFolderReference
             }
         }
 
-        foreach (var file in await fileRepository
-            .GetOtherPathReferenceSnapshotsAsync(audiobookId, cancellationToken))
+        foreach (var file in otherFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!otherAudiobooks.TryGetValue(file.AudiobookId, out var owner)

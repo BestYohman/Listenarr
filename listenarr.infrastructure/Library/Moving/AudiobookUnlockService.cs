@@ -34,6 +34,19 @@ internal sealed partial class AudiobookUnlockService(
         }
         catch (ApplicationConflictException exception)
         {
+            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+            if (exception.Code == "delete_recovery_pending"
+                && await db.AudiobookDeletionIntents.AnyAsync(
+                    intent => intent.AudiobookId == audiobookId
+                        && intent.State == AudiobookDeletionIntentState.FilesystemCleanupCompleted,
+                    cancellationToken))
+            {
+                return new AudiobookLockState(
+                    true,
+                    "This book's files were deleted, but its library entry is still here. Delete the book again to finish.",
+                    false);
+            }
+
             return new AudiobookLockState(
                 true,
                 exception.SafeDetail,
@@ -58,7 +71,7 @@ internal sealed partial class AudiobookUnlockService(
         var state = await GetStateAsync(audiobookId, cancellationToken);
         if (!state.Locked)
         {
-            return new AudiobookUnlockResult(true, "This book is not locked.", []);
+            return new AudiobookUnlockResult(true, "This book is not locked.", [], []);
         }
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -78,6 +91,7 @@ internal sealed partial class AudiobookUnlockService(
             return new AudiobookUnlockResult(
                 false,
                 "This book is part of a library folder move that has not finished. Open Settings, Root Folders, and retry that move.",
+                [],
                 []);
         }
 
@@ -85,22 +99,24 @@ internal sealed partial class AudiobookUnlockService(
             && MoveExecutionProtocol.IsCurrent(job.ExecutionProtocolVersion)))
         {
             return new AudiobookUnlockResult(
-                false, "A move of this book is still running or waiting to try again. Wait for it to finish.", []);
+                false, "A move of this book is still running or waiting to try again. Wait for it to finish.", [], []);
         }
 
+        var tracked = await LoadTrackedPathsAsync(db, audiobookId, cancellationToken);
         var offline = await FindOfflineFolderAsync(db, audiobookId, stuckMoves, cancellationToken);
-        if (offline != null)
+        if (offline != null && !(tracked.Count > 0 && tracked.All(File.Exists)))
         {
             return new AudiobookUnlockResult(
-                false, $"Listenarr cannot see {offline} right now. Connect that drive or folder and try again.", []);
+                false, $"Listenarr cannot see {offline} right now. Connect that drive or folder and try again.", [], []);
         }
 
         // The ordinary recovery of each operation comes first: it finishes what can be finished.
-        await registrationRecovery.ReconcileAudiobookAsync(audiobookId, cancellationToken);
-        await organizeRecovery.ReconcileAudiobookAsync(audiobookId, cancellationToken);
-        await renameRecovery.ReconcileAsync(cancellationToken);
+        await TryRecoverAsync(audiobookId, () => registrationRecovery.ReconcileAudiobookAsync(audiobookId, cancellationToken));
+        await TryRecoverAsync(audiobookId, () => organizeRecovery.ReconcileAudiobookAsync(audiobookId, cancellationToken));
+        await TryRecoverAsync(audiobookId, () => renameRecovery.ReconcileAsync(cancellationToken));
 
-        var tracked = await LoadTrackedPathsAsync(db, audiobookId, cancellationToken);
+        // Recovery may have changed where the library says the files are.
+        tracked = await LoadTrackedPathsAsync(db, audiobookId, cancellationToken);
         var outcome = new UnlockOutcome();
         foreach (var job in stuckMoves)
         {
@@ -114,6 +130,7 @@ internal sealed partial class AudiobookUnlockService(
             return new AudiobookUnlockResult(
                 false,
                 "The book stays locked because a file could not be put back in its place. Close any program that uses it and try again.",
+                [],
                 outcome.Failures);
         }
 
@@ -127,10 +144,25 @@ internal sealed partial class AudiobookUnlockService(
             after.Locked,
             outcome.Restored,
             outcome.Left.Count);
-        return new AudiobookUnlockResult(!after.Locked, Describe(after, outcome), outcome.Left);
+        return new AudiobookUnlockResult(!after.Locked, Describe(after, outcome, offline), outcome.Left, outcome.Check);
     }
 
-    private static string Describe(AudiobookLockState after, UnlockOutcome outcome)
+    private async Task TryRecoverAsync(int audiobookId, Func<Task> recover)
+    {
+        try
+        {
+            await recover();
+        }
+        catch (Exception exception) when (exception is ApplicationConflictException or ApplicationUnavailableException
+            or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            // It cannot finish the operation, which is why the user asks to end it.
+            logger.LogInformation(
+                exception, "Recovery could not finish while unlocking audiobook {AudiobookId}", audiobookId);
+        }
+    }
+
+    private static string Describe(AudiobookLockState after, UnlockOutcome outcome, string? offline)
     {
         if (after.Locked)
         {
@@ -155,6 +187,16 @@ internal sealed partial class AudiobookUnlockService(
             message += outcome.Left.Count == 1
                 ? " One extra copy stays on disk; you can delete it yourself."
                 : $" {outcome.Left.Count} extra copies stay on disk; you can delete them yourself.";
+        }
+
+        if (outcome.Check.Count > 0)
+        {
+            message += " Some other files were left too. Compare them with the book before you delete any: one may be the better copy.";
+        }
+
+        if (offline != null)
+        {
+            message += $" There may be copies on {offline}, which is not connected.";
         }
 
         return message;
@@ -192,6 +234,7 @@ internal sealed partial class AudiobookUnlockService(
         public int Restored { get; set; }
         public int Missing { get; set; }
         public List<string> Left { get; } = [];
+        public List<string> Check { get; } = [];
         public List<string> Failures { get; } = [];
     }
 }

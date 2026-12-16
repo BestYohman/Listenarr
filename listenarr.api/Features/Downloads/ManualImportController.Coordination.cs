@@ -130,7 +130,10 @@ public partial class ManualImportController
                                 authorization.Identity,
                                 IsAuthoritativeScope: false,
                                 AuthorizationMode:
-                                    ScanAuthorizationMode.PreauthorizedPath));
+                                    ScanAuthorizationMode.PreauthorizedPath,
+                                // The import registered what was chosen. Other books may lie in the same
+                                // folder, waiting for their own turn.
+                                TrackedFilesOnly: true));
                         _logger.LogInformation(
                             "Enqueued focused scan {ScanJobId} for audiobook {AudiobookId} (path: {Path}) after manual import batch of {FileCount} file(s)",
                             scanJobId,

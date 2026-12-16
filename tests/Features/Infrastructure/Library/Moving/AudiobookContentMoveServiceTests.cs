@@ -1050,10 +1050,10 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
 
             var service = _provider.GetRequiredService<AudiobookContentMoveService>();
             var request = await CreateLeasedMoveRequestAsync(source, target);
-            var ex = await Assert.ThrowsAsync<MoveNeedsAttentionException>(() =>
+            var ex = await Assert.ThrowsAsync<MoveTargetOccupiedException>(() =>
                 service.MoveContentsAsync(request, CancellationToken.None));
 
-            Assert.Contains("unowned file", ex.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(MoveJobPublicProjection.TargetNotEmpty, ex.Message);
             Assert.True(Directory.Exists(source));
             Assert.True(File.Exists(Path.Join(source, "book.m4b")));
             Assert.True(File.Exists(Path.Join(target, "existing.txt")));

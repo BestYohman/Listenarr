@@ -330,7 +330,7 @@ public sealed class VerifiedFileRenameRecoveryServiceTests : BaseTests
         identityResolver.Verify(resolver => resolver.ResolveAsync(
             It.IsAny<Audiobook>(),
             It.IsAny<string>(),
-            It.IsAny<CancellationToken>()), Times.Exactly(2));
+            It.IsAny<CancellationToken>()), Times.Exactly(4));
     }
 
     [Theory]

@@ -51,6 +51,16 @@ internal static partial class ScanFileDiscovery
         var authorTokens = BuildExpectedAuthorTokens(audiobook);
         var identifierTokens = BuildExpectedIdentifierTokens(audiobook);
         var preliminary = new List<AttributionEvidence>();
+        // A file with exactly the book's title is the whole book, so other titles beside it are other books,
+        // even in a folder of that name, such as a series named after its first book.
+        var singleFileFolders = enumeration.Candidates
+            .Where(candidate => FileNameMatchesExpectedTitle(candidate, titleTokens))
+            .Select(candidate => Path.GetDirectoryName(candidate) ?? string.Empty)
+            .ToHashSet(semantics.Comparer);
+        bool LiesBesideSingleFileBook(string candidate) =>
+            singleFileFolders.Contains(Path.GetDirectoryName(candidate) ?? string.Empty)
+            && !FileNameMatchesExpectedTitle(candidate, titleTokens)
+            && !titleTokens.Contains(NormalizeMetadataToken(FileUtils.ExtractComparableAudioStem(candidate)));
 
         foreach (var candidate in enumeration.Candidates)
         {
@@ -104,7 +114,7 @@ internal static partial class ScanFileDiscovery
                 authorTokens,
                 semantics,
                 requireAuthorContext: true);
-            if (titleBoundary != null)
+            if (titleBoundary != null && !LiesBesideSingleFileBook(candidate))
             {
                 preliminary.Add(new AttributionEvidence(
                     candidate,
@@ -216,7 +226,8 @@ internal static partial class ScanFileDiscovery
                     && ownershipByCanonicalPath.TryGetValue(canonicalCandidate, out var ownerId)
                     && ownerId != audiobook.Id
                     // Loose books share a folder; this one is labelled as another edition or title.
-                    || NamesAnotherAsin(candidate, identifierTokens))
+                    || NamesAnotherAsin(candidate, identifierTokens)
+                    || LiesBesideSingleFileBook(candidate))
                 {
                     continue;
                 }

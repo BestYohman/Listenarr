@@ -1018,6 +1018,73 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
         }
 
         [Fact]
+        [Trait("Category", "Integration")]
+        public async Task LibraryMove_LooseBooksSharingAFolder_AllArriveAndTheLibraryFollows()
+        {
+            await InitWithSqliteDatabaseAsync();
+            var source = FileService.GetTempDirectory("library-move-loose-source");
+            var target = FileService.GetTempDirectory("library-move-loose-target");
+            var root = await AddAuthorizedRootAsync(source);
+            var author = Directory.CreateDirectory(Path.Join(source, "Frank Herbert")).FullName;
+            await FileService.GetFileAsync(author, "cover.jpg", "whose cover");
+            await AddTrackedBookAsync("Dune", author, "dune audio");
+            await AddTrackedBookAsync("Dune Messiah", author, "messiah audio");
+            await AddTrackedBookAsync(
+                "Children of Dune",
+                Directory.CreateDirectory(Path.Join(author, "Children of Dune")).FullName,
+                "children audio");
+            await _audiobookRepository.AddAsync(new Audiobook
+            {
+                Title = "Wanted",
+                BasePath = Path.Join(source, "Somebody", "Wanted")
+            });
+
+            var relocation = _provider.GetRequiredService<IRootFolderRelocationService>();
+            await relocation.StartAsync(root.Id, new RootFolderPathChangeCommand(
+                target, RootFolderRelocationMode.Relocate, true, "Library", false, FileSystemCaseSensitivityMode.Auto));
+            var factory = _provider.GetRequiredService<IDbContextFactory<ListenArrDbContext>>();
+            List<Guid> jobIds;
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                jobIds = await db.MoveJobs.OrderBy(job => job.AudiobookId).Select(job => job.Id).ToListAsync();
+            }
+
+            Assert.Equal(3, jobIds.Count);
+            var queue = _provider.GetRequiredService<IMoveQueueService>();
+            foreach (var jobId in jobIds)
+            {
+                var job = Assert.IsType<MoveJob>(await queue.GetJobAsync(jobId));
+                await PrepareJobForProcessingAsync(queue, job);
+                await _provider.GetRequiredService<IMoveJobProcessor>().ProcessJobAsync(job, CancellationToken.None);
+                var done = Assert.IsType<MoveJob>(await queue.GetJobAsync(jobId));
+                Assert.True(done.Status == MoveJobStatus.Completed, $"{done.Status}: {done.Error}");
+                await relocation.OnMoveJobStateChangedAsync(jobId);
+            }
+
+            var movedAuthor = Path.Join(target, "Frank Herbert");
+            Assert.Equal("dune audio", await File.ReadAllTextAsync(Path.Join(movedAuthor, "Dune.m4b")));
+            Assert.Equal("messiah audio", await File.ReadAllTextAsync(Path.Join(movedAuthor, "Dune Messiah.m4b")));
+            Assert.Equal("children audio", await File.ReadAllTextAsync(
+                Path.Join(movedAuthor, "Children of Dune", "Children of Dune.m4b")));
+            await using var verification = await factory.CreateDbContextAsync();
+            Assert.Equal(target, (await verification.RootFolders.SingleAsync()).Path);
+            Assert.Equal(
+                Path.Join(target, "Somebody", "Wanted"),
+                (await verification.Audiobooks.SingleAsync(book => book.Title == "Wanted")).BasePath);
+        }
+
+        private async Task AddTrackedBookAsync(string title, string folder, string content)
+        {
+            var path = await FileService.GetFileAsync(folder, $"{title}.m4b", content);
+            var book = await _audiobookRepository.AddAsync(new Audiobook { Title = title, BasePath = folder });
+            var identity = await _provider.GetRequiredService<IAudiobookFilePathIdentityResolver>()
+                .ResolveAsync(book, path);
+            var file = new AudiobookFile { AudiobookId = book.Id, Path = path, Size = content.Length, Format = "m4b" };
+            file.ApplyPathIdentity(path, identity);
+            await _audiobookFileRepository.AddAsync(file);
+        }
+
+        [Fact]
         public async Task ProcessDurableJobAsync_TerminalStateNotificationCancellation_DoesNotEscapeCommit()
         {
             var job = new MoveJob

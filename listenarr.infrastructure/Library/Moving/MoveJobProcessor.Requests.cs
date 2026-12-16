@@ -29,5 +29,7 @@ internal partial class MoveJobProcessor
             TargetPolicyRevision: job.TargetPolicyRevision,
             SourceStorageContractRevision: job.SourceStorageContractRevision,
             TargetStorageContractRevision: job.TargetStorageContractRevision,
-            ForceCopyAndRetainSource: job.ForceCopyAndRetainSource);
+            ForceCopyAndRetainSource: job.ForceCopyAndRetainSource,
+            // Books that shared a folder share it again at the new library path.
+            DestinationMayHoldOtherBooks: job.RelocationId.HasValue);
 }

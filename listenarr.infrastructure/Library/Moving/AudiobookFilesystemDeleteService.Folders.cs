@@ -187,7 +187,8 @@ namespace Listenarr.Infrastructure.Library.Moving
                             IgnoreInaccessible = false,
                             AttributesToSkip = FileAttributes.ReparsePoint
                         })
-                    .Any(path => !tracked.Contains(path) && !BookCompanionFiles.MayBeDeletedWithBook(path, folderIsOwned));
+                    .Any(path => !tracked.Contains(path) && !BookCompanionFiles.MayBeDeletedWithBook(
+                        path, folderIsOwned, tracked, deleteTarget.Semantics.Comparer));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

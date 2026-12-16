@@ -44,6 +44,33 @@ public sealed class ScanFileDiscoveryTests : BaseTests, IDisposable
     }
 
     [Fact]
+    public void FindMatchingAudioFiles_SeriesFolderNamedAfterItsFirstBook_ReturnsOnlyThatBook()
+    {
+        var requested = CreateAudioFile("Suzanne Collins", "The Hunger Games", "The Hunger Games.m4b");
+        _ = CreateAudioFile("Suzanne Collins", "The Hunger Games", "Catching Fire.m4b");
+        _ = CreateAudioFile("Suzanne Collins", "The Hunger Games", "Mockingjay.m4b");
+        var audiobook = new AudiobookBuilder()
+            .WithTitle("The Hunger Games")
+            .WithAuthor("Suzanne Collins")
+            .Build();
+
+        Assert.Equal(requested, Assert.Single(Discover(audiobook)));
+    }
+
+    [Fact]
+    public void FindMatchingAudioFiles_ChaptersWithTheirOwnNames_AreAllReturned()
+    {
+        _ = CreateAudioFile("George Orwell", "1984", "01 - Part One.mp3");
+        _ = CreateAudioFile("George Orwell", "1984", "02 - The Ministry.mp3");
+        var audiobook = new AudiobookBuilder()
+            .WithTitle("1984")
+            .WithAuthor("George Orwell")
+            .Build();
+
+        Assert.Equal(2, Discover(audiobook).Count);
+    }
+
+    [Fact]
     public void FindMatchingAudioFiles_SameTitleDifferentAuthors_ReturnsOnlyRequestedAuthor()
     {
         var requested = CreateAudioFile("Author One", "Shared Title", "Shared Title.m4b");

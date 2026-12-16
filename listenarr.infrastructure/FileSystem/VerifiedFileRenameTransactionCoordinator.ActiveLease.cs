@@ -69,6 +69,11 @@ public sealed partial class VerifiedFileRenameTransactionCoordinator
                     CancellationToken.None);
                 return true;
             }
+            catch (Exception exception) when (IsFileInUse(exception))
+            {
+                // The caller tries again and decides when to give up.
+                throw;
+            }
             catch (Exception exception) when (exception is not (
                 OperationCanceledException or OutOfMemoryException
                     or StackOverflowException))

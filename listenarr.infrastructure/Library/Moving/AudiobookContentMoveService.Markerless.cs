@@ -104,7 +104,7 @@ internal sealed partial class AudiobookContentMoveService
             manifest,
             sourceRetirementLease,
             cancellationToken);
-        await EnsureTargetNamesAreFreeAsync(request, source, target, manifest, cancellationToken);
+        await EnsureTargetCanTakeBookAsync(request, source, target, manifest, cancellationToken);
         await ReportProgressAsync(request, 5, "Planning", cancellationToken);
         await UpdateJobPhaseAsync(
             request.JobId,

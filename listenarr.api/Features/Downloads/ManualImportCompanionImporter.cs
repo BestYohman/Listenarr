@@ -198,7 +198,7 @@ public sealed partial class ManualImportCompanionImporter
         {
             cancellationToken.ThrowIfCancellationRequested();
             companionFiles.AddRange(await ListCompanionsAsync(
-                directory!, selectedSourceFiles, trackedFiles, selectedAudioProfiles, sourceSemantics, importBlacklist));
+                directory!, targetAudiobook?.Title, selectedSourceFiles, trackedFiles, selectedAudioProfiles, sourceSemantics, importBlacklist));
         }
 
         if (!FileSystemPathIdentity.IsSameOrInside(
@@ -238,7 +238,7 @@ public sealed partial class ManualImportCompanionImporter
                 if (isAudioCompanion)
                 {
                     var profile = await BuildAudioMatchProfileAsync(companionFile);
-                    if (profile == null || !FileUtils.LikelyMatchesAnyReference(profile, selectedAudioProfiles))
+                    if (profile == null || !FileUtils.IsPartOfSameBook(profile, selectedAudioProfiles))
                     {
                         _logger.LogInformation(
                             "Skipping unmatched audio companion file {FilePath} during manual import because it does not match the selected audiobook batch",

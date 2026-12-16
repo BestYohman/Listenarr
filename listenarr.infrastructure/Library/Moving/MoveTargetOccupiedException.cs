@@ -1,5 +1,5 @@
 namespace Listenarr.Infrastructure.Library.Moving;
 
-/// <summary>The destination already holds a different file, found before the move wrote anything.</summary>
-internal sealed class MoveTargetOccupiedException()
-    : InvalidOperationException(MoveJobPublicProjection.TargetOccupied);
+/// <summary>The destination cannot take the book, found before the move wrote anything.</summary>
+internal sealed class MoveTargetOccupiedException(string publicMessage)
+    : InvalidOperationException(publicMessage);

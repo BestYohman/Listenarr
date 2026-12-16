@@ -44,11 +44,6 @@ internal static class MoveSourceCompanionManifestBuilder
                 audiobookRepository,
                 fileRepository,
                 cancellationToken);
-        if (!exclusive)
-        {
-            return [];
-        }
-
         var tracked = trackedFilePaths
             .Select(path => FileSystemPathIdentity.Canonicalize(
                 path,
@@ -89,15 +84,20 @@ internal static class MoveSourceCompanionManifestBuilder
                 "The audiobook companion source directory is temporarily unavailable.",
                 "The audiobook companion source directory changed while its move manifest was being created.");
 
-            var sharedFolder = BookCompanionFiles.FolderHoldsOtherBooks(
-                EnumerateUntrackedFiles(source.FullPath, tracked, sourceIdentity.Syntax));
+            var untracked = EnumerateUntrackedFiles(source.FullPath, tracked, sourceIdentity.Syntax).ToList();
+            var sharedFolder = !exclusive
+                || untracked.Count > 0 && BookCompanionFiles.FolderHoldsOtherBooks(
+                    source.FullPath,
+                    (await audiobookRepository.GetByIdSnapshotAsync(audiobookId, cancellationToken))?.Title,
+                    untracked,
+                    tracked,
+                    sourceIdentity.Semantics.Comparer);
             var entries = new List<MoveSourceManifestEntry>();
             await CaptureDirectoryAsync(
                 source,
                 source,
                 tracked,
-                // Another book may lie here that Listenarr does not know, so only files named
-                // after this book's own files go along.
+                // Another book may lie here too, so only files named after this book's own files go along.
                 path => !sharedFolder || BookCompanionFiles.IsNamedAfterBook(
                     path, tracked, sourceIdentity.Semantics.Comparer),
                 sourceIdentity.Semantics,

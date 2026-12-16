@@ -93,7 +93,11 @@
       </div>
     </div>
 
-    <BookLockNotice :audiobook-id="audiobook.id" @unlocked="loadAudiobook({ isQuiet: true })" />
+    <BookLockNotice
+      ref="lockNotice"
+      :audiobook-id="audiobook.id"
+      @unlocked="loadAudiobook({ isQuiet: true })"
+    />
 
     <!-- Hero Section -->
     <div class="hero-section">
@@ -675,7 +679,7 @@
     :title="isOrganizeFromRepair ? REPAIR_ORGANIZE_TITLE : undefined"
     :can-go-back="isOrganizeFromRepair"
     @back="backToRepair"
-    @close="showOrganizeModal = false"
+    @close="handleOrganizeClose"
     @done="handleOrganizeDone"
   />
 
@@ -817,6 +821,7 @@ const displayedScanStatus = computed(() => {
 })
 const showEditModal = ref(false)
 const showOrganizeModal = ref(false)
+const lockNotice = ref<InstanceType<typeof BookLockNotice> | null>(null)
 // Organize opened by Repair, as its last step
 const isOrganizeFromRepair = ref(false)
 const showRepairModal = ref(false)
@@ -1801,6 +1806,7 @@ async function executeDelete() {
     } else if (success === false) {
       const toast = useToast()
       toast.error('Delete failed', libraryStore.error || 'Failed to delete audiobook')
+      void lockNotice.value?.refresh()
     }
   } catch (err) {
     errorTracking.captureException(err as Error, {
@@ -1874,6 +1880,12 @@ function backToRepair() {
   showOrganizeModal.value = false
   isRepairResumed.value = true
   showRepairModal.value = true
+}
+
+function handleOrganizeClose() {
+  showOrganizeModal.value = false
+  // An organize that failed may have left the book held
+  void lockNotice.value?.refresh()
 }
 
 async function handleOrganizeDone() {

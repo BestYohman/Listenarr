@@ -10,6 +10,7 @@ public sealed partial class ManualImportCompanionImporter
     /// </summary>
     private async Task<IReadOnlyList<string>> ListCompanionsAsync(
         string directory,
+        string? title,
         IReadOnlySet<string> selectedSourceFiles,
         IReadOnlyDictionary<string, int> trackedFiles,
         IReadOnlyCollection<FileUtils.AudioMatchProfile> selectedAudioProfiles,
@@ -30,14 +31,14 @@ public sealed partial class ManualImportCompanionImporter
         foreach (var audio in beside.Where(file => FileUtils.IsAudioFile(file) && !trackedFiles.ContainsKey(file)))
         {
             var profile = await BuildAudioMatchProfileAsync(audio);
-            if (profile != null && FileUtils.LikelyMatchesAnyReference(profile, selectedAudioProfiles))
+            if (profile != null && FileUtils.IsPartOfSameBook(profile, selectedAudioProfiles))
             {
                 matchingAudio.Add(audio);
             }
         }
 
         var companions = beside.Where(file => !FileUtils.IsBlacklistedFile(file, importBlacklist)).ToList();
-        if (!IsSharedWithOtherBooks(directory, selectedSourceFiles, matchingAudio))
+        if (!IsSharedWithOtherBooks(directory, title, selectedSourceFiles, matchingAudio, semantics))
         {
             return companions;
         }
@@ -61,15 +62,21 @@ public sealed partial class ManualImportCompanionImporter
 
     private bool IsSharedWithOtherBooks(
         string directory,
+        string? title,
         IReadOnlySet<string> selectedSourceFiles,
-        IReadOnlySet<string> matchingAudio)
+        IReadOnlySet<string> matchingAudio,
+        FileSystemPathSemantics semantics)
     {
         try
         {
-            return BookCompanionFiles.FolderHoldsOtherBooks(_fileSystem
-                .EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-                .Select(Path.GetFullPath)
-                .Where(file => !selectedSourceFiles.Contains(file) && !matchingAudio.Contains(file)));
+            return BookCompanionFiles.FolderHoldsOtherBooks(
+                directory,
+                title,
+                _fileSystem.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                    .Select(Path.GetFullPath)
+                    .Where(file => !selectedSourceFiles.Contains(file) && !matchingAudio.Contains(file)),
+                selectedSourceFiles,
+                semantics.Comparer);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

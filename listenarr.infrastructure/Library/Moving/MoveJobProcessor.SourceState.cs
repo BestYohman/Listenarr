@@ -359,10 +359,7 @@ internal partial class MoveJobProcessor
                     currentManifest.SourceRoot,
                     source,
                     sourceIdentity.Semantics)
-                && MoveManifestIdentity.SourceManifestShapesMatch(
-                    currentManifest.Entries,
-                    job.Entries,
-                    sourceIdentity.Semantics);
+                && BookFilesMatch(currentManifest, job, source, sourceIdentity.Semantics);
         }
         catch (Exception exception) when (exception is
             ApplicationConflictException or ArgumentException
@@ -371,6 +368,33 @@ internal partial class MoveJobProcessor
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// The book's own files must be the ones the job was made for. A cover or other companion that the job
+    /// lists only has to be there still, and one that came since stays behind: which of them belong to a
+    /// book can change while the other books in its folder are moved.
+    /// </summary>
+    private static bool BookFilesMatch(
+        MoveSourceManifest current,
+        MoveJob job,
+        string source,
+        FileSystemPathSemantics semantics)
+    {
+        var companions = (current.CompanionPaths ?? []).ToHashSet(semantics.Comparer);
+        var bookFiles = current.Entries
+            .Where(entry => entry.EntryType == MoveJobEntryType.File && !companions.Contains(entry.RelativePath))
+            .ToList();
+        var bookPaths = bookFiles.Select(entry => entry.RelativePath).ToHashSet(semantics.Comparer);
+        var listed = job.Entries
+            .Where(entry => entry.EntryType == MoveJobEntryType.File
+                && !MoveManifestIdentity.IsBoundaryAuthorization(entry))
+            .ToLookup(entry => bookPaths.Contains(entry.RelativePath));
+        return MoveManifestIdentity.SourceManifestShapesMatch(bookFiles, listed[true], semantics)
+            && listed[false].All(entry =>
+                !FileUtils.IsAudioFile(entry.RelativePath)
+                && new FileInfo(Path.Join(source, entry.RelativePath)) is { Exists: true } file
+                && file.Length == entry.Length);
     }
 
     private async Task MarkSourceStateNeedsAttentionAsync(
