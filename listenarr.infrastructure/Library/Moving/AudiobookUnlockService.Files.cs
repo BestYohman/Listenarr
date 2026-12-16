@@ -1,7 +1,5 @@
-using System.Security.Cryptography;
 using Listenarr.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace Listenarr.Infrastructure.Library.Moving;
 
