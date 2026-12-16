@@ -2,6 +2,7 @@ version: '3.8'
 
 services:
   listenarr:
+    # This image is the original Listenarr, without this fork's changes. See FORK.md.
     image: ghcr.io/listenarrs/listenarr:canary ## For Docker Hub, replace the image with docker.io/therobbiedavis/listenarr:canary
     ports:
       - "4545:4545"

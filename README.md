@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> This is an unofficial fork with changes of its own. See [FORK.md](FORK.md) for what it changes and how to
+> install and update it. The downloads and Docker images named below are the original project's and do not
+> have these changes.
+
 <p align="center">
   <img src=".github/logo-full.png" alt="Listenarr Logo" width="600">
 </p>

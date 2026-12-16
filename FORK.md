@@ -23,6 +23,11 @@ It is a test build. Back up your books, and try it on copies of a few of them be
 The first two test builds had a folder inside the zip. If you used one of those, unzip into the folder
 where `Listenarr.Api.exe` is, not the one above it.
 
+The app never looks for new versions or installs them, so nothing replaces this build unless you do. Only
+use zips from [this fork's releases](https://github.com/BestYohman/Listenarr/releases). The original project's
+downloads and its Docker images (`ghcr.io/listenarrs/listenarr`, `therobbiedavis/listenarr`) do not have
+these changes. `UpdateMechanism` in `config/config.json` does nothing.
+
 ### After updating from build 6 or earlier
 
 - **Quality profiles:** open each one and choose **Sort by sound quality**, then save. Older profiles put
@@ -143,6 +148,9 @@ Recycle bin settings are in `config/upgrades.json`, which the official version i
 git fetch upstream
 git merge upstream/canary
 ```
+
+If upstream ever adds a way for the app to update itself, the test `ForkUpdateSourceTests` fails after the
+merge. Remove that feature, or point it at this fork's releases, before you publish a build.
 
 When #752 or #1023 is merged upstream, take upstream's version of any conflict in those files first. If
 #1023 gets a new migration id, a database that already has its column is recognised at startup.
