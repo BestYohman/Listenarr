@@ -55,7 +55,8 @@ try {
     $env:LISTENARR_UPDATE_TEST_FEED = 'http://127.0.0.1:8099'
 
     $headers = @{}
-    Start-Process $program -WorkingDirectory $install -WindowStyle Hidden
+    # With a window, as after a double click. The helper then has to open a new one.
+    Start-Process $program -WorkingDirectory $install
     $status = Wait-For 'the old build starts' { param($s) $s.currentBuild -eq 1 }
     if (-not $status.canInstall) { throw 'The old build says it cannot be updated' }
     $key = (Get-Content (Join-Path $install 'config/config.json') -Raw | ConvertFrom-Json).apiKey
@@ -85,6 +86,7 @@ try {
     $status = Wait-For 'the build before it is put back' {
         param($s) $s.currentBuild -eq $NewBuild -and $s.isProblem -and (Get-App).Count -eq 1 -and (Get-App)[0].Id -ne $before
     }
+    Get-Content (Join-Path $install 'updates/update.log') | ForEach-Object { "::notice::update.log: $_" }
     "::notice::Put back: $($status.message)"
     if ((Get-Content (Join-Path $install 'wwwroot/index.html') -Raw) -notmatch '<div id="app"') { throw 'The old page is not back' }
     $after = (Invoke-RestMethod "$api/qualityprofile" -Headers $headers | ConvertTo-Json -Depth 10 -Compress)
