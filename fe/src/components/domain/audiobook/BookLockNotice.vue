@@ -5,11 +5,11 @@
     aria-labelledby="book-lock-heading"
     data-testid="book-lock-notice"
   >
-    <h2 id="book-lock-heading" ref="heading" tabindex="-1">
+    <h2 id="book-lock-heading">
       {{ lock?.locked ? 'This book is locked' : 'This book was unlocked' }}
     </h2>
     <p v-if="lock?.locked && !result">{{ lock.reason }}</p>
-    <p role="status">{{ result?.message }}</p>
+    <p ref="message" role="status" tabindex="-1">{{ result?.message }}</p>
     <template v-if="result?.leftFiles.length">
       <h3 id="book-lock-extra">Extra copies you can delete</h3>
       <ul aria-labelledby="book-lock-extra">
@@ -35,7 +35,7 @@
         type="button"
         class="btn btn-primary"
         data-testid="unlock-book-button"
-        :disabled="unlocking"
+        :aria-disabled="unlocking"
         @click="unlock"
       >
         {{ unlocking ? 'Unlocking...' : 'Unlock this book' }}
@@ -57,7 +57,7 @@ const emit = defineEmits<{ unlocked: [] }>()
 const lock = ref<AudiobookLockState | null>(null)
 const result = ref<AudiobookUnlockResult | null>(null)
 const unlocking = ref(false)
-const heading = ref<HTMLElement | null>(null)
+const message = ref<HTMLElement | null>(null)
 const moveJobsStore = useMoveJobsStore()
 
 // A finished or failed move changes whether the book is held, also while this page stays open.
@@ -72,13 +72,17 @@ async function refresh() {
   const id = props.audiobookId
   try {
     const state = await apiService.getAudiobookLock(id)
-    if (id === props.audiobookId) lock.value = state
+    if (id !== props.audiobookId) return
+    lock.value = state
+    // Locked again after an unlock: what that unlock said, and the copies it found, no longer hold.
+    if (state.locked && result.value?.unlocked) result.value = null
   } catch (error) {
     logger.debug('Could not read whether the book is locked', error)
   }
 }
 
 async function unlock() {
+  if (unlocking.value) return
   const id = props.audiobookId
   unlocking.value = true
   try {
@@ -86,12 +90,10 @@ async function unlock() {
     if (id !== props.audiobookId) return
     result.value = outcome
     await refresh()
-    if (outcome.unlocked) {
-      emit('unlocked')
-      // The button is gone now, so keyboard focus would fall back to the top of the page.
-      await nextTick()
-      heading.value?.focus()
-    }
+    if (outcome.unlocked) emit('unlocked')
+    // Without the button, keyboard focus would fall back to the top of the page.
+    await nextTick()
+    if (!lock.value?.canUnlock) message.value?.focus()
   } catch (error) {
     if (id !== props.audiobookId) return
     result.value = {

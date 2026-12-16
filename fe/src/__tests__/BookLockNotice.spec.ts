@@ -51,8 +51,30 @@ describe('BookLockNotice', () => {
     expect(wrapper.text()).toContain('E:\\Books\\Title.m4b')
     expect(wrapper.find('[data-testid="unlock-book-button"]').exists()).toBe(false)
     expect(wrapper.emitted('unlocked')).toHaveLength(1)
-    expect(document.activeElement?.id).toBe('book-lock-heading')
+    expect(document.activeElement?.getAttribute('role')).toBe('status')
     wrapper.unmount()
+  })
+
+  it('drops what an earlier unlock said once the book is locked again', async () => {
+    getLock
+      .mockResolvedValueOnce({ locked: true, reason: 'An interrupted move.', canUnlock: true })
+      .mockResolvedValueOnce({ locked: false, reason: null, canUnlock: false })
+      .mockResolvedValue({ locked: true, reason: 'Another interrupted move.', canUnlock: true })
+    unlock.mockResolvedValue({
+      unlocked: true,
+      message: 'The book is unlocked.',
+      leftFiles: ['E:\\Books\\Title.m4b'],
+      filesToCheck: [],
+    })
+    const wrapper = mount(BookLockNotice, { props: { audiobookId: 7 } })
+    await flushPromises()
+    await wrapper.get('[data-testid="unlock-book-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.vm.refresh()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Another interrupted move.')
+    expect(wrapper.text()).not.toContain('E:\\Books\\Title.m4b')
   })
 
   it('offers no unlock while the operation still runs', async () => {

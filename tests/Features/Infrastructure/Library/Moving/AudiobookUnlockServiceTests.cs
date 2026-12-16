@@ -77,10 +77,29 @@ public sealed class AudiobookUnlockServiceTests : BaseTests
 
         Assert.True(result.Unlocked, result.Message);
         Assert.Empty(result.LeftFiles);
-        Assert.Equal([Path.Join(source, "1.m4b")], result.FilesToCheck);
+        Assert.Equal([Path.Join(target, "1.m4b"), Path.Join(source, "1.m4b")], result.FilesToCheck);
+        Assert.Contains("may be damaged", result.Message, StringComparison.Ordinal);
         Assert.Equal("part one", await File.ReadAllTextAsync(Path.Join(source, "1.m4b")));
         // The unfinished copy of the second file held nothing of its own.
         Assert.False(File.Exists(Path.Join(source, "2.m4b")));
+    }
+
+    [Fact]
+    public async Task UnlockAsync_LeftoverCopyCannotBeRead_StillUnlocks()
+    {
+        var (bookId, source, target) = await CreateStuckMoveAsync(bookAtTarget: false);
+        await WriteAsync(Path.Join(source, "1.m4b"), "part one");
+        await WriteAsync(Path.Join(source, "2.m4b"), "cut");
+        var copy = Path.Join(target, "1.m4b");
+        await WriteAsync(copy, "part one");
+        await using var held = new FileStream(copy, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var result = await _provider.GetRequiredService<IAudiobookUnlockService>().UnlockAsync(bookId);
+
+        Assert.True(result.Unlocked, result.Message);
+        Assert.Empty(result.LeftFiles);
+        Assert.Equal([Path.Join(source, "2.m4b"), copy], result.FilesToCheck);
+        Assert.Contains("may be damaged", result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -119,6 +138,7 @@ public sealed class AudiobookUnlockServiceTests : BaseTests
         var result = await service.UnlockAsync(book.Id);
 
         Assert.True(result.Unlocked, result.Message);
+        Assert.Empty(result.FilesToCheck);
         Assert.Equal("imported, then given new tags", await File.ReadAllTextAsync(file));
     }
 

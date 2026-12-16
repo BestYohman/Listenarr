@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Listenarr.Domain.Common;
 
 namespace Listenarr.Domain.Audiobooks.Rules
@@ -75,9 +76,15 @@ namespace Listenarr.Domain.Audiobooks.Rules
                             Path.GetFileName(Path.GetDirectoryName(path))));
         }
 
+        /// <summary>Whether a file is an ebook or PDF, so that the folder's name says something about it.</summary>
+        public static bool IsEbook(string path) =>
+            EbookExtensions.Contains(Path.GetExtension(path)) && !IsSystemFile(path);
+
         /// <summary>
         /// Whether the files around a book include something that may be another book: untracked audio, an
-        /// archive, or, in a folder that does not carry the book's title, an ebook of another name.
+        /// archive, or an ebook of another name. One ebook of another name is the book's own in a folder that
+        /// is named for the book. PDFs often come with an audiobook under a name of their own, so only several
+        /// of them, in a folder with another name, count.
         /// </summary>
         public static bool FolderHoldsOtherBooks(
             string folder,
@@ -86,21 +93,60 @@ namespace Listenarr.Domain.Audiobooks.Rules
             IReadOnlyCollection<string> bookFiles,
             StringComparer comparer)
         {
-            var folderIsTheBooks = CarriesTitle(folder, title);
-            return untrackedFiles.Any(path => MayBeAnotherBook(path)
-                || !folderIsTheBooks
-                    && EbookExtensions.Contains(Path.GetExtension(path))
-                    && !IsSystemFile(path)
-                    && !IsNamedAfterBook(path, bookFiles, comparer));
+            var untracked = untrackedFiles.ToList();
+            if (untracked.Any(MayBeAnotherBook))
+            {
+                return true;
+            }
+
+            var documents = untracked.Where(IsEbook).ToLookup(IsPdf);
+            var folderIsTheBooks = IsNamedFor(folder, title);
+            bool HasAnotherName(string path) => !IsEbookOfBook(path, title, bookFiles, comparer);
+            var ebooks = documents[false].ToList();
+            return ebooks.Any(HasAnotherName) && !(folderIsTheBooks && CountNames(ebooks) == 1)
+                || !folderIsTheBooks && CountNames(documents[true].Where(HasAnotherName)) > 1;
         }
 
-        /// <summary>Whether a folder is named for the book, as in "Dune" or "Frank Herbert - Dune (1965)".</summary>
-        private static bool CarriesTitle(string folder, string? title)
+        private static bool IsPdf(string path) =>
+            Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+
+        private static int CountNames(IEnumerable<string> paths) =>
+            paths.Select(path => FileUtils.NormalizeComparisonValue(Path.GetFileNameWithoutExtension(path)))
+                .Distinct(StringComparer.Ordinal)
+                .Count();
+
+        private static bool IsEbookOfBook(
+            string path,
+            string? title,
+            IReadOnlyCollection<string> bookFiles,
+            StringComparer comparer)
+        {
+            var name = FileUtils.NormalizeComparisonValue(Path.GetFileNameWithoutExtension(path));
+            return IsNamedAfterBook(path, bookFiles, comparer)
+                || name.Length > 0
+                    && (name == FileUtils.NormalizeComparisonValue(title)
+                        || name == FileUtils.NormalizeComparisonValue(Path.GetFileName(Path.GetDirectoryName(path))));
+        }
+
+        /// <summary>
+        /// Whether a folder is named for the book, as in "Dune" or "Frank Herbert - Dune (1965)". A folder
+        /// that only has the title in its name, such as "Dune Saga", is not.
+        /// </summary>
+        private static bool IsNamedFor(string folder, string? title)
         {
             var words = FileUtils.NormalizeComparisonValue(title);
-            return words.Length > 0
-                && $" {FileUtils.NormalizeComparisonValue(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)))} "
-                    .Contains($" {words} ", StringComparison.Ordinal);
+            if (words.Length == 0)
+            {
+                return false;
+            }
+
+            var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
+            var parts = Regex.Replace(name, @"\([^)]*\)|\[[^\]]*\]|\{[^}]*\}", " - ")
+                .Split(" - ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return FileUtils.NormalizeComparisonValue(name) == words
+                || Enumerable.Range(0, parts.Length).Any(first =>
+                    Enumerable.Range(1, parts.Length - first).Any(count =>
+                        FileUtils.NormalizeComparisonValue(string.Join(' ', parts.Skip(first).Take(count))) == words));
         }
 
         /// <summary>

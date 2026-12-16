@@ -42,6 +42,7 @@ internal sealed partial class AudiobookUnlockService
                     [homeIsTarget ? source : target],
                     entry.Length,
                     entry.Sha256,
+                    homeMayDiffer: false,
                     outcome,
                     cancellationToken);
             }
@@ -81,6 +82,7 @@ internal sealed partial class AudiobookUnlockService
                     [journal.SourcePath, journal.DestinationPath, journal.RetirementPath, journal.StagingPath],
                     journal.SourceLength,
                     journal.SourceSha256,
+                    homeMayDiffer: false,
                     outcome,
                     cancellationToken);
             }
@@ -115,6 +117,8 @@ internal sealed partial class AudiobookUnlockService
                     [atDestination ? journal.SourcePath : journal.DestinationPath],
                     journal.SourceLength,
                     journal.SourceSha256,
+                    // Listenarr may have written new tags into it since.
+                    homeMayDiffer: true,
                     outcome,
                     cancellationToken);
             }

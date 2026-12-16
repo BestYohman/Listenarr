@@ -1039,7 +1039,8 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
                 BasePath = Path.Join(source, "Somebody", "Wanted")
             });
 
-            var relocation = _provider.GetRequiredService<IRootFolderRelocationService>();
+            var relocation = ActivatorUtilities.CreateInstance<RootFolderRelocationService>(
+                _provider, TestLibraryFilesystemReadiness.Ready());
             await relocation.StartAsync(root.Id, new RootFolderPathChangeCommand(
                 target, RootFolderRelocationMode.Relocate, true, "Library", false, FileSystemCaseSensitivityMode.Auto));
             var factory = _provider.GetRequiredService<IDbContextFactory<ListenArrDbContext>>();
@@ -1382,7 +1383,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
         }
 
         [Fact]
-        public async Task ProcessJobAsync_TargetContainsFiles_RequiresAttention()
+        public async Task ProcessJobAsync_TargetContainsFiles_FailsWithoutLockingTheBook()
         {
             var src = FileService.GetTempDirectory("move-processor-fail-src");
             await FileService.GetFileAsync(src, "book.m4b", "audio");
@@ -1396,12 +1397,13 @@ namespace Listenarr.Tests.Features.Infrastructure.Library.Moving
 
             var updatedJob = Assert.IsType<MoveJob>(
                 await queue.GetJobAsync(job.Id));
-            Assert.Equal(MoveJobStatus.NeedsAttention, updatedJob.Status);
-            Assert.Equal(0, updatedJob.AttemptCount);
+            Assert.Equal(MoveJobStatus.Failed, updatedJob.Status);
+            Assert.Equal(MoveJobPublicProjection.TargetNotEmpty, updatedJob.Error);
+            Assert.False(MoveRecoveryPolicy.BlocksFilesystemMutation(updatedJob));
             Assert.True(Directory.Exists(src));
 
             var metricsMock = _provider.GetRequiredService<Mock<IAppMetricsService>>();
-            metricsMock.Verify(m => m.Increment("worker.move.job.needs_attention", It.IsAny<double>()), Times.Once);
+            metricsMock.Verify(m => m.Increment("worker.move.job.failed", It.IsAny<double>()), Times.Once);
         }
 
         [Fact]

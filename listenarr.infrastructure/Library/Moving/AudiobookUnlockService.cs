@@ -144,7 +144,8 @@ internal sealed partial class AudiobookUnlockService(
             after.Locked,
             outcome.Restored,
             outcome.Left.Count);
-        return new AudiobookUnlockResult(!after.Locked, Describe(after, outcome, offline), outcome.Left, outcome.Check);
+        return new AudiobookUnlockResult(!after.Locked, Describe(after, outcome, offline), outcome.Left,
+            [.. outcome.Doubtful, .. outcome.Check]);
     }
 
     private async Task TryRecoverAsync(int audiobookId, Func<Task> recover)
@@ -180,6 +181,13 @@ internal sealed partial class AudiobookUnlockService(
             message += outcome.Missing == 1
                 ? " One file that the library lists is missing on disk; rescan the book."
                 : $" {outcome.Missing} files that the library lists are missing on disk; rescan the book.";
+        }
+
+        if (outcome.Doubtful.Count > 0)
+        {
+            message += outcome.Doubtful.Count == 1
+                ? " One file of the book itself may be damaged: it has changed, or it cannot be read."
+                : $" {outcome.Doubtful.Count} files of the book itself may be damaged: they have changed, or cannot be read.";
         }
 
         if (outcome.Left.Count > 0)
@@ -235,6 +243,8 @@ internal sealed partial class AudiobookUnlockService(
         public int Missing { get; set; }
         public List<string> Left { get; } = [];
         public List<string> Check { get; } = [];
+        /// <summary>Files the library lists that are in place but are not what they should be.</summary>
+        public List<string> Doubtful { get; } = [];
         public List<string> Failures { get; } = [];
     }
 }

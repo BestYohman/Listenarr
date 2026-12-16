@@ -51,16 +51,10 @@ internal static partial class ScanFileDiscovery
         var authorTokens = BuildExpectedAuthorTokens(audiobook);
         var identifierTokens = BuildExpectedIdentifierTokens(audiobook);
         var preliminary = new List<AttributionEvidence>();
-        // A file with exactly the book's title is the whole book, so other titles beside it are other books,
-        // even in a folder of that name, such as a series named after its first book.
-        var singleFileFolders = enumeration.Candidates
-            .Where(candidate => FileNameMatchesExpectedTitle(candidate, titleTokens))
-            .Select(candidate => Path.GetDirectoryName(candidate) ?? string.Empty)
-            .ToHashSet(semantics.Comparer);
-        bool LiesBesideSingleFileBook(string candidate) =>
-            singleFileFolders.Contains(Path.GetDirectoryName(candidate) ?? string.Empty)
-            && !FileNameMatchesExpectedTitle(candidate, titleTokens)
-            && !titleTokens.Contains(NormalizeMetadataToken(FileUtils.ExtractComparableAudioStem(candidate)));
+        var wholeBookFolders = FindWholeBookFolders(enumeration.Candidates, audiobook, semantics);
+        bool IsAnotherTitleBesideWholeBook(string candidate) =>
+            wholeBookFolders.Contains(Path.GetDirectoryName(candidate) ?? string.Empty)
+            && HasAnotherTitle(candidate, titleTokens);
 
         foreach (var candidate in enumeration.Candidates)
         {
@@ -114,7 +108,7 @@ internal static partial class ScanFileDiscovery
                 authorTokens,
                 semantics,
                 requireAuthorContext: true);
-            if (titleBoundary != null && !LiesBesideSingleFileBook(candidate))
+            if (titleBoundary != null && !IsAnotherTitleBesideWholeBook(candidate))
             {
                 preliminary.Add(new AttributionEvidence(
                     candidate,
@@ -227,7 +221,7 @@ internal static partial class ScanFileDiscovery
                     && ownerId != audiobook.Id
                     // Loose books share a folder; this one is labelled as another edition or title.
                     || NamesAnotherAsin(candidate, identifierTokens)
-                    || LiesBesideSingleFileBook(candidate))
+                    || IsAnotherTitleBesideWholeBook(candidate))
                 {
                     continue;
                 }

@@ -156,7 +156,7 @@ public sealed class ManualImportCompanionImporterTests : BaseTests
         Directory.CreateDirectory(sourceDirectory);
         Directory.CreateDirectory(destinationDirectory);
         var selectedSource = Path.Join(sourceDirectory, "book.m4b");
-        var companionSource = Path.Join(sourceDirectory, "bonus.m4b");
+        var companionSource = Path.Join(sourceDirectory, "book part 2.m4b");
         var selectedDestination = Path.Join(destinationDirectory, "book.m4b");
         await File.WriteAllTextAsync(selectedSource, "selected");
         await File.WriteAllTextAsync(companionSource, "companion");

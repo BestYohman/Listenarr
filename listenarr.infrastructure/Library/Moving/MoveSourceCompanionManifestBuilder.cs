@@ -84,22 +84,20 @@ internal static class MoveSourceCompanionManifestBuilder
                 "The audiobook companion source directory is temporarily unavailable.",
                 "The audiobook companion source directory changed while its move manifest was being created.");
 
-            var untracked = EnumerateUntrackedFiles(source.FullPath, tracked, sourceIdentity.Syntax).ToList();
-            var sharedFolder = !exclusive
-                || untracked.Count > 0 && BookCompanionFiles.FolderHoldsOtherBooks(
-                    source.FullPath,
-                    (await audiobookRepository.GetByIdSnapshotAsync(audiobookId, cancellationToken))?.Title,
-                    untracked,
-                    tracked,
-                    sourceIdentity.Semantics.Comparer);
+            var sharedFolder = !exclusive || await HoldsOtherBooksAsync(
+                audiobookId, source.FullPath, tracked, sourceIdentity.Semantics, audiobookRepository, cancellationToken);
             var entries = new List<MoveSourceManifestEntry>();
             await CaptureDirectoryAsync(
                 source,
                 source,
                 tracked,
-                // Another book may lie here too, so only files named after this book's own files go along.
-                path => !sharedFolder || BookCompanionFiles.IsNamedAfterBook(
-                    path, tracked, sourceIdentity.Semantics.Comparer),
+                // Another book may lie here too, so only files named after this book's own files go along, and
+                // folders without any of its files are not looked into.
+                (path, isDirectory) => !sharedFolder
+                    || (isDirectory
+                        ? tracked.Any(file => FileSystemPathIdentity.IsSameOrInside(
+                            file, path, sourceIdentity.Semantics))
+                        : BookCompanionFiles.IsNamedAfterBook(path, tracked, sourceIdentity.Semantics.Comparer)),
                 sourceIdentity.Semantics,
                 entries,
                 includeContentHashes,
@@ -143,6 +141,23 @@ internal static class MoveSourceCompanionManifestBuilder
         }
     }
 
+    private static async Task<bool> HoldsOtherBooksAsync(
+        int audiobookId,
+        string folder,
+        IReadOnlyCollection<string> tracked,
+        FileSystemPathSemantics semantics,
+        IAudiobookRepository audiobookRepository,
+        CancellationToken cancellationToken)
+    {
+        var untracked = EnumerateUntrackedFiles(
+            folder, tracked.ToHashSet(semantics.Comparer), semantics.Syntax).ToList();
+        // The title matters only beside an ebook, so a library move does not read every book again.
+        var title = untracked.Any(BookCompanionFiles.IsEbook)
+            ? (await audiobookRepository.GetByIdSnapshotAsync(audiobookId, cancellationToken))?.Title
+            : null;
+        return BookCompanionFiles.FolderHoldsOtherBooks(folder, title, untracked, tracked, semantics.Comparer);
+    }
+
     private static IEnumerable<string> EnumerateUntrackedFiles(
         string folder,
         IReadOnlySet<string> tracked,
@@ -164,7 +179,7 @@ internal static class MoveSourceCompanionManifestBuilder
         PinnedDirectoryCreation.PinnedDirectoryAnchor root,
         PinnedDirectoryCreation.PinnedDirectoryAnchor current,
         IReadOnlySet<string> trackedFilePaths,
-        Func<string, bool> belongsToBook,
+        Func<string, bool, bool> belongsToBook,
         FileSystemPathSemantics semantics,
         ICollection<MoveSourceManifestEntry> entries,
         bool includeContentHashes,
@@ -180,13 +195,20 @@ internal static class MoveSourceCompanionManifestBuilder
             cancellationToken.ThrowIfCancellationRequested();
             var entryPath = Path.Join(current.FullPath, entryName);
             var attributes = File.GetAttributes(entryPath);
+            var isDirectory = (attributes & FileAttributes.Directory) != 0;
+            var canonicalPath = FileSystemPathIdentity.Canonicalize(entryPath, semantics.Syntax);
+            if (!trackedFilePaths.Contains(canonicalPath) && !belongsToBook(canonicalPath, isDirectory))
+            {
+                continue;
+            }
+
             if ((attributes & FileAttributes.ReparsePoint) != 0)
             {
                 throw Conflict(
                     $"A linked or reparse-point entry exists in the audiobook companion tree: {entryName}");
             }
 
-            if ((attributes & FileAttributes.Directory) != 0)
+            if (isDirectory)
             {
                 using var child = current.OpenExistingChild(entryName);
                 var childContainsCompanion = await CaptureDirectoryAsync(
@@ -212,12 +234,7 @@ internal static class MoveSourceCompanionManifestBuilder
                 continue;
             }
 
-            var canonicalFilePath = FileSystemPathIdentity.Canonicalize(
-                entryPath,
-                semantics.Syntax);
-            if (trackedFilePaths.Contains(canonicalFilePath)
-                || FileUtils.IsAudioFile(canonicalFilePath)
-                || !belongsToBook(canonicalFilePath))
+            if (trackedFilePaths.Contains(canonicalPath) || FileUtils.IsAudioFile(canonicalPath))
             {
                 continue;
             }

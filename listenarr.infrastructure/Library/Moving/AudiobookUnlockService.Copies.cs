@@ -15,6 +15,7 @@ internal sealed partial class AudiobookUnlockService
         IReadOnlyCollection<string> elsewhere,
         long length,
         string? sha256,
+        bool homeMayDiffer,
         UnlockOutcome outcome,
         CancellationToken cancellationToken)
     {
@@ -25,24 +26,38 @@ internal sealed partial class AudiobookUnlockService
         {
             if (File.Exists(home))
             {
-                if (copies.Count > 0)
-                {
-                    await SortCopiesAsync(home, copies, length, sha256, outcome, cancellationToken);
-                }
-
+                await SortCopiesAsync(home, copies, length, sha256, homeMayDiffer, outcome, cancellationToken);
                 return;
             }
 
+            Exception? unreadable = null;
             foreach (var copy in copies)
             {
-                if (await MatchesAsync(copy, length, sha256, cancellationToken))
+                bool matches;
+                try
+                {
+                    matches = await MatchesAsync(copy, length, sha256, cancellationToken);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    unreadable = exception;
+                    continue;
+                }
+
+                if (matches)
                 {
                     await BringBackAsync(copy, home, cancellationToken);
                     outcome.Restored++;
                     copies.RemoveAll(path => !File.Exists(path));
-                    await SortCopiesAsync(home, copies, length, sha256, outcome, cancellationToken);
+                    await SortCopiesAsync(home, copies, length, sha256, homeMayDiffer, outcome, cancellationToken);
                     return;
                 }
+            }
+
+            if (unreadable != null)
+            {
+                // It may be the book, held by another program for a moment.
+                throw new IOException("A copy that may be the book could not be read.", unreadable);
             }
 
             outcome.Missing++;
@@ -58,34 +73,75 @@ internal sealed partial class AudiobookUnlockService
         }
     }
 
+    /// <summary>
+    /// The listed file is in its place, so nothing found here keeps the book locked: what cannot be read or
+    /// compared is named for the user to look at.
+    /// </summary>
     private async Task SortCopiesAsync(
         string home,
-        IEnumerable<string> copies,
+        IReadOnlyCollection<string> copies,
         long length,
         string? sha256,
+        bool homeMayDiffer,
         UnlockOutcome outcome,
         CancellationToken cancellationToken)
     {
-        // Without a recorded hash the listed file itself is the measure.
-        var expected = string.IsNullOrWhiteSpace(sha256) ? await HashAsync(home, cancellationToken) : sha256;
-        var homeIsSound = await MatchesAsync(home, length, expected, cancellationToken);
-        foreach (var copy in copies)
+        var expected = sha256;
+        var homeIsSound = false;
+        try
         {
-            if (homeIsSound && await MatchesAsync(copy, length, expected, cancellationToken))
+            // Without a copy to compare, reading the whole file again would only take time.
+            homeIsSound = new FileInfo(home).Length == length;
+            if (homeIsSound && copies.Count > 0)
             {
-                AddExisting(outcome.Left, [copy]);
-            }
-            else if (homeIsSound && await IsUnfinishedCopyAsync(home, copy, cancellationToken))
-            {
-                // Everything in it is also in the listed file. Left there, it would stop the next move.
-                File.Delete(copy);
-            }
-            else
-            {
-                AddExisting(outcome.Check, [copy]);
+                // Without a recorded hash the listed file itself is the measure.
+                var actual = await HashAsync(home, cancellationToken);
+                expected = string.IsNullOrWhiteSpace(sha256) ? actual : sha256;
+                homeIsSound = string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
             }
         }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            homeIsSound = homeMayDiffer = false;
+            LogUnreadable(exception, home);
+        }
+
+        if (!homeIsSound && !homeMayDiffer && !outcome.Doubtful.Contains(home, PathComparer))
+        {
+            outcome.Doubtful.Add(home);
+        }
+
+        foreach (var copy in copies)
+        {
+            try
+            {
+                if (homeIsSound && await MatchesAsync(copy, length, expected, cancellationToken))
+                {
+                    AddExisting(outcome.Left, [copy]);
+                    continue;
+                }
+
+                if (homeIsSound && await IsUnfinishedCopyAsync(home, copy, cancellationToken))
+                {
+                    // Everything in it is also in the listed file. Left there, it would stop the next move.
+                    File.Delete(copy);
+                    continue;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                LogUnreadable(exception, copy);
+            }
+
+            AddExisting(outcome.Check, [copy]);
+        }
     }
+
+    private void LogUnreadable(Exception exception, string path) =>
+        logger.LogWarning(
+            exception,
+            "Could not compare {File} while unlocking its audiobook",
+            LogRedaction.SanitizeFilePath(path));
 
     /// <summary>
     /// On one drive the file is renamed. From another drive it is copied, checked and only then given its

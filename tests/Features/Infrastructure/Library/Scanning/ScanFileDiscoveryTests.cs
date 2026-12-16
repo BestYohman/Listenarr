@@ -57,6 +57,26 @@ public sealed class ScanFileDiscoveryTests : BaseTests, IDisposable
         Assert.Equal(requested, Assert.Single(Discover(audiobook)));
     }
 
+    [Theory]
+    [InlineData("Mistborn 1.mp3", "Mistborn 2.mp3", "Mistborn 12.mp3")]
+    [InlineData("Mistborn.mp3", "Mistborn (2).mp3", "Mistborn - Part 3.mp3")]
+    [InlineData("Mistborn.mp3", "02 - Mistborn.mp3", "Epilogue.mp3")]
+    public void FindMatchingAudioFiles_NumberedPartsOfASeriesBook_AreAllReturned(params string[] names)
+    {
+        foreach (var name in names)
+        {
+            _ = CreateAudioFile("Brandon Sanderson", "Mistborn", name);
+        }
+
+        var audiobook = new AudiobookBuilder()
+            .WithTitle("Mistborn")
+            .WithAuthor("Brandon Sanderson")
+            .Build();
+        audiobook.SeriesNumber = "1";
+
+        Assert.Equal(names.Length, Discover(audiobook).Count);
+    }
+
     [Fact]
     public void FindMatchingAudioFiles_ChaptersWithTheirOwnNames_AreAllReturned()
     {

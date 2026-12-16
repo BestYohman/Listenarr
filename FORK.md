@@ -82,7 +82,8 @@ Books that lie loose in one folder, such as an author's folder, can each be impo
 
 Organize, Move, Import and Delete take a book's cover, notes and ebook along only when the folder holds
 nothing that may be another book. Untracked audio and archives always count as that. An ebook of another
-name counts too, unless the folder has the book's title in its name. Then:
+name counts too, unless it is the only one and the folder is named for the book, as in
+`Frank Herbert - Dune (1965)`. One PDF is taken to be the book's own. Then:
 
 - Move and Import take only files with the same name as the book, such as `Title.jpg` beside `Title.m4b`.
 - Organize leaves the others where they are.
