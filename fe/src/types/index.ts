@@ -169,6 +169,21 @@ export interface Download {
   audiobookId?: number
 }
 
+/** What the Updates section in Settings shows. */
+export interface ApplicationUpdateStatus {
+  currentVersion: string
+  currentBuild: number | null
+  latestBuild: number | null
+  releaseUrl: string | null
+  updateAvailable: boolean
+  canInstall: boolean
+  automatic: boolean
+  state: 'idle' | 'downloading' | 'waiting' | 'installing' | 'restarting'
+  message: string
+  isProblem: boolean
+  lastCheckedAt: string | null
+}
+
 export interface UpgradeSettings {
   recycleBinPaths: string[]
   recycleBinCleanupDays: number

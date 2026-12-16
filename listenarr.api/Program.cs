@@ -20,6 +20,13 @@ using Listenarr.Api.Startup;
 using Listenarr.Infrastructure.DependencyInjection;
 using Listenarr.Infrastructure.FileSystem;
 using Listenarr.Infrastructure.Realtime.DependencyInjection;
+using Listenarr.Infrastructure.SystemDiagnostics.Updates;
+
+// This comes first: the program's own files may still have to be put right.
+if (UpdateFinisher.TryRun(args))
+{
+    return;
+}
 
 var realtimeLogSink = RealtimeLoggingExtensions.CreateListenarrRealtimeLogSink();
 var bootstrapFileSystem = new LocalFileSystem();

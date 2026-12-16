@@ -8,6 +8,7 @@
  * (at your option) any later version.
  */
 using Listenarr.Infrastructure.HostedServices;
+using Listenarr.Infrastructure.SystemDiagnostics.Updates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -63,6 +64,7 @@ internal static class WorkerRegistrationExtensions
         AddHostedProcessor<ReplacedReleaseRecycler, IReplacedReleaseRecycler, ReplacedReleaseRecyclerService>(services);
 
         services.AddUnmatchedScanWorker();
+        services.AddHostedService<UpdateBackgroundService>();
         return services;
     }
 

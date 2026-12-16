@@ -15,6 +15,24 @@ It is a test build. Back up your books, and try it on copies of a few of them be
 
 ## Updating
 
+Listenarr updates itself. Once a day it looks at
+[this fork's releases](https://github.com/BestYohman/Listenarr/releases), and nowhere else. A new build is
+downloaded, checked against its published checksum, and installed when no books are being moved or imported.
+Listenarr then restarts by itself.
+
+- **Settings > General > Updates** shows the running build. You can check or install there at once, and turn
+  automatic updates off.
+- Your `config` folder and any files of your own next to the program stay as they are.
+- If the new build stops before it is ready, the old one is put back with the database as it was before the
+  update. That build is not tried again by itself.
+- The files of the build before stay in the `updates` folder next to the program. `updates/update.log` says
+  what happened.
+- Listenarr has to be allowed to write to its own folder, so do not keep it in `Program Files`.
+
+### Updating by hand
+
+Build 24 and earlier cannot update themselves, so this is needed once.
+
 1. Close Listenarr.
 2. Copy the `config` folder, next to `Listenarr.Api.exe`, somewhere safe.
 3. Unzip the new version over the folder that holds `Listenarr.Api.exe`, and replace the files.
@@ -23,10 +41,9 @@ It is a test build. Back up your books, and try it on copies of a few of them be
 The first two test builds had a folder inside the zip. If you used one of those, unzip into the folder
 where `Listenarr.Api.exe` is, not the one above it.
 
-The app never looks for new versions or installs them, so nothing replaces this build unless you do. Only
-use zips from [this fork's releases](https://github.com/BestYohman/Listenarr/releases). The original project's
-downloads and its Docker images (`ghcr.io/listenarrs/listenarr`, `therobbiedavis/listenarr`) do not have
-these changes. `UpdateMechanism` in `config/config.json` does nothing.
+Only use zips from this fork's releases. The original project's downloads and its Docker images
+(`ghcr.io/listenarrs/listenarr`, `therobbiedavis/listenarr`) do not have these changes. `UpdateMechanism` in
+`config/config.json` does nothing.
 
 ### After updating from build 6 or earlier
 
@@ -149,8 +166,12 @@ git fetch upstream
 git merge upstream/canary
 ```
 
-If upstream ever adds a way for the app to update itself, the test `ForkUpdateSourceTests` fails after the
-merge. Remove that feature, or point it at this fork's releases, before you publish a build.
+Every published build is installed by the copies that update themselves. A build is published when the first
+line of a commit message contains `[release]` and all its tests pass, including a real update on Windows. The
+lines under the first one become the release notes.
+
+If upstream ever adds an updater of its own, the test `ForkUpdateSourceTests` fails after the merge. Remove
+that feature before you publish a build, because it would put the original version over this one.
 
 When #752 or #1023 is merged upstream, take upstream's version of any conflict in those files first. If
 #1023 gets a new migration id, a database that already has its column is recognised at startup.

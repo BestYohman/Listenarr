@@ -8,6 +8,7 @@
  * (at your option) any later version.
  */
 using System.Net;
+using Listenarr.Infrastructure.SystemDiagnostics.Updates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -31,6 +32,14 @@ internal static class PlatformRegistrationExtensions
             .ConfigureHttpClient((provider, client) =>
                 client.Timeout = TimeSpan.FromSeconds(
                     provider.GetRequiredService<IOptions<ExternalRequestOptions>>().Value.TimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(CreateExternalHandler);
+        // A build is a large download, so each request sets a limit of its own.
+        services.AddHttpClient(ForkReleaseSource.HttpClientName)
+            .ConfigureHttpClient(client =>
+            {
+                client.Timeout = Timeout.InfiniteTimeSpan;
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Listenarr-Fork-Updates");
+            })
             .ConfigurePrimaryHttpMessageHandler(CreateExternalHandler);
         return services;
     }

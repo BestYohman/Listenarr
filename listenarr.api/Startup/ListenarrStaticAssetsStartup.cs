@@ -57,7 +57,7 @@ public static class ListenarrStaticAssetsStartup
         });
 
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(CreatePageOptions());
 
         var cacheImagesPath = Path.Join(app.Environment.ContentRootPath, "config", "cache", "images");
         if (fileSystem.DirectoryExists(cacheImagesPath))
@@ -71,4 +71,19 @@ public static class ListenarrStaticAssetsStartup
 
         return app;
     }
+
+    /// <summary>
+    /// The page names the scripts of one build, so a browser has to ask for it again each time. Otherwise it
+    /// could show the old page after an update.
+    /// </summary>
+    internal static StaticFileOptions CreatePageOptions() => new()
+    {
+        OnPrepareResponse = context =>
+        {
+            if (context.File.Name.Equals("index.html", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Context.Response.Headers.CacheControl = "no-cache";
+            }
+        }
+    };
 }

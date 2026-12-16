@@ -22,6 +22,7 @@ import type {
   DownloadClientConfiguration,
   ApplicationSettings,
   UpgradeSettings,
+  ApplicationUpdateStatus,
   ProwlarrImportConnectionSettings,
   Audiobook,
   AudiobookLockState,
@@ -872,6 +873,26 @@ class ApiService {
     // Otherwise send a test notification using the saved notification settings.
     return this.request<{ success: boolean; message: string }>('/notifications/test', {
       method: 'POST',
+    })
+  }
+
+  // New builds of this fork
+  async getUpdateStatus(): Promise<ApplicationUpdateStatus> {
+    return this.request<ApplicationUpdateStatus>('/system/updates')
+  }
+
+  async checkForUpdates(): Promise<ApplicationUpdateStatus> {
+    return this.request<ApplicationUpdateStatus>('/system/updates/check', { method: 'POST' })
+  }
+
+  async installUpdate(): Promise<ApplicationUpdateStatus> {
+    return this.request<ApplicationUpdateStatus>('/system/updates/install', { method: 'POST' })
+  }
+
+  async setAutomaticUpdates(automatic: boolean): Promise<ApplicationUpdateStatus> {
+    return this.request<ApplicationUpdateStatus>('/system/updates/automatic', {
+      method: 'PUT',
+      body: JSON.stringify({ automatic }),
     })
   }
 

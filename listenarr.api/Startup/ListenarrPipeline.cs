@@ -40,7 +40,7 @@ public static class ListenarrPipeline
         app.UseAuthorization();
         app.MapControllers();
         mapRealtimeHubs(app);
-        app.MapFallbackToFile("index.html");
+        app.MapFallbackToFile("index.html", ListenarrStaticAssetsStartup.CreatePageOptions());
 
         return app;
     }

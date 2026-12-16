@@ -1,11 +1,13 @@
 using System.Text.RegularExpressions;
+using Listenarr.Infrastructure.SystemDiagnostics.Updates;
 using Listenarr.Tests.Common;
 
 namespace Listenarr.Tests.Features.Architecture;
 
 /// <summary>
-/// Listenarr does not update itself. If a merge from the original project ever brings that in, it would
-/// fetch the original version and put it over this fork, so the build has to stop and say so first.
+/// Listenarr updates itself from this fork's releases only. If a merge from the original project ever brings
+/// an updater of its own, that would put the original version over this fork, so the build has to stop and
+/// say so first.
 /// </summary>
 [Trait("Name", "ForkUpdateSourceTests")]
 [Trait("Category", "Architecture")]
@@ -17,12 +19,14 @@ public sealed partial class ForkUpdateSourceTests : BaseTests
     private static readonly HashSet<string> SourceExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".cs", ".csproj", ".json", ".ts", ".vue" };
 
+    private const string UpdaterFile = "ForkReleaseSource.cs";
+
     // A setting that nothing acts on: it is only declared, written to new config files and typed.
     private static readonly HashSet<string> KnownUpdateSettingFiles =
         new(StringComparer.OrdinalIgnoreCase) { "StartupConfig.cs", "StartupConfigService.cs", "index.ts" };
 
     [Fact]
-    public void App_DoesNotLookForOrInstallNewVersions()
+    public void OnlyTheForksOwnUpdater_LooksForNewVersions()
     {
         var root = TestUtils.FindRepositoryRoot();
         var files = SourceFolders
@@ -35,6 +39,7 @@ public sealed partial class ForkUpdateSourceTests : BaseTests
         Assert.NotEmpty(files);
 
         var found = files
+            .Where(file => Path.GetFileName(file) != UpdaterFile)
             .Where(file => File.ReadAllText(file) is var text
                 && (UpdateSource().IsMatch(text)
                     || UpdateSetting().IsMatch(text) && !KnownUpdateSettingFiles.Contains(Path.GetFileName(file))))
@@ -46,6 +51,25 @@ public sealed partial class ForkUpdateSourceTests : BaseTests
             "These files may look for or install new versions. In this fork that must never use the original "
             + $"project's releases, see FORK.md: {string.Join(", ", found)}");
     }
+
+    [Fact]
+    public void TheUpdater_OnlyKnowsThisFork()
+    {
+        Assert.Equal("BestYohman/Listenarr", ForkReleaseSource.Repository);
+        Assert.StartsWith("https://github.com/BestYohman/Listenarr/", ForkReleaseSource.PageUrl(1), StringComparison.Ordinal);
+
+        var source = File.ReadAllText(Path.Join(
+            TestUtils.FindRepositoryRoot(),
+            "listenarr.infrastructure", "SystemDiagnostics", "Updates", UpdaterFile));
+        Assert.DoesNotContain("Listenarrs/", source, StringComparison.OrdinalIgnoreCase);
+        // Every address is made from the one constant above.
+        Assert.All(
+            AnyAddress().Matches(source).Select(match => match.Value),
+            address => Assert.Contains("{Repository}", address, StringComparison.Ordinal));
+    }
+
+    [GeneratedRegex(@"https?://[^\s""]+")]
+    private static partial Regex AnyAddress();
 
     [GeneratedRegex(
         @"api\.github\.com|github\.com/[^\s""'/]+/[^\s""'/]+/releases|releases/(?:latest|download)|ghcr\.io"

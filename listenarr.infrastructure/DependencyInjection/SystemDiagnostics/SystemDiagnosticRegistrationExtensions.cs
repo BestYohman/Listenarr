@@ -9,6 +9,7 @@
  */
 using Listenarr.Infrastructure.Persistence;
 using Listenarr.Infrastructure.Persistence.Repositories;
+using Listenarr.Infrastructure.SystemDiagnostics.Updates;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Listenarr.Infrastructure.DependencyInjection.SystemDiagnostics;
@@ -23,6 +24,14 @@ internal static class SystemDiagnosticRegistrationExtensions
         services.AddSingleton<IDiskSpaceProbe, DiskSpaceProbe>();
         services.AddScoped<ISystemService, SystemService>();
         services.AddScoped<ISystemReadinessService, SystemReadinessService>();
+        services.AddSingleton(provider =>
+            UpdateEnvironment.Detect(provider.GetRequiredService<IHostEnvironment>()));
+        services.AddSingleton<IForkReleaseSource, ForkReleaseSource>();
+        services.AddSingleton<UpdateReadiness>();
+        services.AddSingleton<IUpdateInstaller, UpdateInstaller>();
+        services.AddSingleton<ApplicationUpdateService>();
+        services.AddSingleton<IApplicationUpdateService>(provider =>
+            provider.GetRequiredService<ApplicationUpdateService>());
         return services;
     }
 
