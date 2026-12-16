@@ -77,6 +77,21 @@ public sealed class ScanFileDiscoveryTests : BaseTests, IDisposable
         Assert.Equal(names.Length, Discover(audiobook).Count);
     }
 
+    [Theory]
+    [InlineData("Mistborn 2 - The Well of Ascension.m4b")]
+    [InlineData("Mistborn 2.m4b")]
+    public void FindMatchingAudioFiles_NextBookOfASeries_IsNotTaken(string other)
+    {
+        var requested = CreateAudioFile("Brandon Sanderson", "Mistborn", "Mistborn.m4b");
+        _ = CreateAudioFile("Brandon Sanderson", "Mistborn", other);
+        var audiobook = new AudiobookBuilder()
+            .WithTitle("Mistborn")
+            .WithAuthor("Brandon Sanderson")
+            .Build();
+
+        Assert.Equal(requested, Assert.Single(Discover(audiobook)));
+    }
+
     [Fact]
     public void FindMatchingAudioFiles_ChaptersWithTheirOwnNames_AreAllReturned()
     {

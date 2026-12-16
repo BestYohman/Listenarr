@@ -25,8 +25,9 @@ internal static partial class ScanFileDiscovery
     }
 
     /// <summary>
-    /// Whether a file's name is a title of its own. A part is not: "Dune 2", "Dune - Part 2", "02 - Dune",
-    /// or a name without any title, such as "Chapter 3".
+    /// Whether a file's name is a title of its own. A part is not: "Dune - Part 2", "Dune 02", "02 - Dune",
+    /// or a name without any title, such as "Chapter 3". "Dune 2 - Dune Messiah" is one, and so is
+    /// "Dune 2.m4b": beside a whole book in that format it is the second book rather than a second part.
     /// </summary>
     private static bool HasAnotherTitle(string candidate, IReadOnlySet<string> titleTokens)
     {
@@ -35,10 +36,18 @@ internal static partial class ScanFileDiscovery
         return withoutPartNumber.Length > 0
             && !titleTokens.Contains(name)
             && !titleTokens.Contains(withoutPartNumber)
-            && !titleTokens.Any(title => IsPartName(name, title) || IsPartName(withoutPartNumber, title));
+            && !titleTokens.Any(title => IsPartName(name, title, Path.GetExtension(candidate)));
     }
 
-    private static bool IsPartName(string name, string title) =>
-        name.StartsWith(title + " ", StringComparison.Ordinal)
-        && Regex.IsMatch(name[(title.Length + 1)..], @"^(?:(?:part|pt|track|chapter|ch|disc|disk|cd|side)\b|\d)");
+    private static bool IsPartName(string name, string title, string extension)
+    {
+        if (!name.StartsWith(title + " ", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var rest = name[(title.Length + 1)..];
+        return Regex.IsMatch(rest, @"^(?:(?:part|pt|track|chapter|ch|disc|disk|cd|side|of)\b ?|\d+\b ?)+$")
+            && !(extension.Equals(".m4b", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(rest, @"^[1-9]\d*$"));
+    }
 }

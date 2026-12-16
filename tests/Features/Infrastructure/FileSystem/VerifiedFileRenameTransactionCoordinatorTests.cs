@@ -604,6 +604,35 @@ public sealed class VerifiedFileRenameTransactionCoordinatorTests : BaseTests
     }
 
     [Fact]
+    public async Task CompleteSourceRetirementAsync_OldFileAlreadyGone_DoesNotLockTheBook()
+    {
+        var scenario = await CreateScenarioAsync();
+        var preparation = await CreateCoordinator().PrepareAsync(
+            scenario.Source,
+            scenario.Destination,
+            scenario.OperationId,
+            scenario.BatchId,
+            scenario.Manifest,
+            scenario.Audiobook.Id,
+            scenario.AudiobookFile.Id,
+            scenario.SourceProof);
+        Assert.True(preparation.Success, preparation.Error);
+        await SetJournalStateAsync(
+            scenario.OperationId,
+            VerifiedFileRenameState.OwnerMetadataReconciled);
+        File.Delete(scenario.Source);
+
+        Assert.NotEqual(
+            VerifiedFileRenameRetirementOutcome.NeedsAttention,
+            await preparation.Lease!.CompleteSourceRetirementAsync());
+        await preparation.Lease.DisposeAsync();
+        Assert.True(File.Exists(scenario.Destination));
+        Assert.NotEqual(
+            VerifiedFileRenameState.NeedsAttention,
+            (await GetJournalAsync(scenario.OperationId)).State);
+    }
+
+    [Fact]
     public async Task CompleteSourceRetirementAsync_StorageContractChanged_RetainsSourceTerminally()
     {
         var scenario = await CreateScenarioAsync();

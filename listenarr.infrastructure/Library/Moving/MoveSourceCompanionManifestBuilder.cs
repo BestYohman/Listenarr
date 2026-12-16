@@ -84,8 +84,11 @@ internal static class MoveSourceCompanionManifestBuilder
                 "The audiobook companion source directory is temporarily unavailable.",
                 "The audiobook companion source directory changed while its move manifest was being created.");
 
-            var sharedFolder = !exclusive || await HoldsOtherBooksAsync(
-                audiobookId, source.FullPath, tracked, sourceIdentity.Semantics, audiobookRepository, cancellationToken);
+            var comparer = sourceIdentity.Semantics.Comparer;
+            var (sharedFolder, title) = exclusive
+                ? await InspectFolderAsync(
+                    audiobookId, source.FullPath, tracked, sourceIdentity.Semantics, audiobookRepository, cancellationToken)
+                : (true, null);
             var entries = new List<MoveSourceManifestEntry>();
             await CaptureDirectoryAsync(
                 source,
@@ -93,11 +96,14 @@ internal static class MoveSourceCompanionManifestBuilder
                 tracked,
                 // Another book may lie here too, so only files named after this book's own files go along, and
                 // folders without any of its files are not looked into.
-                (path, isDirectory) => !sharedFolder
-                    || (isDirectory
-                        ? tracked.Any(file => FileSystemPathIdentity.IsSameOrInside(
-                            file, path, sourceIdentity.Semantics))
-                        : BookCompanionFiles.IsNamedAfterBook(path, tracked, sourceIdentity.Semantics.Comparer)),
+                (path, isDirectory) => (sharedFolder, isDirectory) switch
+                {
+                    (false, true) => true,
+                    (false, false) => !BookCompanionFiles.StaysBehind(path, source.FullPath, title, tracked, comparer),
+                    (true, true) => tracked.Any(file => FileSystemPathIdentity.IsSameOrInside(
+                        file, path, sourceIdentity.Semantics)),
+                    (true, false) => BookCompanionFiles.IsNamedAfterBook(path, tracked, comparer)
+                },
                 sourceIdentity.Semantics,
                 entries,
                 includeContentHashes,
@@ -141,7 +147,7 @@ internal static class MoveSourceCompanionManifestBuilder
         }
     }
 
-    private static async Task<bool> HoldsOtherBooksAsync(
+    private static async Task<(bool HoldsOtherBooks, string? Title)> InspectFolderAsync(
         int audiobookId,
         string folder,
         IReadOnlyCollection<string> tracked,
@@ -155,7 +161,7 @@ internal static class MoveSourceCompanionManifestBuilder
         var title = untracked.Any(BookCompanionFiles.IsEbook)
             ? (await audiobookRepository.GetByIdSnapshotAsync(audiobookId, cancellationToken))?.Title
             : null;
-        return BookCompanionFiles.FolderHoldsOtherBooks(folder, title, untracked, tracked, semantics.Comparer);
+        return (BookCompanionFiles.FolderHoldsOtherBooks(folder, title, untracked, tracked, semantics.Comparer), title);
     }
 
     private static IEnumerable<string> EnumerateUntrackedFiles(

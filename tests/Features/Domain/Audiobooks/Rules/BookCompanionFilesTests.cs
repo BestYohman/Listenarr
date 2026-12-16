@@ -34,7 +34,7 @@ public sealed class BookCompanionFilesTests : BaseTests
     [InlineData("Dune", false, "Dune.epub", "Dune.mobi")]
     [InlineData("Dune Saga", true, "Dune Messiah.epub")]
     [InlineData("Frank Herbert", false, "Guide.pdf", "cover.jpg")]
-    [InlineData("Frank Herbert", true, "Guide.pdf", "Cooking.pdf")]
+    [InlineData("Frank Herbert", false, "Guide.pdf", "Cooking.pdf")]
     [InlineData("Frank Herbert", false, "Frank Herbert.epub")]
     [InlineData("Dune", true, "Other.m4b")]
     [InlineData("Dunes", true, "Whatever.epub")]
@@ -46,6 +46,15 @@ public sealed class BookCompanionFilesTests : BaseTests
             names.Select(name => Path.Join(folder, name)),
             [Path.Join(folder, "Dune.m4b")],
             StringComparer.Ordinal));
+
+    [Theory]
+    [InlineData("Frank Herbert", "Dune Messiah.pdf", true)]
+    [InlineData("Frank Herbert", "Dune.pdf", false)]
+    [InlineData("Frank Herbert", "cover.jpg", false)]
+    [InlineData("Dune (1965)", "Map.pdf", false)]
+    public void StaysBehind_AnotherPdfOutsideAFolderForTheBook(string folder, string name, bool expected) =>
+        Assert.Equal(expected, BookCompanionFiles.StaysBehind(
+            Path.Join(folder, name), folder, "Dune", [Path.Join(folder, "Dune.m4b")], StringComparer.Ordinal));
 
     [Theory]
     [InlineData("Title.jpg", true)]

@@ -74,8 +74,8 @@ async function refresh() {
     const state = await apiService.getAudiobookLock(id)
     if (id !== props.audiobookId) return
     lock.value = state
-    // Locked again after an unlock: what that unlock said, and the copies it found, no longer hold.
-    if (state.locked && result.value?.unlocked) result.value = null
+    // Locked again after an unlock, or free after a failed one: what that answer said no longer holds.
+    if (result.value?.unlocked === state.locked) result.value = null
   } catch (error) {
     logger.debug('Could not read whether the book is locked', error)
   }

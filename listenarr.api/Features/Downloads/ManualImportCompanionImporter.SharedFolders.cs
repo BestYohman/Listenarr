@@ -40,7 +40,10 @@ public sealed partial class ManualImportCompanionImporter
         var companions = beside.Where(file => !FileUtils.IsBlacklistedFile(file, importBlacklist)).ToList();
         if (!IsSharedWithOtherBooks(directory, title, selectedSourceFiles, matchingAudio, semantics))
         {
-            return companions;
+            return companions
+                .Where(file => !BookCompanionFiles.StaysBehind(
+                    file, directory, title, selectedSourceFiles, semantics.Comparer))
+                .ToList();
         }
 
         _logger.LogInformation(

@@ -83,8 +83,7 @@ namespace Listenarr.Domain.Audiobooks.Rules
         /// <summary>
         /// Whether the files around a book include something that may be another book: untracked audio, an
         /// archive, or an ebook of another name. One ebook of another name is the book's own in a folder that
-        /// is named for the book. PDFs often come with an audiobook under a name of their own, so only several
-        /// of them, in a folder with another name, count.
+        /// is named for the book. A PDF says nothing either way, see <see cref="StaysBehind"/>.
         /// </summary>
         public static bool FolderHoldsOtherBooks(
             string folder,
@@ -99,13 +98,26 @@ namespace Listenarr.Domain.Audiobooks.Rules
                 return true;
             }
 
-            var documents = untracked.Where(IsEbook).ToLookup(IsPdf);
-            var folderIsTheBooks = IsNamedFor(folder, title);
-            bool HasAnotherName(string path) => !IsEbookOfBook(path, title, bookFiles, comparer);
-            var ebooks = documents[false].ToList();
-            return ebooks.Any(HasAnotherName) && !(folderIsTheBooks && CountNames(ebooks) == 1)
-                || !folderIsTheBooks && CountNames(documents[true].Where(HasAnotherName)) > 1;
+            var ebooks = untracked.Where(path => IsEbook(path) && !IsPdf(path)).ToList();
+            return ebooks.Any(path => !IsEbookOfBook(path, title, bookFiles, comparer))
+                && !(IsNamedFor(folder, title) && CountNames(ebooks) == 1);
         }
+
+        /// <summary>
+        /// Whether a file stays where it is when the rest of a folder goes along with the book. PDFs often come
+        /// with an audiobook under a name of their own, but in a folder with another name, such as the
+        /// author's, one may just as well belong to another book.
+        /// </summary>
+        public static bool StaysBehind(
+            string path,
+            string folder,
+            string? title,
+            IReadOnlyCollection<string> bookFiles,
+            StringComparer comparer) =>
+            IsPdf(path)
+            && !IsSystemFile(path)
+            && !IsNamedFor(folder, title)
+            && !IsEbookOfBook(path, title, bookFiles, comparer);
 
         private static bool IsPdf(string path) =>
             Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);

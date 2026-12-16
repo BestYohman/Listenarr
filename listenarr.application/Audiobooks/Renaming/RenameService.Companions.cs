@@ -95,11 +95,12 @@ public partial class RenameService
         List<string> companions;
         try
         {
+            var bookFiles = result.RenamedFiles.Select(file => file.PreviousPath).OfType<string>().ToList();
             if (BookCompanionFiles.FolderHoldsOtherBooks(
                 previous,
                 audiobook.Title,
                 _fileSystem.EnumerateFiles(previous, "*", SearchOption.AllDirectories),
-                result.RenamedFiles.Select(file => file.PreviousPath).OfType<string>().ToList(),
+                bookFiles,
                 semantics.Comparer))
             {
                 // Audio, a container that may carry audio (.mp4), an archive or another book's ebook is
@@ -112,6 +113,8 @@ public partial class RenameService
                 .EnumerateFiles(previous, "*", SearchOption.TopDirectoryOnly)
                 .Where(file => !Path.GetFileName(file).StartsWith('.'))
                 .Where(file => !FileUtils.IsBlacklistedFile(file, settings.ImportBlacklistExtensions))
+                .Where(file => !BookCompanionFiles.StaysBehind(
+                    file, previous, audiobook.Title, bookFiles, semantics.Comparer))
                 .ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

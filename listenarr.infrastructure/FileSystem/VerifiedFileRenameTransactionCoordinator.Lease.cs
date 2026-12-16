@@ -7,10 +7,11 @@ public sealed partial class VerifiedFileRenameTransactionCoordinator
     private const int RollbackAttempts = 6;
 
     private static bool IsFileInUse(Exception exception) =>
-        exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
-        // With the file or its drive gone, waiting does not help.
-        && exception is not (FileNotFoundException or DirectoryNotFoundException or DriveNotFoundException)
-        && exception is not System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 };
+        exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception;
+
+    private static bool IsGone(Exception exception) =>
+        exception is FileNotFoundException or DirectoryNotFoundException or DriveNotFoundException
+            or System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 };
 
     // A batch keeps only observations. Reopened mutation handles live for one
     // rollback/retirement call, including quarantine and restoration on failure.
@@ -102,7 +103,8 @@ public sealed partial class VerifiedFileRenameTransactionCoordinator
                         await using var active = OpenActive();
                         return await active.RollBackAsync(cancellationToken);
                     }
-                    catch (Exception exception) when (attempt < RollbackAttempts && IsFileInUse(exception))
+                    catch (Exception exception) when (
+                        attempt < RollbackAttempts && IsFileInUse(exception) && !IsGone(exception))
                     {
                         // A scanner or a player often lets go within moments.
                         await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), CancellationToken.None);
