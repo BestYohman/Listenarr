@@ -57,15 +57,17 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     [Fact]
     public async Task SearchAsync_NothingFound_AsksAgainWithoutWordsWrittenInDifferentWays()
     {
-        var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json("""{"items":[],"nextBefore":null}"""));
+        var other = AbookLinkTestSite.Release(2, "Someone Else - Poetic Justice", "Someone Else", "Poetic Justice");
+        var wanted = AbookLinkTestSite.Release(1, "J. R. Ross - Hawk's Justice", "J. R. Ross", "Hawk's Justice");
+        var site = new AbookLinkTestSite(url => AbookLinkTestSite.Json(
+            url.EndsWith("&q=Justice", StringComparison.Ordinal) ? $$"""{"items":[{{other}},{{wanted}}]}"""
+            : url.Contains("/books?", StringComparison.Ordinal) ? """{"items":[]}"""
+            : url.EndsWith("/1", StringComparison.Ordinal) ? wanted : other));
 
-        Assert.Empty(await CreateProvider(site).SearchAsync(_indexer, "Hawks Justice J R Ross"));
-        Assert.Equal(2, site.Requests.Count);
-        Assert.EndsWith("q=Hawks%20Justice%20J%20R%20Ross", site.Requests[0], StringComparison.Ordinal);
+        var results = await CreateProvider(site).SearchAsync(_indexer, "Hawks Justice JR Ross");
 
-        site.Requests.Clear();
-        Assert.Empty(await CreateProvider(site).SearchAsync(_indexer, "Secrets Like Ours ST Ashman"));
-        Assert.EndsWith("q=Like%20Ashman", site.Requests[1], StringComparison.Ordinal);
+        Assert.EndsWith("&q=Hawks%20Justice%20JR%20Ross", site.Requests[0], StringComparison.Ordinal);
+        Assert.Equal(["J. R. Ross - Hawk's Justice", "Someone Else - Poetic Justice"], results.Select(result => result.Title));
     }
 
     [Fact]

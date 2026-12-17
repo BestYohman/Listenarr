@@ -103,6 +103,8 @@ namespace Listenarr.Tests.Features.Application.Downloads.Submission
             _services.AddSingleton(resolver.Object);
             Init();
             await InitData();
+            // The first book already has a download under way.
+            var book = await CreateAudiobook();
             var downloads = (await _downloadRepository.GetAllAsync()).Count;
             var release = new SearchResult
             {
@@ -114,10 +116,10 @@ namespace Listenarr.Tests.Features.Application.Downloads.Submission
             };
 
             await Assert.ThrowsAsync<ReleaseUnavailableException>(() => _provider.GetRequiredService<DownloadService>()
-                .SendToDownloadClientAsync(release, _client.Id, _audiobook.Id));
+                .SendToDownloadClientAsync(release, _client.Id, book.Id));
 
             var blocked = Assert.Single(await _provider.GetRequiredService<IBlocklistService>()
-                .GetForAudiobookAsync(_audiobook.Id));
+                .GetForAudiobookAsync(book.Id));
             Assert.Equal(ReleaseIdentity.For(release), blocked.ReleaseIdentifier);
             Assert.Equal(downloads, (await _downloadRepository.GetAllAsync()).Count);
         }

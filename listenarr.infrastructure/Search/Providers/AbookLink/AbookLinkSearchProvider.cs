@@ -82,10 +82,18 @@ public sealed class AbookLinkSearchProvider(
         var reliable = words
             .Where(word => word.Length > 2 && !word.EndsWith('s') && !word.EndsWith('S'))
             .ToArray();
-        return reliable.Length >= 2 && reliable.Length < words.Length
-            ? await client.SearchAsync(indexer.ApiKey, string.Join(' ', reliable), CancellationToken.None)
-            : found;
+        if (reliable.Length == words.Length || !reliable.Any(word => word.Length > 3))
+        {
+            return found;
+        }
+
+        // Fewer words find more books, and only the first ones get their size looked up.
+        return [.. (await client.SearchAsync(indexer.ApiKey, string.Join(' ', reliable), CancellationToken.None))
+            .OrderByDescending(release => words.Count(word =>
+                Letters(release.Subject).Contains(word, StringComparison.OrdinalIgnoreCase)))];
     }
+
+    private static string Letters(string? text) => string.Concat((text ?? string.Empty).Where(char.IsLetterOrDigit));
 
     /// <summary>A release without its details is still useful, so a failure only ends the asking.</summary>
     private async Task<(AbookLinkRelease Release, bool KeepAsking)> AddDetailsAsync(Indexer indexer, AbookLinkRelease release)
