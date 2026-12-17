@@ -1643,10 +1643,7 @@ async function addRestOfSeries() {
   if (seriesChoice.value.scope === 'book') return
   isAddingSeries.value = true
   try {
-    const outcome = await addSeries(
-      seriesChoice.value,
-      options.value.qualityProfileId ?? undefined,
-    )
+    const outcome = await addSeries(seriesChoice.value, options.value.qualityProfileId ?? undefined)
     if (outcome?.ok) toast.success(outcome.title, outcome.message)
     else if (outcome) toast.warning(outcome.title, outcome.message)
   } finally {

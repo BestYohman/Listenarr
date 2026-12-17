@@ -131,7 +131,8 @@ watch(
 const help = computed(() => {
   if (choice.value.scope === 'book') {
     const monitored = seriesList.value.find((series) => monitoredNames.value.has(series.name))
-    if (monitored) return `"${monitored.name}" is already monitored. Its books are added by themselves.`
+    if (monitored)
+      return `"${monitored.name}" is already monitored. Its books are added by themselves.`
     return seriesList.value
       .map(({ name, number }) => (number ? `Book ${number} of "${name}".` : `Part of "${name}".`))
       .join(' ')
