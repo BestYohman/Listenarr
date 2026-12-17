@@ -1,4 +1,3 @@
-using Listenarr.Application.Search.Scoring;
 using Listenarr.Application.Search.Upgrades;
 using Microsoft.Extensions.Logging;
 

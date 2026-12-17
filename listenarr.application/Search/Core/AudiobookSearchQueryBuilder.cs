@@ -84,7 +84,7 @@ public static class AudiobookSearchQueryBuilder
 
         var parts = new List<string>();
 
-        var queryTitle = BuildQueryTitle(audiobook);
+        var queryTitle = BuildTitleForSeries(audiobook);
         if (!string.IsNullOrEmpty(queryTitle))
         {
             parts.Add(queryTitle);
@@ -100,7 +100,7 @@ public static class AudiobookSearchQueryBuilder
     }
 
     /// <summary>The query title, without a ", Book 1" that only repeats the place in the series.</summary>
-    public static string BuildQueryTitle(Audiobook audiobook)
+    public static string BuildTitleForSeries(Audiobook audiobook)
     {
         var positions = (audiobook.SeriesMemberships ?? []).Select(membership => membership.SeriesNumber)
             .Append(audiobook.SeriesNumber);
@@ -114,7 +114,7 @@ public static class AudiobookSearchQueryBuilder
     /// </summary>
     public static string BuildTitleOnly(Audiobook audiobook)
     {
-        var title = BuildQueryTitle(audiobook);
+        var title = BuildTitleForSeries(audiobook);
         var words = title.Split(' ');
         var plain = words
             .Where(word => word.IndexOfAny(['\'', '\u2019']) < 0
