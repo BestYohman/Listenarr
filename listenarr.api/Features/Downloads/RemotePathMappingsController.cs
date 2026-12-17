@@ -32,6 +32,11 @@ public class RemotePathMappingsController(
     IDownloadClientConfigurationRepository downloadClientConfigurationRepository,
     ILogger<RemotePathMappingsController> logger) : ControllerBase
 {
+    private const string InvalidMapping =
+        "Remote path mapping is invalid for this host. The local path has to be a full path on the computer "
+        + @"Listenarr runs on, such as D:\Downloads, \\server\share or /downloads. The remote path has to be a full "
+        + "path on the download client's computer.";
+
     /// <summary>
     /// Get all remote path mappings.
     /// </summary>
@@ -130,7 +135,7 @@ public class RemotePathMappingsController(
         catch (ArgumentException ex)
         {
             logger.LogWarning(ex, "Rejected invalid remote path mapping");
-            return BadRequest(new { error = "Remote path mapping is invalid for this host." });
+            return BadRequest(new { error = InvalidMapping });
         }
         catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
         {
@@ -181,7 +186,7 @@ public class RemotePathMappingsController(
         catch (ArgumentException ex)
         {
             logger.LogWarning(ex, "Rejected invalid remote path mapping {MappingId}", id);
-            return BadRequest(new { error = "Remote path mapping is invalid for this host." });
+            return BadRequest(new { error = InvalidMapping });
         }
         catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
         {

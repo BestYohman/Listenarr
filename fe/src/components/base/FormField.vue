@@ -23,7 +23,7 @@
     </label>
     <slot />
     <small v-if="help" class="help-text">{{ help }}</small>
-    <small v-if="error" class="error-text">{{ error }}</small>
+    <small v-if="error" class="error-text" role="alert">{{ error }}</small>
   </div>
 </template>
 

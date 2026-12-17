@@ -52,6 +52,7 @@
                   id="download-client"
                   v-model="formData.downloadClientId"
                   class="form-control"
+                  required
                 >
                   <option v-for="c in downloadClients" :key="c.id" :value="c.id">
                     {{ c.name }}
@@ -81,10 +82,12 @@
                 id="local-path"
                 label="Local Path"
                 help="Path as seen by Listenarr (on this system where Listenarr is running)"
+                :error="localPathError"
                 required
               >
                 <FolderBrowser
                   v-model="formData.localPath"
+                  input-id="local-path"
                   :inline="true"
                   @open-modal="showBrowser = true"
                 />
@@ -146,11 +149,13 @@ const formData = ref({
 })
 
 const showBrowser = ref(false)
+const localPathError = ref('')
 
-// Watch for prop changes to populate form data
+// Fill the form each time it opens, so a new mapping does not start with what was entered before
 watch(
-  () => props.editingMapping,
-  (newMapping) => {
+  [() => props.editingMapping, () => props.visible],
+  ([newMapping]) => {
+    localPathError.value = ''
     if (newMapping) {
       formData.value = {
         name: newMapping.name || '',
@@ -171,7 +176,16 @@ watch(
   { immediate: true },
 )
 
+watch(
+  () => formData.value.localPath,
+  () => (localPathError.value = ''),
+)
+
 const handleSubmit = () => {
+  if (!formData.value.localPath?.trim()) {
+    localPathError.value = 'Enter or choose the folder where Listenarr finds these downloads.'
+    return
+  }
   emit('save', formData.value)
 }
 

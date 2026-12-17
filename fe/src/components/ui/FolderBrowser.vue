@@ -43,12 +43,14 @@
   >
     <div v-if="showInput" class="browser-input-group">
       <input
+        :id="inputId"
         v-model="localPath"
         class="browser-input form-input"
         type="text"
         placeholder="Enter path..."
-        @keydown.enter.prevent="browseDirectory(localPath)"
-        aria-label="Path"
+        @change="useTypedPath"
+        @keydown.enter.prevent="browseTypedPath"
+        :aria-label="inputId ? undefined : 'Path'"
       />
       <button
         type="button"
@@ -61,8 +63,10 @@
       </button>
     </div>
 
-    <div v-if="validationMessage" :class="['validation-message', isValid ? 'success' : 'error']">
-      <span>{{ validationMessage }}</span>
+    <div role="status">
+      <div v-if="validationMessage" :class="['validation-message', isValid ? 'success' : 'error']">
+        <span>{{ validationMessage }}</span>
+      </div>
     </div>
 
     <div v-if="isOpen" class="browser-content" role="region">
@@ -207,6 +211,8 @@ const props = defineProps({
   // When embedded inside a modal, you may want to hide the browser's internal header
   showHeader: { type: Boolean, default: true },
   useInnerCard: { type: Boolean, default: true },
+  /** ID of the path input, for a label outside this component. */
+  inputId: { type: String, required: false },
 })
 
 const { showInput } = props
@@ -278,6 +284,20 @@ const breadcrumbs = computed(() => {
   return crumbs
 })
 
+/** A typed path counts as chosen once the field is left. Inside a modal, its Select button decides. */
+function useTypedPath() {
+  const typed = localPath.value.trim()
+  localPath.value = typed
+  if (props.inline && props.autoSelect && typed !== (props.modelValue ?? '')) {
+    emit('update:modelValue', typed)
+  }
+}
+
+function browseTypedPath() {
+  useTypedPath()
+  browseDirectory(localPath.value)
+}
+
 async function browseDirectory(path?: string) {
   isLoading.value = true
   validationMessage.value = ''
@@ -289,7 +309,9 @@ async function browseDirectory(path?: string) {
     parentPath.value = r.parentPath ?? null
     const itemsRes = (r.items || []) as FileSystemItem[]
     items.value = itemsRes.filter((it) => (props.showFiles ? true : it.isDirectory))
-    localPath.value = currentPath.value || localPath.value
+    // The list of drives has a name ("Computer") but is no folder that could be chosen.
+    const isDriveList = !p && !/^([/\\]|[A-Za-z]:)/.test(r.currentPath ?? '')
+    localPath.value = isDriveList ? '' : currentPath.value || localPath.value
     // Validate path after browsing
     await validatePath()
   } catch {

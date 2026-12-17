@@ -339,9 +339,19 @@ const mappingToEdit = ref<RemotePathMapping | null>(null)
 const mappingToDelete = ref<RemotePathMapping | null>(null)
 
 // Functions
+const parseErrorBody = (error: unknown): unknown => {
+  const body = (error as { body?: unknown } | undefined)?.body
+  if (typeof body !== 'string' || !body) return undefined
+  try {
+    return JSON.parse(body)
+  } catch {
+    return undefined
+  }
+}
+
 const formatApiError = (error: unknown): string => {
   const e = error as { response?: { data?: unknown }; message?: unknown } | undefined
-  const data = e?.response?.data
+  const data = e?.response?.data ?? parseErrorBody(error)
   if (data) {
     if (typeof data === 'string') return data
     if (data && typeof data === 'object') {
@@ -556,7 +566,7 @@ const handleSaveMapping = async (
       component: 'DownloadClientsTab',
       operation: 'saveMapping',
     })
-    toast.error('Save failed', 'Failed to save mapping')
+    toast.error('The mapping was not saved', formatApiError(err))
   }
 }
 

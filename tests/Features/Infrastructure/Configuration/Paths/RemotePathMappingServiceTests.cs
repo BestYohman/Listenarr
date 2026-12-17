@@ -181,6 +181,22 @@ namespace Listenarr.Tests.Features.Infrastructure.Configuration.Paths
             Assert.Equal(Path.Join(localPath, "Author", "book.m4b"), translated);
         }
 
+        [WindowsFact]
+        public async Task CreateAsync_LinuxClientToWindowsShare_IsSavedAndUsed()
+        {
+            await remotePathMappingService.CreateAsync(new RemotePathMappingBuilder()
+                .WithDownloadClientConfiguration(client)
+                .WithRemotePath("/home/me/Download/AudioBooks")
+                .WithLocalPath(@"\\192.168.2.52\Download\AudioBooks")
+                .Build());
+
+            Assert.Equal(
+                @"\\192.168.2.52\Download\AudioBooks\Author\Book.m4b",
+                await remotePathMappingService.TranslatePathAsync(
+                    client,
+                    "/home/me/Download/AudioBooks/Author/Book.m4b"));
+        }
+
         [Fact]
         public async Task TranslatePathAsync_ForwardSlashDoubleRoot_IsAmbiguousAndNotMapped()
         {
