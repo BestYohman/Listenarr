@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -34,6 +35,8 @@ public sealed partial class UsenetPostFinder(
         (string Name, Func<HttpClient, string, CancellationToken, Task<List<Post>>> Search)[] sites =
             [("NZBIndex", SearchNzbIndexAsync), ("Binsearch", SearchBinsearchAsync)];
         var failed = new List<string>();
+        var answered = false;
+        var mayAnswerLater = false;
         using var client = clients.CreateClient(HttpClientName);
         foreach (var (name, search) in sites)
         {
@@ -53,6 +56,8 @@ public sealed partial class UsenetPostFinder(
                         return nzb;
                     }
                 }
+
+                answered = true;
             }
             catch (Exception exception) when (
                 exception is HttpRequestException or JsonException
@@ -62,10 +67,13 @@ public sealed partial class UsenetPostFinder(
                 logger.LogWarning("{Site} could not be searched: {Failure} {Status}",
                     name, exception.GetType().Name, (exception as HttpRequestException)?.StatusCode);
                 failed.Add(name);
+                // A site that turns apps away does so every time. Waiting for it would keep the book on this release.
+                mayAnswerLater |= (exception as HttpRequestException)?.StatusCode
+                    is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
             }
         }
 
-        return failed.Count == 0
+        return answered && !mayAnswerLater
             ? null
             : throw new DownloadClientSubmissionException(
                 $"The release was unlocked, but {string.Join(" and ", failed)} could not be searched for its files. Try again later.");

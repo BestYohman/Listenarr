@@ -87,6 +87,15 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
     }
 
     [Fact]
+    public async Task ResolveAsync_OneSiteRefusesApps_TheOtherDecides()
+    {
+        var site = CreateSite(nzbIndex: null, nzbIndexStatus: HttpStatusCode.Forbidden);
+
+        await Assert.ThrowsAsync<ReleaseUnavailableException>(() =>
+            CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ResolveAsync_DailyLimit_IsRemembered()
     {
         var site = new AbookLinkTestSite(_ =>
@@ -137,7 +146,11 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
         }));
     }
 
-    private static AbookLinkTestSite CreateSite(string? nzbIndex, string binsearch = "<html></html>", string download = "") =>
+    private static AbookLinkTestSite CreateSite(
+        string? nzbIndex,
+        string binsearch = "<html></html>",
+        string download = "",
+        HttpStatusCode nzbIndexStatus = HttpStatusCode.ServiceUnavailable) =>
         new(url => url switch
         {
             _ when url.StartsWith(AbookLinkClient.SiteUrl, StringComparison.Ordinal) => AbookLinkTestSite.Json(
@@ -150,7 +163,7 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
                     thanked = true
                 })),
             _ when url.StartsWith(NzbIndexSearch, StringComparison.Ordinal) => nzbIndex == null
-                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                ? new HttpResponseMessage(nzbIndexStatus)
                 : AbookLinkTestSite.Json(nzbIndex),
             _ when url.StartsWith(BinsearchSearch, StringComparison.Ordinal) => AbookLinkTestSite.Json(binsearch),
             _ => AbookLinkTestSite.Json(download)

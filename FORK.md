@@ -129,8 +129,8 @@ away, a book is only unlocked when all its listed files are there without it.
 ## Books from abook.link
 
 Members of abook.link can add it in Settings > Indexers. Choose **abook.link** as the implementation and
-enter an API key of the kind **Look up and unlock**, which you make on the site under Settings > Security >
-API keys. Use **Test** to check the key. Keys expire after a while; the list of indexers then says so.
+enter an API key of the kind **Look up and unlock**, which you make on your Security page there, under API
+keys. Use **Test** to check the key. Keys expire after a while; the list of indexers then says so.
 
 - A search only looks books up. A book is unlocked when Listenarr is about to download it. That thanks the
   poster in your name, and counts toward the site's daily limit. When the limit is reached, abook.link is

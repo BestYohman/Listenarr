@@ -30,7 +30,7 @@ internal sealed class AbookLinkTestSite(Func<string, HttpResponseMessage> respon
 
     public static HttpResponseMessage Error(HttpStatusCode status, string code, int? retryAfter = null)
     {
-        var response = Json($$$"""{"error":{"code":"{{{code}}}","message":"From the site","fields":{}}}""", status);
+        var response = Json($$$$"""{"error":{"code":"{{{{code}}}}","message":"From the site","fields":{}}}""", status);
         if (retryAfter is { } seconds)
         {
             response.Headers.RetryAfter = new(TimeSpan.FromSeconds(seconds));
