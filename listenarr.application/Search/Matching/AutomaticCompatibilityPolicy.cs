@@ -1,10 +1,13 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Listenarr.Application.Search.Matching;
 
 internal static class AutomaticCompatibilityPolicy
 {
     private static readonly IReadOnlyDictionary<string, string> LanguageNames = BuildLanguages();
+    private static readonly Regex NameSeparator = new(
+        @"\s*(?:,|;|&|/|\band\b)\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly HashSet<string> MissingLanguages = new(
         ["unknown", "unspecified", "und", "mul", "any", "all"], StringComparer.OrdinalIgnoreCase);
 
@@ -39,11 +42,31 @@ internal static class AutomaticCompatibilityPolicy
         }
         else if (identity.Status != BookIdentityStatus.ConfirmedIdentifier && labels.Any(e => e != "unabridged"))
             reasons.Add("edition_target_unresolved");
+        if (identity.Status != BookIdentityStatus.ConfirmedIdentifier && IsReadBySomeoneElse(target, candidate.Narrator))
+            reasons.Add("narrator_mismatch");
         return new(Array.AsReadOnly(reasons.Distinct().ToArray()))
         {
             Languages = Array.AsReadOnly(languages.ToArray()),
             Editions = Array.AsReadOnly(editions)
         };
+    }
+
+    /// <summary>Only when both name their narrators, and not one is the same. "Full Cast" names nobody.</summary>
+    private static bool IsReadBySomeoneElse(BookMatchContext target, string? narrators)
+    {
+        if (target.Narrators.Count == 0 || string.IsNullOrWhiteSpace(narrators) || narrators.Length > 1024) return false;
+        var names = NameSeparator.Split(narrators).Select(name => name.Trim()).Where(IdentityText.IsContributorName).ToArray();
+        return names.Length > 0
+            && names.All(name => name.Contains(' ') && !target.AnnotationCatalog.CollectiveCredits.Contains(name))
+            && !names.Any(name => target.Narrators.Any(known => SameReader(known, name)));
+    }
+
+    // "Cameron Beierle" and "Cameron R. Beierle" are one person: first and last name decide.
+    private static bool SameReader(string a, string b)
+    {
+        var (first, second) = (a.Split(' '), b.Split(' '));
+        return IdentityText.PersonEqual(a, b)
+            || IdentityText.PersonEqual(first[^1], second[^1]) && first[0][..1].Equals(second[0][..1], StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<string> LanguageValues(string? value) => string.IsNullOrWhiteSpace(value) ? [] :

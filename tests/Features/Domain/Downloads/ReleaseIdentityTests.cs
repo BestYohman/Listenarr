@@ -7,6 +7,16 @@ namespace Listenarr.Tests.Features.Domain.Downloads;
 public sealed class ReleaseIdentityTests : BaseTests
 {
     [Fact]
+    public void AbookLinkRelease_IsKnownByItsNumber_WhateverItsSize()
+    {
+        var known = ReleaseIdentity.For(null, "https://abook.link/d/113362", "A Book", 290_000_000);
+
+        Assert.Equal("abook:113362", known);
+        Assert.Equal(known, ReleaseIdentity.For(null, "https://abook.link/d/113362-a-book", "A Book", 0));
+        Assert.NotEqual(known, ReleaseIdentity.For(null, "https://abook.link/d/113363", "A Book", 290_000_000));
+    }
+
+    [Fact]
     public void For_PrefersTheInfoHash_SoOneReleaseIsOneIdentityAcrossIndexers()
     {
         var fromOneIndexer = ReleaseIdentity.For("ABCDEF", "https://a.example.com/x.torrent", "A Book", 100);

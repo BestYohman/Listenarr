@@ -24,6 +24,7 @@ public sealed partial class UsenetPostFinder(
 {
     public const string HttpClientName = "usenet-search";
     private const int MostDownloads = 3;
+    private const double GoodEnough = 0.98;
 
     private sealed record Post(string Url, long Size, bool Complete);
 
@@ -37,9 +38,11 @@ public sealed partial class UsenetPostFinder(
         var failed = new List<string>();
         var answered = false;
         var mayAnswerLater = false;
+        NzbDocument? best = null;
         using var client = clients.CreateClient(HttpClientName);
         foreach (var (name, search) in sites)
         {
+            var found = 0;
             try
             {
                 var posts = (await search(client, searchString, cancellationToken))
@@ -47,13 +50,19 @@ public sealed partial class UsenetPostFinder(
                     .OrderByDescending(post => post.Complete)
                     .ThenByDescending(post => post.Size)
                     .ToList();
-                logger.LogInformation("{Site} has {Count} posts for the release", name, posts.Count);
+                found = posts.Count;
+                logger.LogInformation("{Site} has {Count} posts for the release", name, found);
                 foreach (var post in posts.Take(MostDownloads))
                 {
                     var nzb = NzbDocument.TryRead(await client.GetByteArrayAsync(post.Url, cancellationToken));
-                    if (nzb?.Holds(searchString, expectedSize) == true)
+                    var holds = nzb?.Holds(searchString, expectedSize) == true;
+                    // Not the subject: it holds the search string.
+                    logger.LogInformation(
+                        "{Site} lists {Files} files of {Size} MB, {Completeness:P0} complete. Usable: {Usable}",
+                        name, nzb?.FileTotal ?? 0, (nzb?.Size ?? 0) >> 20, nzb?.Completeness ?? 0, holds);
+                    if (holds && nzb!.Completeness > (best?.Completeness ?? 0))
                     {
-                        return nzb;
+                        best = nzb;
                     }
                 }
 
@@ -68,15 +77,22 @@ public sealed partial class UsenetPostFinder(
                     name, exception.GetType().Name, (exception as HttpRequestException)?.StatusCode);
                 failed.Add(name);
                 // A site that turns apps away does so every time. Waiting for it would keep the book on this release.
-                mayAnswerLater |= (exception as HttpRequestException)?.StatusCode
+                // One that has the files but did not hand them over is asked again.
+                mayAnswerLater |= found > 0 || (exception as HttpRequestException)?.StatusCode
                     is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
+            }
+
+            if (best?.Completeness >= GoodEnough)
+            {
+                break;
             }
         }
 
-        return answered && !mayAnswerLater
+        // Recovery files can make up for some of what is missing, so the best there is gets its chance.
+        return best ?? (answered && !mayAnswerLater
             ? null
             : throw new DownloadClientSubmissionException(
-                $"The release was unlocked, but {string.Join(" and ", failed)} could not be searched for its files. Try again later.");
+                $"The release was unlocked, but {string.Join(" and ", failed)} could not be searched for its files. Try again later."));
     }
 
     private static async Task<List<Post>> SearchNzbIndexAsync(
@@ -87,7 +103,12 @@ public sealed partial class UsenetPostFinder(
         var answer = await client.GetFromJsonAsync<NzbIndexAnswer>(
             $"https://nzbindex.com/api/search?max=25&sort=sizedesc&q={Uri.EscapeDataString(searchString)}",
             cancellationToken);
-        return [.. (answer?.Data?.Content ?? [])
+        if (answer?.Data?.Content == null || answer.Error)
+        {
+            throw new JsonException("NZBIndex gave no list.");
+        }
+
+        return [.. answer.Data.Content
             .Where(post => Guid.TryParse(post.Id, out _))
             .Select(post => new Post($"https://nzbindex.com/api/download/{post.Id}.nzb", post.Size, post.Complete))];
     }
@@ -114,7 +135,10 @@ public sealed partial class UsenetPostFinder(
             }
         }
 
-        return posts;
+        // Its search box is on every page of results. Without it this is something else, such as a check for robots.
+        return posts.Count > 0 || page.DocumentNode.SelectSingleNode("//input[@name='q']") != null
+            ? posts
+            : throw new JsonException("Binsearch gave no list.");
     }
 
     private static long ReadSize(string text)
@@ -141,7 +165,7 @@ public sealed partial class UsenetPostFinder(
     [GeneratedRegex(@"(\d{1,6}(?:\.\d{1,3})?)\s?([KMGT])i?B", RegexOptions.IgnoreCase)]
     private static partial Regex SizeText();
 
-    private sealed record NzbIndexAnswer(NzbIndexData? Data);
+    private sealed record NzbIndexAnswer(NzbIndexData? Data, bool Error);
 
     private sealed record NzbIndexData(List<NzbIndexPost>? Content);
 

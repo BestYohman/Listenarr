@@ -41,7 +41,7 @@ namespace Listenarr.Infrastructure.HostedServices.Search
         // broadened results to titles that still match the book before grabbing.
         public string BuildTitleFallbackSearchQuery(Audiobook audiobook)
         {
-            return AudiobookSearchQueryBuilder.BuildQueryTitle(audiobook.Title);
+            return AudiobookSearchQueryBuilder.BuildTitleOnly(audiobook);
         }
 
         public bool IsTorrentResult(SearchResult result)

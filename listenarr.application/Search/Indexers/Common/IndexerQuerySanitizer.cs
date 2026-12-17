@@ -28,7 +28,7 @@ public static class IndexerQuerySanitizer
     {
         if (string.IsNullOrWhiteSpace(query)) return string.Empty;
 
-        const string forbidden = "*/\\<>:?|^~`$#%&+={}[]'\"!()";
+        const string forbidden = "*\\<>:?|^~`$#%&+={}[]'\"!()";
 
         var sb = new StringBuilder(query.Length);
         foreach (var ch in query)
@@ -43,7 +43,8 @@ public static class IndexerQuerySanitizer
             // indexers and avoids passing a bare "-token" through to any indexer or proxy that
             // interprets a leading '-' as a query operator. Dropping the hyphen instead would
             // wrongly join to "FullCast".
-            if (ch is '-' or '‐' or '‑' or '‒' or '–'
+            // A slash also stands between words or numbers ("11/22/63").
+            if (ch is '/' or '-' or '‐' or '‑' or '‒' or '–'
                 or '—' or '―' or '−')
             {
                 sb.Append(' ');

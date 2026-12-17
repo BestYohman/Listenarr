@@ -12,7 +12,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Search.Providers.AbookLink;
 public sealed class AbookLinkSearchProviderTests : BaseTests
 {
     private readonly Mock<IIndexerRepository> _indexers = new();
-    private readonly AbookLinkUnlockLimit _limit = new(TimeProvider.System);
+    private readonly AbookLinkPause _pause = new(TimeProvider.System);
     private readonly Indexer _indexer = new IndexerBuilder()
         .WithId(7)
         .WithName("abook.link")
@@ -77,7 +77,7 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
             .Select(id => AbookLinkTestSite.Release(id, $"Jim Ross - Book {id}", "Jim Ross", $"Book {id}")));
         var site = new AbookLinkTestSite(url => url.Contains("/books?", StringComparison.Ordinal)
             ? AbookLinkTestSite.Json($$"""{"items":[{{items}}]}""")
-            : AbookLinkTestSite.Error(HttpStatusCode.TooManyRequests, "rate_limited", 30));
+            : AbookLinkTestSite.Error(HttpStatusCode.TooManyRequests, "rate_pauseed", 30));
 
         var results = await CreateProvider(site).SearchAsync(_indexer, "Jim Ross");
 
@@ -103,7 +103,7 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     public async Task SearchAsync_NoUnlocksLeft_AsksNothing()
     {
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json("""{"items":[]}"""));
-        _limit.Reached(TimeSpan.FromHours(3));
+        _pause.UnlockLimitReached(TimeSpan.FromHours(3), "The limit is reached");
 
         Assert.Empty(await CreateProvider(site).SearchAsync(_indexer, "Jim Ross"));
 
@@ -117,7 +117,7 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     {
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json(answer));
 
-        var problem = await new AbookLinkClient(site.Clients).FindProblemAsync(AbookLinkTestSite.Key);
+        var problem = await new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)).FindProblemAsync(AbookLinkTestSite.Key);
 
         Assert.Equal("GET https://abook.link/api/abook/v1/capabilities", Assert.Single(site.Requests));
         if (expected == null)
@@ -135,11 +135,11 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     {
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json("{}"));
 
-        Assert.NotNull(await new AbookLinkClient(site.Clients).FindProblemAsync(" "));
-        Assert.NotNull(await new AbookLinkClient(site.Clients).FindProblemAsync("two words"));
+        Assert.NotNull(await new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)).FindProblemAsync(" "));
+        Assert.NotNull(await new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)).FindProblemAsync("two words"));
         Assert.Empty(site.Requests);
     }
 
     private AbookLinkSearchProvider CreateProvider(AbookLinkTestSite site) =>
-        new(new AbookLinkClient(site.Clients), _limit, _indexers.Object, NullLogger<AbookLinkSearchProvider>.Instance);
+        new(new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)), _pause, _indexers.Object, NullLogger<AbookLinkSearchProvider>.Instance);
 }

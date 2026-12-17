@@ -38,6 +38,7 @@ namespace Listenarr.Tests.Features.Application.Search.Indexers.Common
         // En dash / em dash / minus sign are treated the same way.
         [InlineData("Title – Subtitle", "Title Subtitle")]
         [InlineData("X—Men", "X Men")]
+        [InlineData("11/22/63", "11 22 63")]
         // Existing behaviour: forbidden operator characters are dropped, quotes removed,
         // whitespace collapsed.
         [InlineData("A&B+C", "ABC")]

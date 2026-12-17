@@ -17,6 +17,7 @@
  */
 
 using System.Text.RegularExpressions;
+using Listenarr.Application.Search.Matching;
 
 namespace Listenarr.Application.Search.Core;
 
@@ -83,7 +84,7 @@ public static class AudiobookSearchQueryBuilder
 
         var parts = new List<string>();
 
-        var queryTitle = BuildQueryTitle(audiobook.Title);
+        var queryTitle = BuildQueryTitle(audiobook);
         if (!string.IsNullOrEmpty(queryTitle))
         {
             parts.Add(queryTitle);
@@ -96,6 +97,30 @@ public static class AudiobookSearchQueryBuilder
         }
 
         return string.Join(" ", parts);
+    }
+
+    /// <summary>The query title, without a ", Book 1" that only repeats the place in the series.</summary>
+    public static string BuildQueryTitle(Audiobook audiobook)
+    {
+        var positions = (audiobook.SeriesMemberships ?? []).Select(membership => membership.SeriesNumber)
+            .Append(audiobook.SeriesNumber);
+        return ReferenceTitleVariants.WithoutBookNumber(BuildQueryTitle(audiobook.Title), positions);
+    }
+
+    /// <summary>
+    /// The query for a second try, without the author. Indexers differ in how they read "Don't", and names use
+    /// "and" or "&amp;" as they like, so such words are left out when enough others remain. What is found is still
+    /// compared with the book.
+    /// </summary>
+    public static string BuildTitleOnly(Audiobook audiobook)
+    {
+        var title = BuildQueryTitle(audiobook);
+        var words = title.Split(' ');
+        var plain = words
+            .Where(word => word.IndexOfAny(['\'', '\u2019']) < 0
+                && word != "&" && !word.Equals("and", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        return plain.Count(word => word.Length > 3) >= 2 ? string.Join(' ', plain) : title;
     }
 
     /// <summary>

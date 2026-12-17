@@ -17,7 +17,7 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
     private const string BinsearchSearch = "https://binsearch.info/search";
 
     private readonly List<string> _log = [];
-    private readonly AbookLinkUnlockLimit _limit = new(TimeProvider.System);
+    private readonly AbookLinkPause _pause = new(TimeProvider.System);
 
     [Fact]
     public async Task ResolveAsync_UnlocksFindsTheFilesAndPassesThePasswordOn()
@@ -83,6 +83,37 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
 
         Assert.Contains("NZBIndex", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(SearchString, exception.ToString(), StringComparison.Ordinal);
+
+        // The next book is not unlocked as long as its files cannot be found either.
+        site.Requests.Clear();
+        await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
+            CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
+        Assert.Empty(site.Requests);
+    }
+
+    [Theory]
+    [InlineData("""{"error":true,"errorMessage":"No"}""", "<html><input name='q'></html>")]
+    [InlineData("""{"data":{"content":[]}}""", "<html>Checking your browser</html>")]
+    public async Task ResolveAsync_AnswerThatIsNoList_DoesNotCountAsNotFound(string nzbIndex, string binsearch)
+    {
+        var site = CreateSite(nzbIndex, binsearch);
+
+        var exception = await Assert.ThrowsAnyAsync<DownloadClientSubmissionException>(() =>
+            CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
+
+        Assert.IsNotType<ReleaseUnavailableException>(exception);
+    }
+
+    [Fact]
+    public void NzbDocument_KnowsHowMuchOfThePostIsListed()
+    {
+        var part = NzbDocument.TryRead(Encoding.UTF8.GetBytes(Nzb(SearchString).Replace("[1/1]", "[3/4]", StringComparison.Ordinal)))!;
+        var recovery = NzbDocument.TryRead(Encoding.UTF8.GetBytes(Nzb(SearchString).Replace(".rar", ".par2", StringComparison.Ordinal)))!;
+
+        Assert.Equal(0.25, part.Completeness);
+        Assert.True(part.Holds(SearchString, 0));
+        Assert.False(recovery.Holds(SearchString, 0));
+        Assert.Equal(1, NzbDocument.TryRead(Encoding.UTF8.GetBytes(Nzb(SearchString)))!.Completeness);
     }
 
     [Fact]
@@ -98,14 +129,14 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
     public async Task ResolveAsync_DailyLimit_IsRemembered()
     {
         var site = new AbookLinkTestSite(_ =>
-            AbookLinkTestSite.Error(HttpStatusCode.TooManyRequests, "unlock_limit", 4 * 3600));
+            AbookLinkTestSite.Error(HttpStatusCode.TooManyRequests, "unlock_pause", 4 * 3600));
 
         var exception = await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
             CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
 
         Assert.Contains("daily limit", exception.Message, StringComparison.Ordinal);
         Assert.Contains("4 hours", exception.Message, StringComparison.Ordinal);
-        Assert.True(_limit.IsReached);
+        Assert.Contains("daily limit", _pause.Reason, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -118,7 +149,7 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
 
         await Assert.ThrowsAsync<ReleaseUnavailableException>(() =>
             CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
-        Assert.False(_limit.IsReached);
+        Assert.Null(_pause.Reason);
     }
 
     [Theory]
@@ -147,7 +178,7 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
 
     private static AbookLinkTestSite CreateSite(
         string? nzbIndex,
-        string binsearch = "<html></html>",
+        string binsearch = "<html><input name='q'></html>",
         string download = "",
         HttpStatusCode nzbIndexStatus = HttpStatusCode.ServiceUnavailable) =>
         new(url => url switch
@@ -197,8 +228,8 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
         indexers.Setup(repository => repository.GetByIdAsync(7, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IndexerBuilder().WithId(7).WithApiKey(AbookLinkTestSite.Key).Build());
         return new AbookLinkSourceResolver(
-            new AbookLinkClient(site.Clients),
-            _limit,
+            new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)),
+            _pause,
             new UsenetPostFinder(site.Clients, new ListLogger<UsenetPostFinder>(_log)),
             indexers.Object,
             new ListLogger<AbookLinkSourceResolver>(_log));

@@ -30,8 +30,21 @@ public sealed partial class NzbDocument
             ExpectedParts += Math.Max(
                 segments.Count,
                 PartCount().Matches(subject) is { Count: > 0 } counts ? Number(counts[^1].Groups[1].Value) : 0);
+            HasContent |= !OnlyHelps().IsMatch(subject);
         }
+
+        // "[12/34]" says that there are 34 files. The sites do not always list a post as a whole.
+        var numbered = Subjects.Select(subject => FileCount().Match(subject)).Where(match => match.Success).ToList();
+        var expectedFiles = numbered.Count == 0 ? 0 : numbered.Max(match => Number(match.Groups["count"].Value));
+        var foundFiles = numbered.Select(match => Number(match.Groups["number"].Value)).Distinct().Count();
+        var fileShare = expectedFiles > 0 ? Math.Min(1d, (double)foundFiles / expectedFiles) : 1d;
+        Completeness = fileShare * (ExpectedParts > 0 ? (double)Parts / ExpectedParts : 0d);
     }
+
+    /// <summary>How much of the post is listed here, from 0 to 1, as far as its own numbering tells.</summary>
+    public double Completeness { get; }
+    public int FileTotal => Subjects.Count;
+    private bool HasContent { get; }
 
     public byte[] Content { get; }
     public long Size { get; }
@@ -65,6 +78,7 @@ public sealed partial class NzbDocument
     {
         var wanted = Letters(searchString);
         return Parts > 0
+            && HasContent
             && wanted.Length > 0
             && Subjects.Any(subject => Letters(subject).Contains(wanted, StringComparison.Ordinal))
             && Parts >= ExpectedParts * EnoughParts
@@ -108,4 +122,11 @@ public sealed partial class NzbDocument
 
     [GeneratedRegex(@"\(\d+/(\d{1,7})\)")]
     private static partial Regex PartCount();
+
+    [GeneratedRegex(@"\[(?<number>\d{1,5})/(?<count>\d{1,5})\]")]
+    private static partial Regex FileCount();
+
+    // Files that only check, repair or describe the others.
+    [GeneratedRegex(@"\.(?:par2|nfo|sfv|nzb|srr|srs|jpe?g|png|txt|url)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex OnlyHelps();
 }

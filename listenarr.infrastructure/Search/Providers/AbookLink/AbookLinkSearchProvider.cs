@@ -8,7 +8,7 @@ namespace Listenarr.Infrastructure.Search.Providers.AbookLink;
 /// </summary>
 public sealed class AbookLinkSearchProvider(
     AbookLinkClient client,
-    AbookLinkUnlockLimit unlockLimit,
+    AbookLinkPause pause,
     IIndexerRepository indexers,
     ILogger<AbookLinkSearchProvider> logger) : IIndexerSearchProvider
 {
@@ -23,11 +23,10 @@ public sealed class AbookLinkSearchProvider(
         string? category = null,
         SearchRequest? request = null)
     {
-        if (unlockLimit.IsReached)
+        if (pause.Reason is { } reason)
         {
             // A release from here would be chosen over one that can be had now, and then fail.
-            logger.LogInformation("Skipping {Indexer}: its daily limit for unlocking books has been reached",
-                LogRedaction.SanitizeText(indexer.Name));
+            logger.LogInformation("Skipping {Indexer}: {Reason}", LogRedaction.SanitizeText(indexer.Name), reason);
             return [];
         }
 
@@ -35,6 +34,9 @@ public sealed class AbookLinkSearchProvider(
         {
             var found = await FindAsync(indexer, query);
             // The site can take seconds for each answer, so the pages are read side by side.
+            // Every title has all the words asked for, so the shortest ones have the least besides them.
+            found = [.. found.OrderByDescending(release => Matches(release, query))
+                .ThenBy(release => release.Subject?.Length ?? int.MaxValue)];
             var detailed = await Task.WhenAll(
                 found.Take(MostDetails).Select(release => AddDetailsAsync(indexer, release)));
             var results = detailed.Concat(found.Skip(MostDetails))
@@ -78,11 +80,12 @@ public sealed class AbookLinkSearchProvider(
             return found;
         }
 
-        // Fewer words find more books, and only the first ones get their size looked up.
-        return [.. (await client.SearchAsync(indexer.ApiKey, string.Join(' ', reliable), CancellationToken.None))
-            .OrderByDescending(release => words.Count(word =>
-                Letters(release.Subject).Contains(Letters(word), StringComparison.OrdinalIgnoreCase)))];
+        return await client.SearchAsync(indexer.ApiKey, string.Join(' ', reliable), CancellationToken.None);
     }
+
+    private static int Matches(AbookLinkRelease release, string query) =>
+        query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Count(word =>
+            Letters(release.Subject).Contains(Letters(word), StringComparison.OrdinalIgnoreCase));
 
     private static string Letters(string? text) => string.Concat((text ?? string.Empty).Where(char.IsLetterOrDigit));
 

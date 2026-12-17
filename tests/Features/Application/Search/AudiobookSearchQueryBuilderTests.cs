@@ -87,6 +87,28 @@ namespace Listenarr.Tests.Features.Application.Search
             Assert.Equal("The Marvelous Land of Oz L. Frank Baum", query);
         }
 
+        [Theory]
+        [Trait("Method", "Build")]
+        [InlineData("Harry Potter and the Sorcerer's Stone, Book 1", "1", "Harry Potter and the Sorcerer's Stone J.K. Rowling")]
+        [InlineData("Harry Potter and the Sorcerer's Stone, Book 1", null, "Harry Potter and the Sorcerer's Stone, Book 1 J.K. Rowling")]
+        public void Build_LeavesOutTheNumberThatTheSeriesGives(string title, string? number, string expected)
+        {
+            var book = Book(title, "J.K. Rowling", "Harry Potter");
+            book.SeriesNumber = number;
+
+            Assert.Equal(expected, AudiobookSearchQueryBuilder.Build(book));
+        }
+
+        [Theory]
+        [Trait("Method", "BuildTitleOnly")]
+        [InlineData("Harry Potter and the Sorcerer's Stone", "Harry Potter the Stone")]
+        [InlineData("Don't Look Back", "Look Back")]
+        [InlineData("Ender's Game", "Ender's Game")]
+        public void BuildTitleOnly_LeavesOutWordsThatAreWrittenInDifferentWays(string title, string expected)
+        {
+            Assert.Equal(expected, AudiobookSearchQueryBuilder.BuildTitleOnly(Book(title, "Author")));
+        }
+
         [Fact]
         [Trait("Method", "Build")]
         public void Build_OmitsMissingFieldsWithoutLeavingSeparators()

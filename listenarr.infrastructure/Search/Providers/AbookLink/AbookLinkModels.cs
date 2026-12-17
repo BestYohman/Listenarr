@@ -34,14 +34,3 @@ public sealed record AbookLinkUnlock(string? SearchString, string? Password)
 {
     public override string ToString() => nameof(AbookLinkUnlock);
 }
-
-/// <summary>Remembers across searches that no more books can be unlocked for now.</summary>
-public sealed class AbookLinkUnlockLimit(TimeProvider clock)
-{
-    private long _until;
-
-    public bool IsReached => clock.GetUtcNow().UtcTicks < Interlocked.Read(ref _until);
-
-    public void Reached(TimeSpan? wait) =>
-        Interlocked.Exchange(ref _until, (clock.GetUtcNow() + (wait ?? TimeSpan.FromHours(1))).UtcTicks);
-}

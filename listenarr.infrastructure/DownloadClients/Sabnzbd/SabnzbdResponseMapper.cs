@@ -52,6 +52,14 @@ internal static class SabnzbdResponseMapper
             : 0;
 
         var mappedStatus = MapQueueStatus(status);
+        // SABnzbd pauses a job with a missing or wrong password, and it stays there until someone looks. For a book
+        // that Listenarr asked for this is the end, so that another release gets its turn.
+        var isLocked = isTracked && mappedStatus == "paused" && HasLabel(slot, "ENCRYPTED");
+        if (isLocked)
+        {
+            mappedStatus = "failed";
+        }
+
         var storagePath = GetString(slot, "storage");
         var explicitContentPath = string.IsNullOrWhiteSpace(storagePath) ? null : storagePath;
         var remotePath = explicitContentPath ?? (string.IsNullOrWhiteSpace(client.DownloadPath)
@@ -85,6 +93,7 @@ internal static class SabnzbdResponseMapper
             DownloadClient = client.Name,
             DownloadClientId = client.Id,
             DownloadClientType = "sabnzbd",
+            ErrorMessage = isLocked ? "The files are encrypted, and the password is missing or wrong" : null,
             AddedAt = DateTime.UtcNow,
             CanPause = mappedStatus == "downloading" || mappedStatus == "queued",
             CanRemove = true,
@@ -329,6 +338,13 @@ internal static class SabnzbdResponseMapper
 
         return totalSeconds;
     }
+
+    private static bool HasLabel(JsonElement slot, string label) =>
+        slot.TryGetProperty("labels", out var labels)
+        && labels.ValueKind == JsonValueKind.Array
+        && labels.EnumerateArray().Any(entry =>
+            entry.ValueKind == JsonValueKind.String
+            && string.Equals(entry.GetString(), label, StringComparison.OrdinalIgnoreCase));
 
     private static string MapQueueStatus(string status)
     {

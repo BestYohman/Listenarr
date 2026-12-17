@@ -319,9 +319,14 @@ const sortBy = ref<SearchSortBy | 'Score'>('Score')
 const sortDirection = ref<SearchSortDirection>('Descending')
 const searchQuery = ref('')
 
+// Each search gets a number. An older one that is still waiting for an indexer must not show its results
+// under another book, where a download would be filed with the wrong one.
+let currentSearch = 0
+
 watch(
   () => props.isOpen,
   (isOpen) => {
+    currentSearch++
     if (isOpen && props.audiobook) {
       // Initialize search query with default query and auto-search
       searchQuery.value = buildSearchQuery()
@@ -470,6 +475,8 @@ function sortFrontendResults() {
 async function search() {
   if (!props.audiobook) return
 
+  const thisSearch = ++currentSearch
+  const isCurrent = () => thisSearch === currentSearch
   searching.value = true
   results.value = []
   searchedIndexers.value = 0
@@ -478,6 +485,7 @@ async function search() {
   try {
     // Get count of enabled indexers first
     const enabledIndexers = await apiService.getEnabledIndexers()
+    if (!isCurrent()) return
     totalIndexers.value = enabledIndexers.length
 
     // Build search query from title and author (fallback if no manual query)
@@ -611,15 +619,16 @@ async function search() {
           r.language = normalizeLanguage(r.language as string | undefined)
         })
         allResults.push(...normalized)
-        searchedIndexers.value++
+        if (isCurrent()) searchedIndexers.value++
       } catch (error) {
         logger.warn(`Failed to search indexer ${indexer.name}:`, error)
-        searchedIndexers.value++ // Still count as completed even if failed
+        if (isCurrent()) searchedIndexers.value++ // Still count as completed even if failed
       }
     })
 
     // Wait for all searches to complete
     await Promise.all(searchPromises)
+    if (!isCurrent()) return
 
     // Apply backend sorting if needed (for non-Score columns)
     if (sortBy.value !== 'Score') {
@@ -677,6 +686,7 @@ async function search() {
 
     // Load quality profile and score results (always needed for Score column or display)
     await loadQualityProfileAndScore()
+    if (!isCurrent()) return
 
     // If sorting by Score, apply frontend sorting
     if (sortBy.value === 'Score') {
@@ -685,7 +695,7 @@ async function search() {
   } catch (err) {
     console.error('Manual search failed:', err)
   } finally {
-    searching.value = false
+    if (isCurrent()) searching.value = false
   }
 }
 
@@ -724,13 +734,25 @@ function withoutEditionNotes(title: string): string {
   return title.replace(EDITION_NOTE, ' ').replace(/\s+/g, ' ').trim() || title
 }
 
+/** ", Book 1" only repeats the place in the series, which release names give in their own way. */
+function withoutBookNumber(title: string, audiobook: Audiobook): string {
+  const match = /(?:\s*,\s*|\s+\(|\s+)book\s+(\d{1,3})\)?\s*$/i.exec(title)
+  const numbers = [
+    audiobook.seriesNumber,
+    ...(audiobook.seriesMemberships ?? []).map((membership) => membership.seriesNumber),
+  ]
+  return match?.[1] && numbers.some((number) => Number(number) === Number(match[1]))
+    ? title.slice(0, match.index)
+    : title
+}
+
 function buildSearchQuery(): string {
   if (!props.audiobook) return ''
 
   const parts: string[] = []
 
   if (props.audiobook.title) {
-    parts.push(withoutEditionNotes(props.audiobook.title))
+    parts.push(withoutBookNumber(withoutEditionNotes(props.audiobook.title), props.audiobook))
   }
 
   if (props.audiobook.authors && props.audiobook.authors.length > 0 && props.audiobook.authors[0]) {

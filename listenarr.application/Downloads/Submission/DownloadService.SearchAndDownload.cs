@@ -82,18 +82,20 @@ namespace Listenarr.Application.Downloads.Submission
             var searchResults = await searchService.SearchAsync(searchQuery, isAutomaticSearch: true);
 
             // Author-free fallback, as in the automatic sweep: release names often omit the author,
-            // so a title+author query can return nothing even when the book is available. Retried
-            // once, and only when the first search returned nothing. At this tag that includes
-            // indexer timeouts and errors, which SearchAsync swallows (it takes no cancellation token).
-            if (searchResults == null || !searchResults.Any())
+            // so a title+author query can miss a book that is available. Retried once, and only when the
+            // first search found nothing that is this book. That includes indexer timeouts and errors,
+            // which SearchAsync swallows (it takes no cancellation token).
+            if (await TitleOnlyRetry.IsNeededAsync(
+                audiobook, searchResults, earlierDownloads, blocklistService, automaticScoring, logger))
             {
                 var fallbackQuery = DownloadSearchQueryBuilder.BuildTitleFallback(audiobook);
                 if (!string.IsNullOrWhiteSpace(fallbackQuery)
                     && !string.Equals(fallbackQuery, searchQuery, StringComparison.OrdinalIgnoreCase))
                 {
-                    logger.LogInformation("No results for '{Title}' with the full query; retrying without the author: {Query}",
+                    logger.LogInformation("Nothing usable for '{Title}' with the full query; retrying without the author: {Query}",
                         LogRedaction.SanitizeText(audiobook.Title), LogRedaction.SanitizeText(fallbackQuery));
-                    searchResults = await searchService.SearchAsync(fallbackQuery, isAutomaticSearch: true);
+                    searchResults = TitleOnlyRetry.Combine(
+                        searchResults, await searchService.SearchAsync(fallbackQuery, isAutomaticSearch: true));
                 }
             }
 
@@ -161,7 +163,13 @@ namespace Listenarr.Application.Downloads.Submission
             if (topResult == null)
             {
                 logger.LogWarning("No acceptable search results found for audiobook '{Title}' after quality filtering", audiobook.Title);
-                return new SearchAndDownloadResult { Success = false, Message = "No acceptable search results found" };
+                return new SearchAndDownloadResult
+                {
+                    Success = false,
+                    Message = scoredResults.Count == 0
+                        ? "Only releases that failed or were tried before were found"
+                        : $"Found {scoredResults.Count} results, but none is surely this book in a quality you allow. Manual search shows them"
+                };
             }
 
             // Assign score to SearchResult

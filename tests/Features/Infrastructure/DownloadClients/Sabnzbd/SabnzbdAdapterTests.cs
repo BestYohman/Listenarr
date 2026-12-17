@@ -446,6 +446,22 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients.Sabnzbd
             Assert.Equal(DownloadStatus.Downloading, download.Status);
         }
 
+        [Theory]
+        [InlineData(true, "ENCRYPTED", "failed")]
+        [InlineData(true, "DUPLICATE", "paused")]
+        [InlineData(false, "ENCRYPTED", "paused")]
+        public void PausedJob_WithoutTheRightPassword_IsTheEndOfOurOwnDownloads(bool ours, string label, string expected)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(
+                $$"""{"nzo_id":"sab-4","filename":"Book","status":"Paused","mb":"100","mbleft":"50","labels":["{{label}}"]}""");
+
+            var item = SabnzbdResponseMapper.MapQueueSlotToQueueItem(
+                _client, document.RootElement, string.Empty, speed: 0, ours ? new HashSet<string> { "sab-4" } : null);
+
+            Assert.Equal(expected, item!.Status);
+            Assert.Equal(expected == "failed", item.ErrorMessage?.Contains("password", StringComparison.Ordinal) == true);
+        }
+
         [Fact]
         public void ActiveQueueItem_UsesExplicitStoragePath_WhenSabReportsOne()
         {

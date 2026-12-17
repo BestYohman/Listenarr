@@ -29,7 +29,7 @@ namespace Listenarr.Application.Downloads.Queue
         // the same as the automatic sweep's fallback: no author, no series.
         public static string BuildTitleFallback(Audiobook audiobook)
         {
-            return AudiobookSearchQueryBuilder.BuildQueryTitle(audiobook.Title);
+            return AudiobookSearchQueryBuilder.BuildTitleOnly(audiobook);
         }
     }
 }

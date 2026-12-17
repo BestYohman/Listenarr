@@ -31,7 +31,7 @@ internal sealed class ReleaseSpanInterpreter(
     {
         var names = context.Authors.Concat(supplied).Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(n => (Name: n, Role: ReleaseSpanRole.AuthorCredit, Credited: context.Authors.Any(a => IdentityText.PersonEqual(a, n))))
-            .Concat((view.IsScene && (!beforeTitle || view.Text.AsSpan(start, end - start).Contains(',')) ? context.Narrators : []).Select(n =>
+            .Concat((!beforeTitle || view.IsScene && view.Text.AsSpan(start, end - start).Contains(',') ? context.Narrators : []).Select(n =>
                 (Name: n, Role: ReleaseSpanRole.NarratorCredit, Credited: false))).ToArray();
         var maxName = names.Length == 0 ? 0 : names.Max(n => n.Name.Length) * 2 + 16;
         var maxSeries = context.SeriesCatalog.MaxNameLength == 0 ? 0 : context.SeriesCatalog.MaxNameLength * 2 + 64;
@@ -130,6 +130,8 @@ internal sealed class ReleaseSpanInterpreter(
                             var narratorPrefix = name.Role == ReleaseSpanRole.NarratorCredit && beforeTitle
                                 && CompleteNarratorPrefix(state.At, actualEnd, end);
                             if (name.Role == ReleaseSpanRole.NarratorCredit && beforeTitle && !narratorPrefix) continue;
+                            // Outside scene names only a bracketed name is a credit: "Title (Jim Dale)".
+                            if (name.Role == ReleaseSpanRole.NarratorCredit && !view.IsScene && !IsBracketed(state.At, actualEnd)) continue;
                             var credit = name.Credited && (prefixLength > 0 || CreditBoundary(state.At, actualEnd)
                                 || !ReleaseAnnotationGrammar.IsTechnical(person)
                                     && AnchoredWhitespaceCredit(state.At, actualEnd) || state.Credited

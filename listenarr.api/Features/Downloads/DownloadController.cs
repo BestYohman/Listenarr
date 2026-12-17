@@ -58,10 +58,6 @@ namespace Listenarr.Api.Features.Downloads
                 var result = await _downloadService.SearchAndDownloadAsync(request.AudiobookId);
                 return Ok(result);
             }
-            catch (ReleaseUnavailableException ex)
-            {
-                return Ok(new SearchAndDownloadResult { Success = false, Message = ex.Message });
-            }
             catch (DownloadClientRejectedReleaseException ex)
             {
                 // The client refused this one release rather than failing to accept it,
@@ -74,6 +70,11 @@ namespace Listenarr.Api.Features.Downloads
                     request.AudiobookId,
                     ex.Message);
 
+                return Ok(new SearchAndDownloadResult { Success = false, Message = ex.Message });
+            }
+            catch (DownloadClientSubmissionException ex)
+            {
+                _logger.LogWarning(ex, "The release for audiobook {AudiobookId} could not be sent", request.AudiobookId);
                 return Ok(new SearchAndDownloadResult { Success = false, Message = ex.Message });
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)

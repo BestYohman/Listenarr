@@ -36,6 +36,7 @@ namespace Listenarr.Application.Downloads.Processing
                 .Any(d => d.AudiobookId == audiobookId &&
                           (d.Status == DownloadStatus.Queued ||
                            d.Status == DownloadStatus.Downloading ||
+                           d.Status == DownloadStatus.Paused ||
                            d.Status == DownloadStatus.ImportPending) &&
                           (string.Equals(d.DownloadClientId, DirectDownloadMetadataKeys.ClientId, StringComparison.OrdinalIgnoreCase) ||
                            (!string.IsNullOrEmpty(d.DownloadClientId) && enabledClientIds.Contains(d.DownloadClientId))));

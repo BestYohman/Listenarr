@@ -243,7 +243,7 @@ namespace Listenarr.Application.Search.Scoring
             // Language detection for NZB
             if (isNzb && string.IsNullOrEmpty(normalizedLanguage) && HasPreferredLanguages(profile))
             {
-                var detected = DetectLanguageFromTitle(titleLower, profile.PreferredLanguages);
+                var detected = DetectLanguageFromTitle(searchResult.Title, profile.PreferredLanguages);
                 if (!string.IsNullOrEmpty(detected))
                 {
                     normalizedLanguage = detected;

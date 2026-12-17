@@ -504,4 +504,33 @@ describe('ManualSearchModal.vue', () => {
     await vi.waitFor(() => expect(searchByApi).toHaveBeenCalled())
     expect(searchByApi.mock.calls[0]?.[1]).toBe('Harry Potter and the Deathly Hallows J.K. Rowling')
   })
+
+  it('never shows the results of one book under another', async () => {
+    vi.spyOn(apiService, 'getEnabledIndexers').mockResolvedValue([
+      { id: 1, name: 'Test', implementation: 'Test', additionalSettings: null } as never,
+    ])
+    vi.spyOn(apiService, 'scoreSearchResults').mockResolvedValue([])
+    let answerFirst: (results: unknown[]) => void = () => {}
+    vi.spyOn(apiService, 'searchByApi')
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)) as never)
+      .mockResolvedValue([{ id: 'b', title: 'Release of book B', size: 1, source: 'Test' }] as never)
+    const wrapper = mount(ManualSearchModal, {
+      props: { isOpen: false, audiobook: { id: 1, title: 'Book A', authors: ['Author'] } },
+      global: { stubs },
+    })
+
+    await wrapper.setProps({ isOpen: true })
+    await vi.waitFor(() => expect(apiService.searchByApi).toHaveBeenCalledTimes(1))
+    await wrapper.setProps({ isOpen: false })
+    await wrapper.setProps({
+      isOpen: true,
+      audiobook: { id: 2, title: 'Book B', authors: ['Author'] },
+    })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Release of book B'))
+    answerFirst([{ id: 'a', title: 'Release of book A', size: 1, source: 'Test' }])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(wrapper.text()).toContain('Release of book B')
+    expect(wrapper.text()).not.toContain('Release of book A')
+  })
 })

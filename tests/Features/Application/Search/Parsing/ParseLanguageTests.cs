@@ -63,6 +63,11 @@ namespace Listenarr.Tests.Features.Application.Search.Parsing
         [InlineData("Book No 2022", null)]
         // Regression: a qualified scene tag beats an ordinary word in the book title.
         [InlineData("French.Lessons-AUDiOBOOK-WEB-SE-2023-GRP", "Swedish")]
+        // Parts of names and words are not languages.
+        [InlineData("Dan Brown - The Da Vinci Code (2003) MP3", null)]
+        [InlineData("Dan Brown - The Da Vinci Code (2003) MP3 English", "English")]
+        [InlineData("Miguel de Cervantes - Don Quixote", null)]
+        [InlineData("Space Stories [Sci-Fi]", null)]
         public void ParseLanguageFromText_RecognizesCodes(string input, string? expected)
         {
             var result = SearchResultAttributeParser.ParseLanguageFromText(input);

@@ -30,7 +30,7 @@ public static class SearchResultAttributeParser
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "ENG", "English" }, { "EN", "English" }, { "English", "English" },
-            { "DA", "Danish" }, { "DK", "Danish" }, { "Danish", "Danish" }, { "Dansk", "Danish" },
+            { "DK", "Danish" }, { "Danish", "Danish" }, { "Dansk", "Danish" },
             { "DUT", "Dutch" }, { "NLD", "Dutch" }, { "NL", "Dutch" }, { "Dutch", "Dutch" }, { "Nederlands", "Dutch" },
             { "GER", "German" }, { "DEU", "German" }, { "DE", "German" }, { "German", "German" }, { "Deutsch", "German" },
             { "FRE", "French" }, { "FRA", "French" }, { "FR", "French" }, { "French", "French" }, { "Francais", "French" }, { "Français", "French" },
@@ -62,7 +62,7 @@ public static class SearchResultAttributeParser
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "IT", "Italian" }, { "NO", "Norwegian" }, { "SE", "Swedish" }, { "PT", "Portuguese" },
-            { "DAN", "Danish" }, { "NOR", "Norwegian" }, { "EL", "Greek" },
+            { "DA", "Danish" }, { "DAN", "Danish" }, { "NOR", "Norwegian" }, { "EL", "Greek" },
         };
 
     private static readonly IReadOnlyDictionary<string, string> AllLanguageCodes =
@@ -270,10 +270,13 @@ public static class SearchResultAttributeParser
         var pattern = bracketedOnly
             ? $@"[\[\(]\s*(?<tok>{alternation})\b"
             : $@"\b(?<tok>{alternation})\b";
-        var match = Regex.Match(normalized, pattern, RegexOptions.IgnoreCase);
-        return match.Success && codes.TryGetValue(match.Groups["tok"].Value, out var language)
-            ? language
-            : null;
+        // Outside brackets a short code is only one in capitals. "de", "Fi" and "Spa" are parts of names: "Miguel de
+        // Cervantes", "Sci-Fi". "Eng" is nothing else, and is common.
+        var token = Regex.Matches(normalized, pattern, RegexOptions.IgnoreCase)
+            .Select(match => match.Groups["tok"].Value)
+            .FirstOrDefault(value => bracketedOnly || value.Length > 3 || value == value.ToUpperInvariant()
+                || value.Equals("eng", StringComparison.OrdinalIgnoreCase));
+        return token != null && codes.TryGetValue(token, out var language) ? language : null;
     }
 
     public static string? ParseLanguageFromCode(string? code)

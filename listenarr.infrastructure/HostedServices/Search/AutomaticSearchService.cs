@@ -262,18 +262,18 @@ namespace Listenarr.Infrastructure.HostedServices.Search
             _logger.LogInformation("Found {Count} raw search results for audiobook '{Title}'", searchResults.Count, audiobook.Title);
 
             // Author-free fallback: release names often omit the author, so a full title+author
-            // query can return nothing even when the book is available. Retry without the author,
-            // then assess every broadened result with the same identity and quality policy.
-            if (searchResults.Count == 0)
+            // query can miss a book that is available. Retry without the author when nothing found is
+            // this book, then assess every result with the same identity and quality policy.
+            if (await IsTitleOnlyRetryNeededAsync(audiobook, searchResults, allDownloads, automaticScoring, stoppingToken))
             {
                 var fallbackQuery = _resultClassifier.BuildTitleFallbackSearchQuery(audiobook);
                 if (!string.IsNullOrWhiteSpace(fallbackQuery)
                     && !string.Equals(fallbackQuery, searchQuery, StringComparison.OrdinalIgnoreCase))
                 {
-                    _logger.LogInformation("No results for '{Title}' with the full query; retrying without the author: {Query}",
+                    _logger.LogInformation("Nothing usable for '{Title}' with the full query; retrying without the author: {Query}",
                         audiobook.Title, fallbackQuery);
                     var fallbackResults = await searchService.SearchAsync(fallbackQuery, isAutomaticSearch: true);
-                    searchResults = fallbackResults;
+                    searchResults = TitleOnlyRetry.Combine(searchResults, fallbackResults);
                     _logger.LogInformation("Author-free fallback for '{Title}': {Raw} result(s) to assess",
                         audiobook.Title, fallbackResults.Count);
                 }
@@ -455,6 +455,16 @@ namespace Listenarr.Infrastructure.HostedServices.Search
             }
 
             return downloadsQueued;
+        }
+
+        private async Task<bool> IsTitleOnlyRetryNeededAsync(
+            Audiobook audiobook, List<SearchResult> results, List<Download> earlierDownloads,
+            IAutomaticSearchScoringService scoring, CancellationToken stoppingToken)
+        {
+            using var scope = _serviceScopeFactory.CreateScope();
+            return await TitleOnlyRetry.IsNeededAsync(
+                audiobook, results, earlierDownloads, scope.ServiceProvider.GetRequiredService<IBlocklistService>(),
+                scoring, _logger, stoppingToken);
         }
 
         // A debug broadcast must never decide whether a grab happens. Contain every failure,

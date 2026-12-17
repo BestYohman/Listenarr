@@ -9,7 +9,7 @@ namespace Listenarr.Infrastructure.Search.Providers.AbookLink;
 /// </summary>
 public sealed class AbookLinkSourceResolver(
     AbookLinkClient client,
-    AbookLinkUnlockLimit unlockLimit,
+    AbookLinkPause pause,
     IUsenetPostFinder finder,
     IIndexerRepository indexers,
     ILogger<AbookLinkSourceResolver> logger) : IDownloadSourceResolver
@@ -37,8 +37,14 @@ public sealed class AbookLinkSourceResolver(
             throw new DownloadClientSubmissionException("This release no longer belongs to an abook.link indexer.");
         }
 
+        if (pause.Reason is { } reason)
+        {
+            // An unlock is used up and thanks someone, so not for a book that cannot be downloaded now.
+            throw new DownloadClientSubmissionException(reason);
+        }
+
         var unlocked = await UnlockAsync(indexer, id, cancellationToken);
-        var nzb = await finder.FindAsync(unlocked.SearchString!.Trim(), candidate.Size, cancellationToken)
+        var nzb = await FindFilesAsync(unlocked.SearchString!.Trim(), candidate.Size, cancellationToken)
             ?? throw new ReleaseUnavailableException(
                 "The files of this release were not found on NZBIndex or Binsearch, or are no longer complete. "
                 + "Listenarr leaves it out of later searches for this book.");
@@ -56,6 +62,19 @@ public sealed class AbookLinkSourceResolver(
             ToFileName(candidate.Title));
     }
 
+    private async Task<NzbDocument?> FindFilesAsync(string searchString, long size, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await finder.FindAsync(searchString, size, cancellationToken);
+        }
+        catch (DownloadClientSubmissionException)
+        {
+            pause.FilesCannotBeFound();
+            throw;
+        }
+    }
+
     private async Task<AbookLinkUnlock> UnlockAsync(Indexer indexer, long id, CancellationToken cancellationToken)
     {
         try
@@ -69,7 +88,7 @@ public sealed class AbookLinkSourceResolver(
         {
             if (exception.Problem == AbookLinkProblem.UnlockLimit)
             {
-                unlockLimit.Reached(exception.RetryAfter);
+                pause.UnlockLimitReached(exception.RetryAfter, exception.Message);
             }
 
             throw exception.Problem == AbookLinkProblem.ReleaseGone

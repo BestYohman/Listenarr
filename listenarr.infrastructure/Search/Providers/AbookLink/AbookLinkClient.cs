@@ -19,7 +19,7 @@ public sealed class AbookLinkException(
 }
 
 /// <summary>The developer API of abook.link. The key only ever goes to that site.</summary>
-public sealed class AbookLinkClient(IHttpClientFactory clients) : IAbookLinkConnectionTester
+public sealed class AbookLinkClient(IHttpClientFactory clients, AbookLinkPace pace) : IAbookLinkConnectionTester
 {
     public const string Implementation = "AbookLink";
     public const string HttpClientName = "abook-link";
@@ -78,6 +78,7 @@ public sealed class AbookLinkClient(IHttpClientFactory clients) : IAbookLinkConn
 
         try
         {
+            await pace.WaitForTurnAsync(cancellationToken);
             using var client = clients.CreateClient(HttpClientName);
             using var request = new HttpRequestMessage(method, ApiUrl + path);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());

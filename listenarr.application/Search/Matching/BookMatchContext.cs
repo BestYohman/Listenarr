@@ -139,7 +139,7 @@ public sealed record BookMatchContext(
             Policy = AutomaticSearchAssessment.PolicyVersion,
             Catalog = catalog.Fingerprint
         });
-        return new(titles.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), authors, book.Asin,
+        return new(ReferenceTitleVariants.Expand(titles.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), series), authors, book.Asin,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload))))
         {
             AnnotationCatalog = catalog,
@@ -150,7 +150,9 @@ public sealed record BookMatchContext(
             Language = book.Language,
             PreferredLanguages = Array.AsReadOnly((p?.PreferredLanguages ?? []).ToArray()),
             Editions = Array.AsReadOnly(EditionCompatibilityPolicy.Parse(book.Subtitle)
-                .Concat(EditionCompatibilityPolicy.FromTitle(book.Title)).Distinct().ToArray())
+                // "(Unabridged)" in a title says what nearly every release is, and few of them repeat it.
+                .Concat(EditionCompatibilityPolicy.FromTitle(book.Title).Where(edition => edition != "unabridged"))
+                .Distinct().ToArray())
         };
     }
 }

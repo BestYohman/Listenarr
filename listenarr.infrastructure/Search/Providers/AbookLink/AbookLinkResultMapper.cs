@@ -136,7 +136,7 @@ internal static partial class AbookLinkResultMapper
     [GeneratedRegex(@"[\(\[]\s*full[- ]cast(?:\s+audio)?(?:\s+edition)?\s*[\)\]]", RegexOptions.IgnoreCase)]
     private static partial Regex FullCast();
 
-    [GeneratedRegex(@"^.+?\s\d{1,3}(?:\.\d)?\s+-\s+(?=\S)")]
+    [GeneratedRegex(@"^.+?\s#?\d{1,3}(?:\.\d)?\s+-\s+(?=\S)")]
     private static partial Regex SeriesPrefix();
 
     [GeneratedRegex(@"^(\d{1,3}):(\d{2})(?::(\d{2}))?$")]

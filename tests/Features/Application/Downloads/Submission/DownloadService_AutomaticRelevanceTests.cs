@@ -189,7 +189,7 @@ namespace Listenarr.Tests.Features.Application.Downloads.Submission
             var result = await _provider.GetRequiredService<DownloadService>().SearchAndDownloadAsync(book.Id);
 
             Assert.False(result.Success);
-            Assert.Equal("No acceptable search results found", result.Message);
+            Assert.Contains("none is surely this book", result.Message, StringComparison.Ordinal);
             Assert.Empty(_submitted);
             _metadataPageFilter.VerifyNoOtherCalls();
         }
@@ -263,7 +263,7 @@ namespace Listenarr.Tests.Features.Application.Downloads.Submission
             var result = await _provider.GetRequiredService<DownloadService>().SearchAndDownloadAsync(book.Id);
 
             Assert.False(result.Success);
-            Assert.Equal("No acceptable search results found", result.Message);
+            Assert.Contains("none is surely this book", result.Message, StringComparison.Ordinal);
             Assert.Empty(_submitted);
         }
 

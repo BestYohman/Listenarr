@@ -193,7 +193,7 @@ namespace Listenarr.Application.Search.Upgrades
 
         // The score takes points off for age and for a modest bitrate, so a good old torrent can end
         // up at zero. Quality is compared properly here, so that alone is not a reason to drop one.
-        private static bool IsEligible(AutomaticCandidateScore candidate) =>
+        internal static bool IsEligible(AutomaticCandidateScore candidate) =>
             candidate.Identity.IsConfirmed
             && candidate.Compatibility.IsCompatible
             && candidate.SourceIsCurrent

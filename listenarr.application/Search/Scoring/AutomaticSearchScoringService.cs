@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 using Listenarr.Application.Search.Matching;
+using Listenarr.Application.Search.Upgrades;
 using Microsoft.Extensions.Logging;
 
 namespace Listenarr.Application.Search.Scoring;
@@ -69,8 +70,13 @@ public sealed class AutomaticSearchScoringService(
     }
 
     public AutomaticCandidateScore? SelectBest(AutomaticSearchAssessment assessment) =>
-        assessment.Candidates.Where(s => !s.IsRejected)
-            .OrderByDescending(s => s.TotalScore)
+        Best(assessment.Candidates.Where(s => !s.IsRejected))
+        // Age and a modest bitrate take points off until none are left. Such a release is still the right book,
+        // in a quality the profile allows, and better than none.
+        ?? Best(assessment.Candidates.Where(UpgradeCandidatePolicy.IsEligible));
+
+    private static AutomaticCandidateScore? Best(IEnumerable<AutomaticCandidateScore> candidates) =>
+        candidates.OrderByDescending(s => s.TotalScore)
             .ThenBy(s => s.SearchResult.IndexerId)
             .ThenBy(s => s.SearchResult.Id, StringComparer.Ordinal)
             .ThenBy(s => s.SearchResult.TorrentUrl, StringComparer.Ordinal)

@@ -42,6 +42,9 @@ namespace Listenarr.Domain.Downloads
 
         private const string TorrentHashMetadataKey = "TorrentHash";
 
+        private static readonly Regex AbookLinkThread = new(
+            @"^https://abook\.link/d/(\d{1,12})(?!\d)", RegexOptions.CultureInvariant);
+
         /// <summary>
         /// The identity of a release as the indexer advertised it. This is the only place that
         /// decides which fields of a search result make up the key, so the grab side and the
@@ -98,6 +101,13 @@ namespace Listenarr.Domain.Downloads
             if (!string.IsNullOrWhiteSpace(torrentInfoHash))
             {
                 return "btih:" + TorrentInfoHash.Normalize(torrentInfoHash);
+            }
+
+            // A release on abook.link is a thread with a number of its own. Its size is not always known, so a name
+            // and size would change from one search to the next, and would also block a later post of the same book.
+            if (releaseUrl is not null && AbookLinkThread.Match(releaseUrl) is { Success: true } thread)
+            {
+                return "abook:" + thread.Groups[1].Value;
             }
 
             // Title and size next, and ahead of the URL, because a Usenet release URL is a

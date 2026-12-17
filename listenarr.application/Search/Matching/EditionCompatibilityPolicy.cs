@@ -7,6 +7,9 @@ internal static class EditionCompatibilityPolicy
     private static readonly Regex Markers = new(
         @"\b(?:unabridged|unabr|abridged|adapted|adaptation|dramatized|dramatised|retold|retelling|modernized|modernised|simplified|full[ -]cast)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly Regex FullCast = new(
+        @"^full cast(?: audio)?(?: edition)?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly Regex TitleAnnotation = new(
         @"[\[(](?<label>[^\[\]()]{1,256})[\])]",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
@@ -26,6 +29,9 @@ internal static class EditionCompatibilityPolicy
             .TrimEnd('.', ':').ToLowerInvariant();
         foreach (var article in new[] { "a ", "an ", "the " })
             if (canonical.StartsWith(article, StringComparison.Ordinal)) { canonical = canonical[article.Length..]; break; }
+        // GraphicAudio only makes dramatizations, and release names often give nothing but its name.
+        if (canonical is "graphicaudio" or "graphic audio") return ["dramatized adaptation"];
+        if (FullCast.IsMatch(canonical)) return ["full cast"];
         var markers = Markers.Matches(canonical).Select(m => m.Value).ToArray();
         if (markers.Length == 0) return [];
         if (markers.All(m => m is "unabridged" or "unabr" or "abridged") && !ReleaseTechnicalRule.Match(canonical)) return [];

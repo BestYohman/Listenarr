@@ -16,6 +16,8 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System.Text.RegularExpressions;
+
 namespace Listenarr.Application.Search.Scoring
 {
     // The scoring helpers live here so SearchResultScorer.cs stays clear of the 500-line
@@ -34,24 +36,15 @@ namespace Listenarr.Application.Search.Scoring
                 .FirstOrDefault(token => titleLower.Contains(token) || titleLower.Contains("[" + token + "]") || titleLower.Contains("(" + token + ")") || titleLower.Contains("." + token));
         }
 
-        private static string? DetectLanguageFromTitle(string titleLower, List<string>? preferredLanguages)
+        // Whole words only: "Deathly" does not say German, nor "James" Spanish.
+        private static string? DetectLanguageFromTitle(string? title, List<string>? preferredLanguages)
         {
-            if (preferredLanguages == null || preferredLanguages.Count == 0 || string.IsNullOrEmpty(titleLower)) return null;
-            foreach (var lang in preferredLanguages.Where(language => !string.IsNullOrWhiteSpace(language)))
-            {
-                var token = lang.ToLower().Trim();
-                if (titleLower.Contains(token) || titleLower.Contains("[" + token + "]") || titleLower.Contains("(" + token + ")") || titleLower.Contains(" " + token + " "))
-                {
-                    return lang;
-                }
-            }
-            var common = new Dictionary<string, string>
-            {
-                { "eng", "English" }, { "english", "English" }, { "es", "Spanish" }, { "spanish", "Spanish" },
-                { "de", "German" }, { "german", "German" }, { "fr", "French" }, { "french", "French" }
-            };
-            foreach (var (token, name) in common) if (titleLower.Contains(token)) return name;
-            return null;
+            if (string.IsNullOrWhiteSpace(title)) return null;
+            return (preferredLanguages ?? [])
+                .Where(language => language?.Trim().Length > 3)
+                .FirstOrDefault(language => Regex.IsMatch(
+                    title, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(language.Trim())}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase))
+                ?? SearchResultAttributeParser.ParseLanguageFromText(title);
         }
 
         private int GetQualityScore(string quality)

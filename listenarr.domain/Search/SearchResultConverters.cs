@@ -27,12 +27,15 @@ namespace Listenarr.Domain.Search
         private static string? DetectLanguageFromText(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
-            var t = text.ToUpperInvariant();
-            if (System.Text.RegularExpressions.Regex.IsMatch(t, "\\b(ENG|EN)\\b")) return "English";
-            if (System.Text.RegularExpressions.Regex.IsMatch(t, "\\b(FRE|FR)\\b")) return "French";
-            if (System.Text.RegularExpressions.Regex.IsMatch(t, "\\b(GER|DE)\\b")) return "German";
-            if (System.Text.RegularExpressions.Regex.IsMatch(t, "\\b(DUT|NL)\\b")) return "Dutch";
-            return null;
+            // In capitals or at the start of a bracket: "de" in "Miguel de Cervantes" is not a language.
+            return HasCode("ENG|Eng|eng|EN") ? "English"
+                : HasCode("FRE|FR") ? "French"
+                : HasCode("GER|DE") ? "German"
+                : HasCode("DUT|NL") ? "Dutch"
+                : null;
+
+            bool HasCode(string codes) => System.Text.RegularExpressions.Regex.IsMatch(
+                text, $@"\b(?:{codes})\b|[\[\(]\s*(?i:{codes})\b");
         }
 
         // Normalize language tokens that should be treated as absent (e.g., unknown)
@@ -97,6 +100,7 @@ namespace Listenarr.Domain.Search
                 Artist = result.Artist,
                 Album = result.Album,
                 Category = result.Category,
+                Narrator = result.Narrator,
                 Source = result.Source,
                 SourceLink = result.SourceLink,
                 PublishedDate = result.PublishedDate,

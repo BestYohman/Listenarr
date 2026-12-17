@@ -336,6 +336,10 @@ public partial class TorznabNewznabSearchProvider : IIndexerSearchProvider
                     if (!string.IsNullOrEmpty(description))
                     {
                         result.Description = description;
+                    }
+
+                    // Many releases have no description, and say what they are in their name.
+                    {
 
                         // Try to extract quality/format from description or title
                         var titleAndDesc = $"{result.Title} {description}".ToLower();

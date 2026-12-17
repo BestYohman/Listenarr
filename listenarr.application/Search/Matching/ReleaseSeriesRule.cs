@@ -26,7 +26,8 @@ internal static class ReleaseSeriesRule
         @"^(?<name>.+?)(?:\s*[,#:.]\s*|\s+)(?:(?<cue>books?|bk|vol(?:ume)?|part)\s*)?(?<position>\d{1,4}(?:\.\d{1,3})?|[IVXLCDM]{1,12})$",
         RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex PositionOnly = new(
-        @"^(?:books?|bk|vol(?:ume)?|part)\s*#?\s*(?<position>\d{1,4}(?:\.\d{1,3})?|[IVXLCDM]{1,12})$",
+        // A part is a piece of one recording, not a place in a series.
+        @"^(?:books?|bk|vol(?:ume)?)\s*#?\s*(?<position>\d{1,4}(?:\.\d{1,3})?|[IVXLCDM]{1,12})$",
         RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex SubtitleSeries = new(
         @"^(?<name>.+?),\s*(?:book|bk|volume|vol|part)\s+(?<position>\d{1,4}(?:\.\d{1,3})?|[IVXLCDM]{1,12})$",
