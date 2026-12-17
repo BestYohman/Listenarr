@@ -115,3 +115,8 @@ export function stripHtmlAndNormalize(text: string | undefined | null): string {
 
   return decodeHtmlEntities(raw)
 }
+
+/** Whether a catalogue's format says abridged. "unabridged" holds the word as well. */
+export function isAbridgedFormat(format: string): boolean {
+  return /(^|[^n])abridged/i.test(format)
+}

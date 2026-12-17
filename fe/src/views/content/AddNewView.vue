@@ -1031,7 +1031,7 @@ import SearchResultsHeading from '@/components/domain/search/SearchResultsHeadin
 import { describeSearchContext } from '@/utils/searchContext'
 import AddLibraryModal from '@/components/domain/audiobook/AddLibraryModal.vue'
 import { useToast } from '@/services/toastService'
-import { safeText } from '@/utils/textUtils'
+import { isAbridgedFormat, safeText } from '@/utils/textUtils'
 import { logger } from '@/utils/logger'
 import { buildAmazonProductUrl, buildAudibleProductUrl } from '@/utils/marketDomains'
 import { useSearch } from '@/composables/useSearch'
@@ -2774,7 +2774,7 @@ const selectTitleResult = async (book: TitleSearchResult) => {
             : undefined, // Extract position from primary series
         abridged:
           typeof audibleData.bookFormat === 'string'
-            ? audibleData.bookFormat.toLowerCase().includes('abridged')
+            ? isAbridgedFormat(audibleData.bookFormat)
             : false,
         isbn: audibleData.isbn,
         source: metadataSource,

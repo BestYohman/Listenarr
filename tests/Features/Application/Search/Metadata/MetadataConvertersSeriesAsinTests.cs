@@ -41,6 +41,18 @@ namespace Listenarr.Tests.Features.Application.Search.Metadata
                 NullLogger<MetadataConverters>.Instance,
                 requestContextAccessor: null);
 
+        [Theory]
+        [InlineData("unabridged", false)]
+        [InlineData("Unabridged Audiobook", false)]
+        [InlineData("abridged", true)]
+        [InlineData(null, false)]
+        public void Abridged_IsNotReadOutOfUnabridged(string? format, bool expected)
+        {
+            var book = new AudibleBookResponse { Asin = "B00CQ5WAXW", Title = "She And Allan", BookFormat = format };
+
+            Assert.Equal(expected, Converter().ConvertAudibleToMetadata(book, "B00CQ5WAXW", "Audible").Abridged);
+        }
+
         private static AudnexusBookResponse SheAndAllan() => new()
         {
             Asin = "B00CQ5WAXW",

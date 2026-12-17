@@ -13,6 +13,12 @@ public class MetadataConverters
     private readonly ILogger<MetadataConverters> _logger;
     private readonly IRequestContextAccessor? _requestContextAccessor;
 
+    // "unabridged" holds the word as well
+    private static bool IsAbridged(string? format) =>
+        format != null
+        && format.Contains("abridged", StringComparison.OrdinalIgnoreCase)
+        && !format.Contains("unabridged", StringComparison.OrdinalIgnoreCase);
+
     public MetadataConverters(IImageCacheService? imageCacheService, ILogger<MetadataConverters> logger, IRequestContextAccessor? requestContextAccessor = null)
     {
         _imageCacheService = imageCacheService;
@@ -69,7 +75,7 @@ public class MetadataConverters
             Language = audibleData.Language,
             Isbn = !string.IsNullOrWhiteSpace(audibleData.Isbn) ? new List<string> { audibleData.Isbn! } : new List<string>(),
             ImageUrl = audibleData.ImageUrl,
-            Abridged = audibleData.BookFormat?.Contains("abridged", StringComparison.OrdinalIgnoreCase) ?? false,
+            Abridged = IsAbridged(audibleData.BookFormat),
             Explicit = audibleData.Explicit ?? false
         };
 
@@ -134,7 +140,7 @@ public class MetadataConverters
             Language = audnexusData.Language,
             Isbn = !string.IsNullOrWhiteSpace(audnexusData.Isbn) ? new List<string> { audnexusData.Isbn! } : new List<string>(),
             ImageUrl = audnexusData.Image,
-            Abridged = audnexusData.FormatType?.Contains("abridged", StringComparison.OrdinalIgnoreCase) ?? false,
+            Abridged = IsAbridged(audnexusData.FormatType),
             Explicit = audnexusData.IsAdult ?? false
         };
 
