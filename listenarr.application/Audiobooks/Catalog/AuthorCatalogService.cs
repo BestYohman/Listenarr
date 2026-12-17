@@ -68,7 +68,7 @@ namespace Listenarr.Application.Audiobooks.Catalog
                 return new AuthorCatalogFetchResult
                 {
                     Author = MapCachedAuthor(cachedEntry, normalizedName, normalizedRegion),
-                    Books = FilterCatalogByLanguage(
+                    Books = await WithoutDuplicatesAsync(
                         cachedEntry.CatalogBooks.Select(MapCachedCatalogBook),
                         normalizedLanguage)
                 };
@@ -117,7 +117,7 @@ namespace Listenarr.Application.Audiobooks.Catalog
                 return new AuthorCatalogFetchResult
                 {
                     Author = MapCachedAuthor(cachedEntry, normalizedName, normalizedRegion),
-                    Books = FilterCatalogByLanguage(
+                    Books = await WithoutDuplicatesAsync(
                         cachedEntry.CatalogBooks.Select(MapCachedCatalogBook),
                         normalizedLanguage)
                 };
@@ -134,8 +134,17 @@ namespace Listenarr.Application.Audiobooks.Catalog
             return new AuthorCatalogFetchResult
             {
                 Author = author,
-                Books = FilterCatalogByLanguage(allBooks, normalizedLanguage)
+                Books = await WithoutDuplicatesAsync(allBooks, normalizedLanguage)
             };
+        }
+
+        private Task<List<AudibleSearchResult>> WithoutDuplicatesAsync(
+            IEnumerable<AudibleSearchResult> books,
+            string? normalizedLanguage)
+        {
+            return DuplicateListings.MergeAsync(
+                FilterCatalogByLanguage(books, normalizedLanguage),
+                _audiobookRepository.GetAllAsync);
         }
 
         private async Task<AuthorLookupItem?> ResolveAuthorAsync(

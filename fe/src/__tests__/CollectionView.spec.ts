@@ -1601,7 +1601,8 @@ describe('CollectionView', () => {
     expect(wrapper.find('.author-hero-meta').text()).toContain('United Kingdom (UK) / German')
 
     const monitorButton = wrapper.find('.author-monitor-btn')
-    expect(monitorButton.text()).toContain('Monitor Series')
+    expect(monitorButton.text()).toContain('Monitor Series for New Books')
+    expect(wrapper.find('[data-testid="monitor-panel"]').text()).toContain('Checked once a day')
 
     await monitorButton.trigger('click')
     await flushPromises()

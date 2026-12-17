@@ -31,6 +31,25 @@ namespace Listenarr.Tests.Builders
             return this;
         }
 
+        public AudibleSearchResultBuilder WithNarrator(string value)
+        {
+            _result.Narrators ??= [];
+            _result.Narrators.Add(new AudibleNarrator { Name = value });
+            return this;
+        }
+
+        public AudibleSearchResultBuilder WithRuntime(int minutes)
+        {
+            _result.LengthMinutes = minutes;
+            return this;
+        }
+
+        public AudibleSearchResultBuilder WithReleaseDate(string value)
+        {
+            _result.ReleaseDate = value;
+            return this;
+        }
+
         public AudibleSearchResultBuilder WithLanguage(string? value)
         {
             _result.Language = value;

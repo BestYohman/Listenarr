@@ -407,6 +407,12 @@
           <div class="detail-section library-options">
             <h4>Library Options</h4>
 
+            <SeriesChoiceField
+              v-if="!metadataLoading && configStore.applicationSettings"
+              v-model="seriesChoice"
+              :memberships="editableMetadata?.seriesMemberships"
+            />
+
             <FormRow>
               <div class="checkbox-group">
                 <Checkbox v-model="options.monitored">
@@ -534,7 +540,7 @@
       >
         <PhSpinner v-if="isAdding" class="ph-spin" />
         <PhPlus v-else />
-        {{ isAdding ? 'Adding...' : 'Add to Library' }}
+        {{ isAddingSeries ? 'Adding the series...' : isAdding ? 'Adding...' : 'Add to Library' }}
       </button>
     </template>
   </Modal>
@@ -558,6 +564,8 @@ import { Modal, ModalHeader, ModalBody } from '@/components/feedback'
 import RootFolderSelect from '@/components/form/RootFolderSelect.vue'
 import Checkbox from '@/components/form/Checkbox.vue'
 import FormRow from '@/components/settings/FormRow.vue'
+import SeriesChoiceField from '@/components/domain/audiobook/SeriesChoiceField.vue'
+import { useAddSeries, type SeriesChoice } from '@/composables/useAddSeries'
 import { useRootFoldersStore } from '@/stores/rootFolders'
 import { buildAudibleProductUrl } from '@/utils/marketDomains'
 import {
@@ -603,6 +611,9 @@ const configStore = useConfigurationStore()
 const toast = useToast()
 
 const isAdding = ref(false)
+const isAddingSeries = ref(false)
+const seriesChoice = ref<SeriesChoice>({ scope: 'book' })
+const { addSeries } = useAddSeries()
 const qualityProfiles = ref<QualityProfile[]>([])
 const qualityProfilesLoaded = ref(false)
 const qualityProfileSelectId = useId()
@@ -1296,6 +1307,7 @@ const seedPreview = async () => {
   metadataLookupFailed.value = false
   metadataLookupRegion.value = ''
   retryRegion.value = ''
+  seriesChoice.value = { scope: 'book' }
   replaceEditableMetadata(bookSnapshot)
   showMetadataEditor.value = false
 
@@ -1626,6 +1638,22 @@ const getAlreadyExistingAudiobook = (error: unknown): Audiobook | null => {
   }
 }
 
+// After the book, so that the series finds it in the library and leaves it as it was added.
+async function addRestOfSeries() {
+  if (seriesChoice.value.scope === 'book') return
+  isAddingSeries.value = true
+  try {
+    const outcome = await addSeries(
+      seriesChoice.value,
+      options.value.qualityProfileId ?? undefined,
+    )
+    if (outcome?.ok) toast.success(outcome.title, outcome.message)
+    else if (outcome) toast.warning(outcome.title, outcome.message)
+  } finally {
+    isAddingSeries.value = false
+  }
+}
+
 const addToLibrary = async () => {
   if (!props.book || !qualityProfilesLoaded.value) return
   if (metadataLookupFailed.value) return
@@ -1664,6 +1692,7 @@ const addToLibrary = async () => {
     if (requestGeneration !== addGeneration || !isCurrentSeed(ownerGeneration)) return
 
     toast.success('Added', `"${metadataToSend.title}" has been added to your library!`)
+    await addRestOfSeries()
     emit('added', result.audiobook)
     finishModalSession()
   } catch (err: unknown) {
@@ -1672,6 +1701,7 @@ const addToLibrary = async () => {
     const existingAudiobook = getAlreadyExistingAudiobook(err)
     if (existingAudiobook) {
       toast.success('Already added', `"${submittedTitle}" is already in your library.`)
+      await addRestOfSeries()
       emit('added', existingAudiobook)
       finishModalSession()
       return

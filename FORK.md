@@ -157,8 +157,20 @@ keys. Use **Test** to check the key. Keys expire after a while; the list of inde
 - The site shows the size and length of a book only for some releases. Those can be compared with the copy
   you have. The others have an unknown quality, so they are not used as upgrades.
 
+## Whole series
+
+- When you add a book that is part of a series, the **Series** field offers the whole series too: only the
+  books that exist now, or also new ones as they appear.
+- The page of a series or an author has a **Monitor** button in its header. It adds the books you do not
+  have as wanted books, and checks once a day for new ones. It uses the language and region of
+  Settings > General, and the default folder.
+- Audible often sells one recording twice, once for the US and once for the UK. Such a pair is shown and
+  added as one book. Other narrators and abridged versions are different recordings and stay.
+
 ## Known limits
 
+- A book that you delete comes back with the next daily check while its series or author is monitored.
+  Turn off monitoring for that book instead of deleting it.
 - An organize that is cut off at the wrong moment can leave old files beside the renamed ones. A later scan
   may then list them as extra chapters.
 - When loose books that share a folder are moved with a whole library, files that do not have a book's own

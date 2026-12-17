@@ -74,6 +74,49 @@ namespace Listenarr.Tests.Features.Application.Audiobooks.Catalog
         }
 
         [Fact]
+        public async Task GetCatalogAsync_CachedCatalogWithTwoListingsOfABook_ReturnsTheOneInTheLibrary()
+        {
+            using var httpClientForAudible = new HttpClient();
+            var audible = new Mock<AudibleService>(httpClientForAudible, Mock.Of<ILogger<AudibleService>>()) { CallBase = false };
+            var audiobookRepository = new Mock<IAudiobookRepository>();
+            CachedSeriesCatalogBook Listing(string asin) => new()
+            {
+                Asin = asin,
+                Title = "Harry Potter and the Half-Blood Prince (Full-Cast Edition)",
+                Authors = new List<string> { "J.K. Rowling" },
+                Narrators = new List<string> { "Hugh Laurie", "Bill Nighy" },
+                Runtime = 1044,
+                Language = "english",
+                Series = "Harry Potter (Full-Cast Editions)",
+                SeriesNumber = "6"
+            };
+
+            audiobookRepository
+                .Setup(repository => repository.GetCachedSeriesByNameAsync("Harry Potter (Full-Cast Editions)", "us"))
+                .ReturnsAsync(new SeriesCacheEntry
+                {
+                    SeriesName = "Harry Potter (Full-Cast Editions)",
+                    SeriesAsin = "B0FJMLG5DN",
+                    Region = "us",
+                    CatalogBooks = new List<CachedSeriesCatalogBook> { Listing("USASIN"), Listing("UKASIN") }
+                });
+            audiobookRepository
+                .Setup(repository => repository.GetAllAsync())
+                .ReturnsAsync(new List<Audiobook> { new() { Title = "Half-Blood Prince", Asin = "UKASIN" } });
+
+            var service = new SeriesCatalogService(
+                audible.Object,
+                audiobookRepository.Object,
+                Mock.Of<ILogger<SeriesCatalogService>>());
+
+            var result = await service.GetCatalogAsync("Harry Potter (Full-Cast Editions)", "us", 10, "english");
+
+            Assert.NotNull(result);
+            Assert.Equal("UKASIN", Assert.Single(result!.Books).Asin);
+            Assert.Equal(1, result.TotalBooks);
+        }
+
+        [Fact]
         public async Task GetCatalogAsync_ForceRefresh_BypassesPersistedCatalogCache_AndPersistsFreshBooks()
         {
             using var httpClientForAudible = new HttpClient();

@@ -63,6 +63,20 @@
             </Pill>
           </div>
 
+          <MonitorPanel
+            v-model:profile-id="monitoringQualityProfileId"
+            kind="author"
+            :monitored="isCurrentAuthorMonitored"
+            :busy="authorMonitoringBusy"
+            :blocked="authorMetadataRefreshBusy"
+            :profiles="qualityProfiles"
+            :profiles-loaded="qualityProfilesLoaded"
+            :saved-profile-id="authorMonitoringStatus?.qualityProfileId"
+            :missing-count="authorNotAddedCount"
+            @toggle="toggleAuthorMonitoring"
+            @save="saveMonitoringQualityProfile"
+          />
+
           <div v-if="authorHeroBiography" class="description author-hero-description">
             <div
               class="description-content author-hero-description-content"
@@ -181,6 +195,20 @@
             </Pill>
           </div>
 
+          <MonitorPanel
+            v-model:profile-id="monitoringQualityProfileId"
+            kind="series"
+            :monitored="isCurrentSeriesMonitored"
+            :busy="seriesMonitoringBusy"
+            :blocked="seriesMetadataRefreshBusy"
+            :profiles="qualityProfiles"
+            :profiles-loaded="qualityProfilesLoaded"
+            :saved-profile-id="seriesMonitoringStatus?.qualityProfileId"
+            :missing-count="seriesNotAddedCount"
+            @toggle="toggleSeriesMonitoring"
+            @save="saveMonitoringQualityProfile"
+          />
+
           <div v-if="seriesHeroBiography" class="description author-hero-description">
             <div
               class="description-content author-hero-description-content"
@@ -271,60 +299,6 @@
               <PhArrowClockwise v-else />
               Refresh Author Metadata
             </button>
-            <select
-              v-if="qualityProfiles.length > 0"
-              v-model="monitoringQualityProfileId"
-              class="toolbar-btn monitoring-profile-select"
-              data-testid="monitoring-quality-profile"
-              aria-label="Quality profile for audiobooks added by monitoring"
-              title="Quality profile for audiobooks added by monitoring"
-              :disabled="authorMonitoringBusy"
-            >
-              <option :value="null" disabled>Select a quality profile</option>
-              <option v-for="profile in qualityProfiles" :key="profile.id" :value="profile.id">
-                {{ profile.name }}{{ profile.isDefault ? ' (Default)' : '' }}
-              </option>
-            </select>
-            <span
-              v-else-if="qualityProfilesLoaded"
-              class="monitoring-profile-warning"
-              data-testid="monitoring-quality-profile-warning"
-            >
-              <PhWarningCircle />
-              No quality profiles.
-              <RouterLink :to="{ path: '/settings', hash: '#quality-profiles' }"
-                >Settings → Quality Profiles</RouterLink
-              >
-            </span>
-            <button
-              v-if="isCurrentAuthorMonitored && qualityProfiles.length > 0"
-              class="toolbar-btn"
-              :disabled="
-                authorMonitoringBusy ||
-                !hasValidMonitoringQualityProfile ||
-                monitoringQualityProfileId === authorMonitoringStatus?.qualityProfileId
-              "
-              @click="saveMonitoringQualityProfile"
-            >
-              Save Profile
-            </button>
-            <button
-              class="toolbar-btn author-monitor-btn"
-              :class="{ active: isCurrentAuthorMonitored }"
-              :disabled="
-                authorMonitoringBusy ||
-                authorMetadataRefreshBusy ||
-                (!isCurrentAuthorMonitored && !hasValidMonitoringQualityProfile)
-              "
-              @click="toggleAuthorMonitoring"
-              :title="
-                isCurrentAuthorMonitored ? 'Stop monitoring this author' : 'Monitor this author'
-              "
-            >
-              <PhArrowClockwise v-if="authorMonitoringBusy" class="spin-icon" />
-              <component v-else :is="isCurrentAuthorMonitored ? PhEye : PhPlus" />
-              {{ isCurrentAuthorMonitored ? 'Monitoring Author' : 'Monitor Author' }}
-            </button>
           </div>
         </div>
         <div v-else-if="isSeriesCollection" class="author-monitoring-controls">
@@ -338,60 +312,6 @@
               <PhArrowClockwise v-if="seriesMetadataRefreshBusy" class="spin-icon" />
               <PhArrowClockwise v-else />
               Refresh Series Metadata
-            </button>
-            <select
-              v-if="qualityProfiles.length > 0"
-              v-model="monitoringQualityProfileId"
-              class="toolbar-btn monitoring-profile-select"
-              data-testid="monitoring-quality-profile"
-              aria-label="Quality profile for audiobooks added by monitoring"
-              title="Quality profile for audiobooks added by monitoring"
-              :disabled="seriesMonitoringBusy"
-            >
-              <option :value="null" disabled>Select a quality profile</option>
-              <option v-for="profile in qualityProfiles" :key="profile.id" :value="profile.id">
-                {{ profile.name }}{{ profile.isDefault ? ' (Default)' : '' }}
-              </option>
-            </select>
-            <span
-              v-else-if="qualityProfilesLoaded"
-              class="monitoring-profile-warning"
-              data-testid="monitoring-quality-profile-warning"
-            >
-              <PhWarningCircle />
-              No quality profiles.
-              <RouterLink :to="{ path: '/settings', hash: '#quality-profiles' }"
-                >Settings → Quality Profiles</RouterLink
-              >
-            </span>
-            <button
-              v-if="isCurrentSeriesMonitored && qualityProfiles.length > 0"
-              class="toolbar-btn"
-              :disabled="
-                seriesMonitoringBusy ||
-                !hasValidMonitoringQualityProfile ||
-                monitoringQualityProfileId === seriesMonitoringStatus?.qualityProfileId
-              "
-              @click="saveMonitoringQualityProfile"
-            >
-              Save Profile
-            </button>
-            <button
-              class="toolbar-btn author-monitor-btn"
-              :class="{ active: isCurrentSeriesMonitored }"
-              :disabled="
-                seriesMonitoringBusy ||
-                seriesMetadataRefreshBusy ||
-                (!isCurrentSeriesMonitored && !hasValidMonitoringQualityProfile)
-              "
-              @click="toggleSeriesMonitoring"
-              :title="
-                isCurrentSeriesMonitored ? 'Stop monitoring this series' : 'Monitor this series'
-              "
-            >
-              <PhArrowClockwise v-if="seriesMonitoringBusy" class="spin-icon" />
-              <component v-else :is="isCurrentSeriesMonitored ? PhEye : PhPlus" />
-              {{ isCurrentSeriesMonitored ? 'Monitoring Series' : 'Monitor Series' }}
             </button>
           </div>
         </div>
@@ -887,6 +807,7 @@ import { errorTracking } from '@/services/errorTracking'
 import { useToast } from '@/services/toastService'
 import EditAudiobookModal from '@/components/domain/audiobook/EditAudiobookModal.vue'
 import AddLibraryModal from '@/components/domain/audiobook/AddLibraryModal.vue'
+import MonitorPanel from '@/components/domain/collection/MonitorPanel.vue'
 import BulkEditModal from '@/components/domain/collection/BulkEditModal.vue'
 import RenamePreviewModal from '@/components/domain/organize/RenamePreviewModal.vue'
 import DeleteConfirmationModal from '@/components/feedback/DeleteConfirmationModal.vue'
@@ -3227,35 +3148,6 @@ defineExpose({
   align-items: center;
   gap: 8px;
   margin-left: auto;
-}
-
-.monitoring-profile-select {
-  max-width: 220px;
-}
-
-.monitoring-profile-select option {
-  background-color: #1a1a1a;
-}
-
-.monitoring-profile-warning {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: #ffb74d;
-}
-
-.monitoring-profile-warning a {
-  color: inherit;
-  text-decoration: underline;
-}
-
-.author-monitor-btn {
-  border-color: rgba(72, 187, 120, 0.3);
-}
-
-.author-monitor-btn.active {
-  border-color: rgba(72, 187, 120, 0.42);
 }
 
 .spin-icon {

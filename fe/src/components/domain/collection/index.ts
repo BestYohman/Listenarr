@@ -18,3 +18,4 @@
 // Collection components barrel export
 export { default as BulkEditModal } from './BulkEditModal.vue'
 export { default as CustomFilterModal } from './CustomFilterModal.vue'
+export { default as MonitorPanel } from './MonitorPanel.vue'
