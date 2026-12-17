@@ -32,12 +32,13 @@ namespace Listenarr.Application.Search.Scoring
             var res = new CompositeScoreResult();
 
             // Tier 1: Quality Score (0-1000 points)
+            // What a listing does not say is left out. Counted as zero, unknown would look like bad.
             double qualityScore = GetQualityScore(result.Quality) * 1000.0;
-            res.Breakdown["Quality"] = qualityScore;
+            if (qualityScore > 0) res.Breakdown["Quality"] = qualityScore;
 
             // Tier 2: Format Score (0-100 points)
             double formatScore = GetFormatScore(result.Format) * 100.0;
-            res.Breakdown["Format"] = formatScore;
+            if (!string.IsNullOrEmpty(result.Format)) res.Breakdown["Format"] = formatScore;
 
             // Tier 3: Indexer Priority inversion (1..50 -> 50..1) multiplied by 1000
             double indexerScore = 0;
@@ -46,11 +47,11 @@ namespace Listenarr.Application.Search.Scoring
                 var priority = Math.Clamp(indexer.Priority, 1, 50);
                 indexerScore = (51 - priority) * 1000.0;
             }
-            res.Breakdown["Indexer"] = indexerScore;
+            if (indexer != null) res.Breakdown["Indexer"] = indexerScore;
 
             // Tier 4: Seeds/Grabs (0-100) * 100
             double seedScore = CalculateSeedScore(result) * 100.0;
-            res.Breakdown["Seed"] = seedScore;
+            if (seedScore > 0 || result.Seeders != null) res.Breakdown["Seed"] = seedScore;
 
             // Tier 5: Age (0-100) * 10
             DateTime publishedDate;
@@ -63,9 +64,9 @@ namespace Listenarr.Application.Search.Scoring
 
             // Tier 6: Size (0-100)
             double sizeScore = CalculateSizeScore(result.Size);
-            res.Breakdown["Size"] = sizeScore;
+            if (result.Size > 0) res.Breakdown["Size"] = sizeScore;
 
-            res.Total = res.Breakdown.Values.Sum();
+            res.Total = qualityScore + formatScore + indexerScore + seedScore + ageScore + sizeScore;
 
             logger?.LogDebug("Composite scored '{Title}': Q={QScore}, F={FScore}, I={IScore}, S={SScore}, A={AScore}, Sz={SizeScore}, Total={Total}",
                 result.Title, qualityScore, formatScore, indexerScore, seedScore, ageScore, sizeScore, res.Total);

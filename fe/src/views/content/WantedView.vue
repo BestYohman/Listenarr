@@ -171,7 +171,7 @@
               <span :class="['status-badge', getStatusClass(item)]">
                 {{ getStatusText(item) }}
               </span>
-              <div v-if="searchResults[item.id]" class="search-info">
+              <div v-if="searchResults[item.id]" class="search-info" role="status">
                 <PhSpinner v-if="searching[item.id]" class="ph-spin" :size="12" />
                 {{ searchResults[item.id] }}
               </div>
@@ -458,8 +458,8 @@ const wantedNeedingProfile = computed(() =>
 // Actionable wanted audiobooks: scoped to visible filter, excluding active downloads and in-flight searches (Issue #936)
 const actionableMissingWanted = computed(() => {
   return filteredWanted.value.filter(
-    (item) =>
-      !hasActiveDownload(item) && !searching.value[item.id] && !searchResults.value[item.id],
+    // One that was not found before may be searched for again
+    (item) => !hasActiveDownload(item) && !searching.value[item.id],
   )
 })
 
@@ -563,7 +563,7 @@ function getStatusText(item: Audiobook): string {
     return 'Searching'
   }
   if (searchResults.value[item.id] && searchResults.value[item.id] !== 'Searching...') {
-    return 'Failed'
+    return 'Not found'
   }
   return 'Missing'
 }
@@ -686,6 +686,9 @@ function closeManualSearch() {
 
 function handleDownloaded(result: SearchResult) {
   logger.debug('Downloaded:', result)
+  toast.success('Download Added', `${result.title} has been sent to your download client`)
+  // Closed at once. Later, it might be open for another book.
+  closeManualSearch()
   setTimeout(async () => {
     try {
       await downloadsStore.loadDownloads()
@@ -693,7 +696,6 @@ function handleDownloaded(result: SearchResult) {
       logger.warn('Failed to refresh downloads after manual download:', e)
     }
     await libraryStore.fetchLibrary()
-    closeManualSearch()
   }, 2000)
 }
 
@@ -720,11 +722,9 @@ const searchAudiobook = async (item: Audiobook) => {
         delete searchResults.value[item.id]
       }, 2000)
     } else {
+      // It stays until the next search, so that the outcome of a long list can still be read.
       searchResults.value[item.id] = result.message || 'No matches found'
-      setTimeout(() => {
-        delete searching.value[item.id]
-        delete searchResults.value[item.id]
-      }, 5000)
+      delete searching.value[item.id]
     }
   } catch (err) {
     errorTracking.captureException(err as Error, {
@@ -733,10 +733,7 @@ const searchAudiobook = async (item: Audiobook) => {
       metadata: { itemId: item.id },
     })
     searchResults.value[item.id] = 'Search failed'
-    setTimeout(() => {
-      delete searching.value[item.id]
-      delete searchResults.value[item.id]
-    }, 5000)
+    delete searching.value[item.id]
   }
 }
 

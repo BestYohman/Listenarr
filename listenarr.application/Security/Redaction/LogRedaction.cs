@@ -107,6 +107,10 @@ namespace Listenarr.Application.Security.Redaction
         }
 
         // Sanitize URL for logging by removing query parameters and credentials
+        public static string? WithoutQuery(string? url) =>
+            url != null && url.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? url.Split('?')[0] : url;
+
+        /// <summary>The address without anything secret, for a log.</summary>
         public static string SanitizeUrl(string? url)
         {
             if (string.IsNullOrWhiteSpace(url))

@@ -52,7 +52,7 @@ namespace Listenarr.Infrastructure.Realtime.Downloads
                 title = download.Title,
                 artist = download.Artist,
                 album = download.Album,
-                originalUrl = download.OriginalUrl,
+                originalUrl = LogRedaction.WithoutQuery(download.OriginalUrl),
                 status = download.Status.ToString(),
                 progress = download.Progress,
                 totalSize = download.TotalSize,

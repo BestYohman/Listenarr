@@ -11,9 +11,9 @@
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Listenarr.Api.Features.Indexers
+namespace Listenarr.Application.Search.Indexers.Common
 {
-    internal static class NewznabErrorParser
+    public static class NewznabErrorParser
     {
         public static string? Parse(string xmlContent)
         {

@@ -62,7 +62,12 @@ public partial class TorznabNewznabSearchProvider : IIndexerSearchProvider
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Indexer {Name} returned status {Status}", indexer.Name, response.StatusCode);
-                return new List<IndexerSearchResult>();
+                throw new IndexerProblemException((int)response.StatusCode switch
+                {
+                    401 or 403 => "It does not accept the API key.",
+                    429 => "It asks Listenarr to slow down. Try again in a few minutes.",
+                    var status => $"It answered with an error ({status})."
+                });
             }
 
             var xmlContent = await response.Content.ReadAsStringAsync();
@@ -73,10 +78,10 @@ public partial class TorznabNewznabSearchProvider : IIndexerSearchProvider
             _logger.LogInformation("Indexer {Name} returned {Count} results", indexer.Name, results.Count);
             return results;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
+        catch (Exception ex) when (ex is not IndexerProblemException && ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
         {
             _logger.LogError(ex, "Error searching Torznab/Newznab indexer {Name}", indexer.Name);
-            return new List<IndexerSearchResult>();
+            throw new IndexerProblemException("It could not be reached.", ex);
         }
     }
 

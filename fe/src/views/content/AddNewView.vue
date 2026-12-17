@@ -1173,6 +1173,7 @@ const isSearching = computed(() => searchStore.running)
 
 // Cancel: stop this page's request, and ignore the answer of whichever search was running
 const cancelSearch = () => {
+  isCancelled.value = true
   cancelRequest()
   searchStore.supersede()
 }
@@ -1271,20 +1272,14 @@ const audibleResultSharedSourceUrl = computed(() => {
     : undefined
 })
 
-// Parsed search query components (for error messages)
-const asinQuery = ref('')
-const titleQuery = ref('')
-const authorQuery = ref('')
-
 // Empty state messages (computed to avoid template string escaping issues)
 const emptyStateAsinMessage = computed(() => {
-  return `No audiobook was found with ASIN "${asinQuery.value}". Please check the ASIN and try again.`
+  return `No audiobook was found with ASIN "${searchQuery.value.trim()}". Please check the ASIN and try again.`
 })
 
 const emptyStateTitleMessage = computed(() => {
   if (!asinFilteringApplied.value) {
-    const authorPart = authorQuery.value ? ` by ${authorQuery.value}` : ''
-    return `No books were found matching "${titleQuery.value}"${authorPart}. Try different search terms.`
+    return `No books were found matching "${searchQuery.value.trim()}". Try different search terms, or try again later in case Audible did not answer.`
   }
   return 'No audiobooks found. Try refining your search terms.'
 })
@@ -1421,13 +1416,15 @@ watch(currentAdvancedPage, () => {
 })
 
 // A new search: what it searches for, at the time it starts
-const newSearch = (query?: string, advanced?: AdvancedSearchFields): number =>
-  searchStore.begin({
+const newSearch = (query?: string, advanced?: AdvancedSearchFields): number => {
+  isCancelled.value = false
+  return searchStore.begin({
     query,
     advanced,
     region: searchLanguage.value,
     language: preferredSearchLanguage.value,
   })
+}
 
 // "Restore search inputs": load the parameters of the results into the form, to change them or
 // search again from them
@@ -1510,7 +1507,8 @@ const filterResultsBySelectedLanguage = <T extends Partial<SearchResult> | Loose
 ): T[] => {
   const filter = selectedLanguageFilter.value
   if (!filter) return results
-  return results.filter((result) => getResultLanguageKey(result) === filter)
+  // A result that does not name its language may well be the book
+  return results.filter((result) => (getResultLanguageKey(result) ?? filter) === filter)
 }
 
 const getDateRecordValue = (

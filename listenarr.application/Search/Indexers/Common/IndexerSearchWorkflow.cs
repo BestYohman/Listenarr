@@ -67,6 +67,7 @@ public class IndexerSearchWorkflow
             return results;
         }
 
+        var problems = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var searchTasks = indexers.Select(async indexer =>
         {
             try
@@ -85,6 +86,13 @@ public class IndexerSearchWorkflow
                 // (TaskCanceledException derives from OperationCanceledException). Contain it
                 // to this indexer so a single slow indexer can't abort every other one's results.
                 _logger.LogWarning(ex, "Timed out searching indexer {Name} for query: {Query}", indexer.Name, query);
+                problems.Enqueue($"{indexer.Name} did not answer in time.");
+                return new List<IndexerSearchResult>();
+            }
+            catch (IndexerProblemException problem)
+            {
+                _logger.LogWarning("Could not search indexer {Name}: {Problem}", indexer.Name, problem.Message);
+                problems.Enqueue($"{indexer.Name}: {problem.Message}");
                 return new List<IndexerSearchResult>();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException && ex is not StackOverflowException)
@@ -98,6 +106,12 @@ public class IndexerSearchWorkflow
         foreach (var indexerResult in indexerResults)
         {
             results.AddRange(indexerResult);
+        }
+
+        if (isAutomaticSearch && results.Count == 0 && problems.Count == indexers.Count)
+        {
+            // Nobody was really asked, so the book must not count as searched for and wait for its next turn.
+            throw new IndexerProblemException($"No indexer could be searched. {string.Join(" ", problems)}");
         }
 
         _logger.LogInformation("Total {Count} results from all indexers for query: {Query}", results.Count, query);
@@ -155,6 +169,11 @@ public class IndexerSearchWorkflow
 
             request = ApplyIndexerMamOptions(indexer, request);
             return await SearchIndexerAsync(indexer, query, category, request);
+        }
+        catch (IndexerProblemException)
+        {
+            // The caller asked this one indexer, and can tell the user.
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
         {
@@ -246,6 +265,10 @@ public class IndexerSearchWorkflow
             }
 
             return providerResults;
+        }
+        catch (IndexerProblemException)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
         {

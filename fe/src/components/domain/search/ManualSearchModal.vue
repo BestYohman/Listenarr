@@ -27,16 +27,9 @@
 
     <template #default>
       <ModalBody>
-        <!-- Search Status -->
-        <div v-if="searching" class="search-status">
-          <PhSpinner class="ph-spin" />
-          <span>Searching indexers... ({{ searchedIndexers }}/{{ totalIndexers }})</span>
-        </div>
-
-        <!-- Results Table -->
-        <div v-if="displayResults.length > 0 || !searching" class="results-container">
+        <div class="results-container">
           <div class="results-header">
-            <!-- Search Bar -->
+            <!-- Search Bar: it stays in place during a search, so that the keyboard focus does too -->
             <div class="search-bar">
               <div class="search-input-wrapper">
                 <PhMagnifyingGlass class="search-icon" />
@@ -45,113 +38,134 @@
                   type="text"
                   class="search-input form-input"
                   placeholder="Search for audiobooks..."
-                  @keyup.enter="search"
-                  :disabled="searching"
+                  aria-label="Words to search for"
+                  @keyup.enter="search()"
                 />
                 <button
+                  type="button"
                   class="btn btn-primary"
-                  @click="search"
-                  :disabled="searching || !searchQuery.trim()"
+                  :disabled="!searchQuery.trim()"
+                  @click="search()"
                 >
-                  <span v-if="!searching"><PhMagnifyingGlass /></span>
-                  <span v-else><PhSpinner class="ph-spin" /></span>
+                  <span><PhMagnifyingGlass /></span>
                   Search
                 </button>
-                <button v-if="!searching" class="btn btn-secondary btn-sm" @click="search">
-                  <PhArrowClockwise />
-                  Refresh
+                <button
+                  v-if="searching"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  @click="stopSearch"
+                >
+                  <PhX />
+                  Stop
                 </button>
               </div>
             </div>
 
             <div class="results-controls">
-              <div class="results-count">
-                {{ displayResults.length }} result{{ displayResults.length !== 1 ? 's' : '' }} found
+              <div class="results-count" role="status">
+                <PhSpinner v-if="searching" class="ph-spin" />
+                {{ statusText }}
               </div>
             </div>
           </div>
 
+          <p v-if="note" class="search-note">{{ note }}</p>
+          <ul v-if="problems.length > 0" class="search-problems">
+            <li v-for="problem in problems" :key="problem.name">
+              <strong>{{ problem.name }}</strong> could not be searched. {{ problem.message }}
+            </li>
+          </ul>
+
           <div v-if="displayResults.length === 0 && !searching" class="no-results">
             <PhMagnifyingGlass />
-            <p>No results found</p>
-            <p class="hint">Try adjusting your indexer settings or search criteria</p>
+            <template v-if="noIndexers">
+              <p>No indexer is on for manual searches</p>
+              <p class="hint">
+                Add one, or turn on "Enable Interactive Search", in Settings &gt; Indexers.
+              </p>
+            </template>
+            <template v-else>
+              <p>No results found</p>
+              <p class="hint">Try fewer words, such as only the title</p>
+            </template>
           </div>
 
-          <div v-else class="results-table-wrapper">
+          <div v-else-if="displayResults.length > 0" class="results-table-wrapper">
             <table class="results-table">
               <thead>
                 <tr>
-                  <th class="col-source sortable" @click="setSort('Source')">
-                    <span class="header-content">
+                  <th class="col-source sortable" @click="setSort('Type')" :aria-sort="ariaSort('Type')">
+                    <button type="button" class="header-content">
                       Source
-                      <component :is="getSortIcon('Source')" class="sort-icon" />
-                    </span>
+                      <component :is="getSortIcon('Type')" class="sort-icon" />
+                    </button>
                   </th>
-                  <th class="col-age sortable" @click="setSort('PublishedDate')">
-                    <span class="header-content">
+                  <th class="col-age sortable" @click="setSort('PublishedDate')" :aria-sort="ariaSort('PublishedDate')">
+                    <button type="button" class="header-content">
                       Age
                       <component :is="getSortIcon('PublishedDate')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th class="col-title sortable" @click="setSort('Title')">
-                    <span class="header-content">
+                  <th class="col-title sortable" @click="setSort('Title')" :aria-sort="ariaSort('Title')">
+                    <button type="button" class="header-content">
                       Title
                       <component :is="getSortIcon('Title')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th class="col-indexer sortable" @click="setSort('Source')">
-                    <span class="header-content">
+                  <th class="col-indexer sortable" @click="setSort('Source')" :aria-sort="ariaSort('Source')">
+                    <button type="button" class="header-content">
                       Indexer
                       <component :is="getSortIcon('Source')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th class="col-size sortable" @click="setSort('Size')">
-                    <span class="header-content">
+                  <th class="col-size sortable" @click="setSort('Size')" :aria-sort="ariaSort('Size')">
+                    <button type="button" class="header-content">
                       Size
                       <component :is="getSortIcon('Size')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th v-if="anyHasPeers" class="col-seeders sortable" @click="setSort('Seeders')">
-                    <span class="header-content">
+                  <th v-if="anyHasPeers" class="col-seeders sortable" @click="setSort('Seeders')" :aria-sort="ariaSort('Seeders')">
+                    <button type="button" class="header-content">
                       Seeders
                       <component :is="getSortIcon('Seeders')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th v-if="anyHasPeers" class="col-leechers sortable" @click="setSort('Leechers')">
-                    <span class="header-content">
+                  <th v-if="anyHasPeers" class="col-leechers sortable" @click="setSort('Leechers')" :aria-sort="ariaSort('Leechers')">
+                    <button type="button" class="header-content">
                       Leechers
                       <component :is="getSortIcon('Leechers')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th class="col-grabs sortable" @click="setSort('Grabs')">
-                    <span class="header-content">
+                  <th class="col-grabs sortable" @click="setSort('Grabs')" :aria-sort="ariaSort('Grabs')">
+                    <button type="button" class="header-content">
                       Grabs
                       <component :is="getSortIcon('Grabs')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
                   <th
                     v-if="anyHasLanguage"
                     class="col-language sortable"
-                    @click="setSort('Language')"
+                    @click="setSort('Language')" :aria-sort="ariaSort('Language')"
                   >
-                    <span class="header-content">
+                    <button type="button" class="header-content">
                       Languages
                       <component :is="getSortIcon('Language')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th v-if="anyHasQuality" class="col-quality sortable" @click="setSort('Quality')">
-                    <span class="header-content">
+                  <th v-if="anyHasQuality" class="col-quality sortable" @click="setSort('Quality')" :aria-sort="ariaSort('Quality')">
+                    <button type="button" class="header-content">
                       Quality
                       <component :is="getSortIcon('Quality')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th class="col-score sortable" @click="setSort('Score')">
-                    <span class="header-content">
+                  <th class="col-score sortable" @click="setSort('Score')" :aria-sort="ariaSort('Score')">
+                    <button type="button" class="header-content">
                       Score
                       <component :is="getSortIcon('Score')" class="sort-icon" />
-                    </span>
+                    </button>
                   </th>
-                  <th class="col-actions"></th>
+                  <th class="col-actions"><span class="sr-only">Download</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -224,7 +238,7 @@
                   </td>
                   <td class="col-score">
                     <div v-if="getResultScore(result.id)" class="score-cell">
-                      <ScorePopover :content="getScoreBreakdownTooltip(getResultScore(result.id))">
+                      <ScorePopover :content="scoreExplanation(result.id)">
                         <template #default>
                           <span
                             v-if="getResultScore(result.id)?.isRejected"
@@ -244,7 +258,9 @@
                   </td>
                   <td class="col-actions">
                     <button
+                      type="button"
                       class="btn-icon btn-download"
+                      :aria-label="`Download ${safeText(result.title)}`"
                       @click="downloadResult(result)"
                       :disabled="downloading[result.id] || !result.downloadReference"
                       :title="
@@ -275,7 +291,7 @@ import { Modal, ModalHeader, ModalBody } from '@/components/feedback'
 import {
   PhMagnifyingGlass,
   PhSpinner,
-  PhArrowClockwise,
+  PhX,
   PhArrowUp,
   PhArrowDown,
   PhXCircle,
@@ -308,6 +324,8 @@ const emit = defineEmits<{
   downloaded: [result: SearchResult]
 }>()
 
+type SortColumn = SearchSortBy | 'Score' | 'Type'
+
 const results = ref<SearchResult[]>([])
 const searching = ref(false)
 const downloading = ref<Record<string, boolean>>({})
@@ -315,9 +333,13 @@ const searchedIndexers = ref(0)
 const totalIndexers = ref(0)
 const qualityScores = ref<Map<string, QualityScore>>(new Map())
 const qualityProfile = ref<QualityProfile | null>(null)
-const sortBy = ref<SearchSortBy | 'Score'>('Score')
+const sortBy = ref<SortColumn>('Score')
 const sortDirection = ref<SearchSortDirection>('Descending')
 const searchQuery = ref('')
+// Indexers that failed, so that this is not taken for having nothing
+const problems = ref<{ name: string; message: string }[]>([])
+const noIndexers = ref(false)
+const note = ref('')
 
 // Each search gets a number. An older one that is still waiting for an indexer must not show its results
 // under another book, where a download would be filed with the wrong one.
@@ -327,6 +349,7 @@ watch(
   () => props.isOpen,
   (isOpen) => {
     currentSearch++
+    searching.value = false
     if (isOpen && props.audiobook) {
       // Initialize search query with default query and auto-search
       searchQuery.value = buildSearchQuery()
@@ -335,39 +358,86 @@ watch(
   },
 )
 
-const displayResults = computed(() => {
-  // When sorting by Score, return a sorted copy derived from `results` so
-  // the view always reflects the desired order even if `results` is later
-  // replaced by the search logic.
-  if (sortBy.value !== 'Score') return results.value
-
-  const asc = sortDirection.value === 'Ascending'
-  const copy = results.value.slice()
-  copy.sort((a, b) => {
-    const qa = qualityScores.value.get(a.id)
-    const qb = qualityScores.value.get(b.id)
-
-    const rejectedA = Boolean(qa?.isRejected)
-    const rejectedB = Boolean(qb?.isRejected)
-    if (rejectedA !== rejectedB) return rejectedA ? 1 : -1
-
-    // Use the visible score (what the UI shows) for sorting so order matches display
-    const scoreA = getVisibleScoreValue(a.id)
-    const scoreB = getVisibleScoreValue(b.id)
-
-    const hasA = typeof scoreA === 'number'
-    const hasB = typeof scoreB === 'number'
-    if (hasA !== hasB) return hasA ? -1 : 1
-    if (!hasA && !hasB) return 0
-
-    if (scoreA === scoreB) return 0
-    // scoreA and scoreB are guaranteed to be numbers here (checked above), coerce to number for TS
-    const sA = scoreA as number
-    const sB = scoreB as number
-    return asc ? sA - sB : sB - sA
-  })
-  return copy
+const statusText = computed(() => {
+  const count = results.value.length
+  const found = `${count} result${count !== 1 ? 's' : ''}`
+  if (!searching.value) return `${found} found`
+  return `Searching indexers... ${searchedIndexers.value} of ${totalIndexers.value} done, ${found} so far`
 })
+
+// During a search the results stay in the order in which they come in, so that no row moves away under the
+// pointer. They are put in order once, at the end.
+const displayResults = computed(() =>
+  searching.value ? results.value : results.value.slice().sort(compareResults),
+)
+
+function compareResults(a: SearchResult, b: SearchResult): number {
+  const direction = sortDirection.value === 'Ascending' ? 1 : -1
+  switch (sortBy.value) {
+    case 'Score':
+      return compareScores(a, b, direction)
+    case 'Type':
+      return direction * getSourceType(a).localeCompare(getSourceType(b))
+    case 'Seeders':
+      return direction * ((a.seeders ?? 0) - (b.seeders ?? 0))
+    case 'Leechers':
+      return direction * ((a.leechers ?? 0) - (b.leechers ?? 0))
+    case 'Grabs':
+      return direction * ((a.grabs ?? 0) - (b.grabs ?? 0))
+    case 'Size':
+      return direction * (a.size - b.size)
+    case 'PublishedDate':
+      return (
+        direction * (getSortableDateValue(a.publishedDate) - getSortableDateValue(b.publishedDate))
+      )
+    case 'Title':
+      return direction * a.title.localeCompare(b.title)
+    case 'Source':
+      return direction * a.source.localeCompare(b.source)
+    case 'Language':
+      return direction * (a.language ?? '').localeCompare(b.language ?? '')
+    case 'Quality':
+      return direction * (a.quality ?? '').localeCompare(b.quality ?? '')
+    default:
+      return 0
+  }
+}
+
+function compareScores(a: SearchResult, b: SearchResult, direction: number): number {
+  const rejected =
+    Number(Boolean(getResultScore(a.id)?.isRejected)) -
+    Number(Boolean(getResultScore(b.id)?.isRejected))
+  if (rejected !== 0) return rejected
+
+  // The score says nothing about which book a release is, so the ones named like this book come first.
+  const fit = bookFit(b) - bookFit(a)
+  if (fit !== 0) return fit
+
+  // Use the visible score (what the UI shows) for sorting so order matches display
+  const scoreA = getVisibleScoreValue(a.id)
+  const scoreB = getVisibleScoreValue(b.id)
+  if (scoreA === undefined || scoreB === undefined) {
+    return Number(scoreA === undefined) - Number(scoreB === undefined)
+  }
+  return direction * (scoreA - scoreB)
+}
+
+const plainWords = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/['\u2019]/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length > 2 && word !== 'and' && word !== 'the')
+
+/** 0: other words; 1: every word of the title; 2: also the same kind of recording (full cast or not). */
+function bookFit(result: SearchResult): number {
+  const book = props.audiobook
+  if (!book?.title) return 0
+  const isFullCast = (text: string) => /full[ -]cast/i.test(text)
+  const has = new Set(plainWords(result.title ?? ''))
+  if (!plainWords(defaultTitle(book)).every((word) => has.has(word))) return 0
+  return isFullCast(book.title) === isFullCast(result.title ?? '') ? 2 : 1
+}
 
 const anyHasPeers = computed(() =>
   displayResults.value.some((r) => r.seeders !== undefined && r.seeders !== null),
@@ -414,27 +484,23 @@ function shouldShowFormatFallback(result: SearchResult): boolean {
   return !qual.includes(fmt)
 }
 
-function setSort(column: SearchSortBy | 'Score') {
+function setSort(column: SortColumn) {
   if (sortBy.value === column) {
     // Toggle direction if same column
     sortDirection.value = sortDirection.value === 'Ascending' ? 'Descending' : 'Ascending'
   } else {
     // New column, default to descending
-    sortBy.value = column as SearchSortBy
+    sortBy.value = column
     sortDirection.value = 'Descending'
-  }
-
-  // For Score sorting, sort frontend results, otherwise re-search with backend sorting
-  if (column === 'Score') {
-    // Frontend sorting for Score column
-    sortFrontendResults()
-  } else {
-    // Backend sorting for other columns
-    search()
   }
 }
 
-function getSortIcon(column: SearchSortBy | 'Score') {
+function ariaSort(column: SortColumn): 'ascending' | 'descending' | 'none' {
+  if (sortBy.value !== column) return 'none'
+  return sortDirection.value === 'Ascending' ? 'ascending' : 'descending'
+}
+
+function getSortIcon(column: SortColumn) {
   // Return a component reference for the current sort icon state.
   if (sortBy.value !== column) {
     return PhArrowsDownUp
@@ -442,58 +508,45 @@ function getSortIcon(column: SearchSortBy | 'Score') {
   return sortDirection.value === 'Ascending' ? PhArrowUp : PhArrowDown
 }
 
-function sortFrontendResults() {
-  const ascending = sortDirection.value === 'Ascending'
-
-  results.value.sort((a, b) => {
-    const qa = getResultScore(a.id)
-    const qb = getResultScore(b.id)
-
-    const rejectedA = Boolean(qa?.isRejected)
-    const rejectedB = Boolean(qb?.isRejected)
-
-    // Put rejected items at the end always
-    if (rejectedA && !rejectedB) return 1
-    if (!rejectedA && rejectedB) return -1
-
-    // Now handle scored vs unscored: scored items should appear before unscored
-    const hasA = typeof qa?.totalScore === 'number'
-    const hasB = typeof qb?.totalScore === 'number'
-    if (hasA && !hasB) return -1
-    if (!hasA && hasB) return 1
-    if (!hasA && !hasB) return 0
-
-    // Both have numeric scores — compare numerically
-    const scoreA = qa!.totalScore
-    const scoreB = qb!.totalScore
-
-    if (scoreA === scoreB) return 0
-    return ascending ? scoreA - scoreB : scoreB - scoreA
-  })
+function search(): Promise<void> {
+  note.value = ''
+  return runSearch()
 }
 
-async function search() {
+function stopSearch() {
+  currentSearch++
+  searching.value = false
+  note.value = 'The search was stopped before every indexer had answered.'
+}
+
+async function runSearch() {
   if (!props.audiobook) return
 
+  const book = props.audiobook
   const thisSearch = ++currentSearch
   const isCurrent = () => thisSearch === currentSearch
   searching.value = true
   results.value = []
+  qualityScores.value.clear()
+  problems.value = []
+  noIndexers.value = false
   searchedIndexers.value = 0
   totalIndexers.value = 0
 
   try {
-    // Get count of enabled indexers first
-    const enabledIndexers = await apiService.getEnabledIndexers()
+    const indexers = (await apiService.getEnabledIndexers()).filter(
+      (indexer) => indexer.enableInteractiveSearch !== false,
+    )
     if (!isCurrent()) return
-    totalIndexers.value = enabledIndexers.length
+    totalIndexers.value = indexers.length
+    noIndexers.value = indexers.length === 0
 
     // Build search query from title and author (fallback if no manual query)
     const query = searchQuery.value.trim() || buildSearchQuery()
+    const profile = loadQualityProfile()
 
-    // Search each indexer individually to show progress
-    const allResults: SearchResult[] = []
-    const searchPromises = enabledIndexers.map(async (indexer) => {
+    // Search each indexer individually, and show what it has as soon as it answers
+    const searchPromises = indexers.map(async (indexer) => {
       try {
         // Map MyAnonamouse indexer options (if present on the indexer) to searchByApi opts so backend can apply them
 
@@ -618,110 +671,71 @@ async function search() {
         normalized.forEach((r) => {
           r.language = normalizeLanguage(r.language as string | undefined)
         })
-        allResults.push(...normalized)
-        if (isCurrent()) searchedIndexers.value++
+        if (!isCurrent()) return
+
+        // Multiple indexers can return the same release
+        const known = new Set(results.value.map((r) => r.id))
+        const added = normalized.filter((r) => !known.has(r.id) && known.add(r.id))
+        results.value = [...results.value, ...added]
+        searchedIndexers.value++
+        await scoreResults(added, await profile, isCurrent)
       } catch (error) {
         logger.warn(`Failed to search indexer ${indexer.name}:`, error)
-        if (isCurrent()) searchedIndexers.value++ // Still count as completed even if failed
+        if (!isCurrent()) return
+        searchedIndexers.value++ // Still count as completed even if failed
+        problems.value.push({ name: indexer.name, message: readErrorMessage(error) })
       }
     })
 
-    // Wait for all searches to complete
     await Promise.all(searchPromises)
     if (!isCurrent()) return
 
-    // Apply backend sorting if needed (for non-Score columns)
-    if (sortBy.value !== 'Score') {
-      const backendSortBy = sortBy.value as SearchSortBy
-      // Sort results based on the current sort criteria
-      allResults.sort((a, b) => {
-        switch (backendSortBy) {
-          case 'Seeders':
-            return sortDirection.value === 'Ascending'
-              ? (a.seeders ?? 0) - (b.seeders ?? 0)
-              : (b.seeders ?? 0) - (a.seeders ?? 0)
-          case 'Leechers':
-            return sortDirection.value === 'Ascending'
-              ? (a.leechers ?? 0) - (b.leechers ?? 0)
-              : (b.leechers ?? 0) - (a.leechers ?? 0)
-          case 'Grabs':
-            return sortDirection.value === 'Ascending'
-              ? (a.grabs ?? 0) - (b.grabs ?? 0)
-              : (b.grabs ?? 0) - (a.grabs ?? 0)
-          case 'Size':
-            return sortDirection.value === 'Ascending' ? a.size - b.size : b.size - a.size
-          case 'PublishedDate':
-            return sortDirection.value === 'Ascending'
-              ? getSortableDateValue(a.publishedDate) - getSortableDateValue(b.publishedDate)
-              : getSortableDateValue(b.publishedDate) - getSortableDateValue(a.publishedDate)
-          case 'Title':
-            return sortDirection.value === 'Ascending'
-              ? a.title.localeCompare(b.title)
-              : b.title.localeCompare(a.title)
-          case 'Source':
-            return sortDirection.value === 'Ascending'
-              ? a.source.localeCompare(b.source)
-              : b.source.localeCompare(a.source)
-          case 'Language':
-            // Normalize undefined/unknown languages to empty string for comparison
-            return sortDirection.value === 'Ascending'
-              ? (a.language ?? '').localeCompare(b.language ?? '')
-              : (b.language ?? '').localeCompare(a.language ?? '')
-          case 'Quality':
-            return sortDirection.value === 'Ascending'
-              ? (a.quality ?? '').localeCompare(b.quality ?? '')
-              : (b.quality ?? '').localeCompare(a.quality ?? '')
-          default:
-            return 0
-        }
-      })
-    }
-
-    // Deduplicate results by id (multiple indexers can return the same release)
-    const seen = new Map<string, SearchResult>()
-    for (const r of allResults) {
-      if (!seen.has(r.id)) seen.set(r.id, r)
-    }
-    results.value = Array.from(seen.values())
-
-    // Load quality profile and score results (always needed for Score column or display)
-    await loadQualityProfileAndScore()
-    if (!isCurrent()) return
-
-    // If sorting by Score, apply frontend sorting
-    if (sortBy.value === 'Score') {
-      sortFrontendResults()
+    // Many release names leave the author out, or write the initials in another way
+    const titleOnly = defaultTitle(book)
+    if (
+      results.value.length === 0 &&
+      problems.value.length < indexers.length &&
+      query === buildSearchQuery() &&
+      titleOnly !== query
+    ) {
+      searchQuery.value = titleOnly
+      note.value = 'Nothing was found with the author, so only the title was searched.'
+      await runSearch()
     }
   } catch (err) {
     console.error('Manual search failed:', err)
+    if (isCurrent()) problems.value.push({ name: 'Listenarr', message: readErrorMessage(err) })
   } finally {
     if (isCurrent()) searching.value = false
   }
 }
 
-async function loadQualityProfileAndScore() {
+async function loadQualityProfile(): Promise<QualityProfile | null> {
   try {
     // Get the audiobook's quality profile or default
-    if (props.audiobook?.qualityProfileId) {
-      qualityProfile.value = await apiService.getQualityProfileById(
-        props.audiobook.qualityProfileId,
-      )
-    } else {
-      qualityProfile.value = await apiService.getDefaultQualityProfile()
-    }
-
-    // Score the search results
-    if (qualityProfile.value?.id && results.value.length > 0) {
-      const scores = await apiService.scoreSearchResults(qualityProfile.value.id, results.value)
-
-      // Map scores by search result ID
-      qualityScores.value.clear()
-      scores.forEach((score) => {
-        qualityScores.value.set(score.searchResult.id, score)
-      })
-    }
+    qualityProfile.value = props.audiobook?.qualityProfileId
+      ? await apiService.getQualityProfileById(props.audiobook.qualityProfileId)
+      : await apiService.getDefaultQualityProfile()
+    return qualityProfile.value
   } catch (error) {
-    logger.warn('Failed to load quality profile or score results:', error)
+    logger.warn('Failed to load quality profile:', error)
+    return null
+  }
+}
+
+async function scoreResults(
+  added: SearchResult[],
+  profile: QualityProfile | null,
+  isCurrent: () => boolean,
+) {
+  if (!profile?.id || added.length === 0) return
+  try {
+    const scores = await apiService.scoreSearchResults(profile.id, added)
+    if (!isCurrent()) return
+    // Map scores by search result ID
+    scores.forEach((score) => qualityScores.value.set(score.searchResult.id, score))
+  } catch (error) {
+    logger.warn('Failed to score results:', error)
   }
 }
 
@@ -746,13 +760,18 @@ function withoutBookNumber(title: string, audiobook: Audiobook): string {
     : title
 }
 
+/** The title as indexers are asked for it. */
+function defaultTitle(audiobook: Audiobook): string {
+  return withoutBookNumber(withoutEditionNotes(audiobook.title ?? ''), audiobook)
+}
+
 function buildSearchQuery(): string {
   if (!props.audiobook) return ''
 
   const parts: string[] = []
 
   if (props.audiobook.title) {
-    parts.push(withoutBookNumber(withoutEditionNotes(props.audiobook.title), props.audiobook))
+    parts.push(defaultTitle(props.audiobook))
   }
 
   if (props.audiobook.authors && props.audiobook.authors.length > 0 && props.audiobook.authors[0]) {
@@ -919,6 +938,11 @@ function getVisibleScoreValue(resultId: string): number | undefined {
   const q = getResultScore(resultId)
   if (!q) return undefined
 
+  // Without a quality or format, age and size alone would make a number that says nothing
+  if (q.smartScoreBreakdown && !('Quality' in q.smartScoreBreakdown) && !('Format' in q.smartScoreBreakdown)) {
+    return undefined
+  }
+
   // Prefer breakdown-based normalized total when available
   if (q.smartScoreBreakdown && Object.keys(q.smartScoreBreakdown).length > 0) {
     return computeNormalizedSmart(q.smartScoreBreakdown).total
@@ -941,6 +965,13 @@ function getVisibleScoreClass(resultId: string): string {
   return getScoreClass(val)
 }
 
+function scoreExplanation(resultId: string): string {
+  const score = getResultScore(resultId)
+  return score && !score.isRejected && getVisibleScoreValue(resultId) === undefined
+    ? 'No score: the listing does not say what quality this is.'
+    : getScoreBreakdownTooltip(score)
+}
+
 function getScoreClass(score: number): string {
   const s = score
   if (s >= 80) return 'excellent'
@@ -953,6 +984,30 @@ function getScoreClass(score: number): string {
 </script>
 
 <style scoped>
+.search-note {
+  margin: 0 0 0.75rem;
+  color: #ccc;
+}
+
+.search-problems {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 1rem 0.75rem 2rem;
+  border: 1px solid #b8860b;
+  border-radius: 6px;
+  color: #f0c674;
+}
+
+button.header-content {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -1138,6 +1193,7 @@ function getScoreClass(score: number): string {
   overflow-x: auto;
   border: 1px solid #3a3a3a;
   border-radius: 6px;
+  min-height: 240px;
   height: calc(100vh - 360px);
 }
 

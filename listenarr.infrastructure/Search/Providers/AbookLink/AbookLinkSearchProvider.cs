@@ -26,8 +26,7 @@ public sealed class AbookLinkSearchProvider(
         if (pause.Reason is { } reason)
         {
             // A release from here would be chosen over one that can be had now, and then fail.
-            logger.LogInformation("Skipping {Indexer}: {Reason}", LogRedaction.SanitizeText(indexer.Name), reason);
-            return [];
+            throw new IndexerProblemException(reason);
         }
 
         try
@@ -49,14 +48,12 @@ public sealed class AbookLinkSearchProvider(
         }
         catch (AbookLinkException exception)
         {
-            logger.LogWarning("Could not search {Indexer}: {Problem}",
-                LogRedaction.SanitizeText(indexer.Name), exception.Message);
             if (exception.Problem == AbookLinkProblem.KeyRefused)
             {
                 await ShowProblemAsync(indexer.Id, exception.Message);
             }
 
-            return [];
+            throw new IndexerProblemException(exception.Message, exception);
         }
     }
 

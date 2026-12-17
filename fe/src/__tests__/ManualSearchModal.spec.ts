@@ -533,4 +533,75 @@ describe('ManualSearchModal.vue', () => {
     expect(wrapper.text()).toContain('Release of book B')
     expect(wrapper.text()).not.toContain('Release of book A')
   })
+
+  describe('with three indexers', () => {
+    const open = async (answers: Record<string, () => Promise<unknown[]>>) => {
+      vi.spyOn(apiService, 'getEnabledIndexers').mockResolvedValue([
+        { id: 1, name: 'Good', implementation: 'Newznab', enableInteractiveSearch: true },
+        { id: 2, name: 'Broken', implementation: 'Newznab', enableInteractiveSearch: true },
+        { id: 3, name: 'Off', implementation: 'Newznab', enableInteractiveSearch: false },
+      ] as never)
+      vi.spyOn(apiService, 'getDefaultQualityProfile').mockResolvedValue({ id: 1 } as never)
+      vi.spyOn(apiService, 'scoreSearchResults').mockResolvedValue([])
+      vi.spyOn(apiService, 'searchByApi').mockImplementation(
+        (id: string) => (answers[id]?.() ?? Promise.resolve([])) as never,
+      )
+      const wrapper = mount(ManualSearchModal, {
+        props: { isOpen: false, audiobook: { id: 1, title: 'The Book', authors: ['Ann Writer'] } },
+        global: { stubs },
+      })
+      await wrapper.setProps({ isOpen: true })
+      return wrapper
+    }
+    const release = (id: string, title: string, size: number) => ({ id, title, size, source: 'Good' })
+
+    it('says which one failed and why, and leaves out the one that is off', async () => {
+      const wrapper = await open({
+        1: async () => [release('a', 'Ann Writer - The Book', 5)],
+        2: async () => {
+          throw Object.assign(new Error('HTTP error'), {
+            body: JSON.stringify({ message: 'It does not accept the API key.' }),
+          })
+        },
+      })
+
+      await vi.waitFor(() => expect(wrapper.get('[role="status"]').text()).toContain('1 result found'))
+      expect(wrapper.get('.search-problems').text()).toContain(
+        'Broken could not be searched. It does not accept the API key.',
+      )
+      const searched = vi.mocked(apiService.searchByApi).mock.calls.map(([id]) => id)
+      expect(searched).toEqual(['1', '2'])
+    })
+
+    it('sorts by a heading without searching again', async () => {
+      const wrapper = await open({
+        1: async () => [release('a', 'Small', 5), release('b', 'Large', 50)],
+      })
+      await vi.waitFor(() =>
+        expect(wrapper.get('[role="status"]').text()).toContain('2 results found'),
+      )
+
+      await wrapper.get('th.col-size button').trigger('click')
+
+      expect(wrapper.findAll('.title-text').map((title) => title.text())).toEqual(['Large', 'Small'])
+      expect(wrapper.get('th.col-size').attributes('aria-sort')).toBe('descending')
+      expect(apiService.searchByApi).toHaveBeenCalledTimes(2)
+    })
+
+    it('looks for the title alone when nothing was found with the author', async () => {
+      const wrapper = await open({})
+
+      await vi.waitFor(() => expect(wrapper.text()).toContain('only the title was searched'))
+      await vi.waitFor(() =>
+        expect(wrapper.get('[role="status"]').text()).toContain('0 results found'),
+      )
+      const queries = vi.mocked(apiService.searchByApi).mock.calls.map(([, query]) => query)
+      expect(queries).toEqual([
+        'The Book Ann Writer',
+        'The Book Ann Writer',
+        'The Book',
+        'The Book',
+      ])
+    })
+  })
 })

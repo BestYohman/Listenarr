@@ -72,6 +72,10 @@ namespace Listenarr.Api.Features.Downloads
 
                 return Ok(new SearchAndDownloadResult { Success = false, Message = ex.Message });
             }
+            catch (IndexerProblemException ex)
+            {
+                return Ok(new SearchAndDownloadResult { Success = false, Message = ex.Message });
+            }
             catch (DownloadSourceException ex)
             {
                 _logger.LogWarning("The release for audiobook {AudiobookId} could not be fetched: {Reason}", request.AudiobookId, ex.Message);

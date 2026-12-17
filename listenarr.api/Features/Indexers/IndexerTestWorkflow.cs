@@ -126,6 +126,14 @@ namespace Listenarr.Api.Features.Indexers
                         await SaveTestResultAsync(indexer, persist, false, failureMessage);
                         return IndexerTestWorkflowResult.Failure(failureMessage);
                     }
+
+                    if (xmlContent.TrimStart().StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase)
+                        || xmlContent.TrimStart().StartsWith("<html", StringComparison.OrdinalIgnoreCase))
+                    {
+                        const string webPage = "This address shows a web page, not an indexer. Check the URL.";
+                        await SaveTestResultAsync(indexer, persist, false, webPage);
+                        return IndexerTestWorkflowResult.Failure(webPage);
+                    }
                 }
 
                 await SaveTestResultAsync(indexer, persist, true, null);

@@ -92,8 +92,10 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
         _indexers.Setup(repository => repository.GetByIdAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync(_indexer);
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Error(HttpStatusCode.Unauthorized, "invalid_key"));
 
-        Assert.Empty(await CreateProvider(site).SearchAsync(_indexer, "Jim Ross"));
+        var problem = await Assert.ThrowsAsync<IndexerProblemException>(() =>
+            CreateProvider(site).SearchAsync(_indexer, "Jim Ross"));
 
+        Assert.Contains("expired", problem.Message, StringComparison.Ordinal);
         Assert.False(_indexer.LastTestSuccessful);
         Assert.Contains("expired", _indexer.LastTestError, StringComparison.Ordinal);
         _indexers.Verify(repository => repository.UpdateAsync(_indexer, It.IsAny<CancellationToken>()), Times.Once);
@@ -105,8 +107,10 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json("""{"items":[]}"""));
         _pause.UnlockLimitReached(TimeSpan.FromHours(3), "The limit is reached");
 
-        Assert.Empty(await CreateProvider(site).SearchAsync(_indexer, "Jim Ross"));
+        var problem = await Assert.ThrowsAsync<IndexerProblemException>(() =>
+            CreateProvider(site).SearchAsync(_indexer, "Jim Ross"));
 
+        Assert.Equal("The limit is reached", problem.Message);
         Assert.Empty(site.Requests);
     }
 
