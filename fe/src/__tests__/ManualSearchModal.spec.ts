@@ -502,8 +502,6 @@ describe('ManualSearchModal.vue', () => {
     await wrapper.setProps({ isOpen: true })
 
     await vi.waitFor(() => expect(searchByApi).toHaveBeenCalled())
-    expect(searchByApi.mock.calls[0]?.[1]).toBe(
-      'Harry Potter and the Deathly Hallows J.K. Rowling',
-    )
+    expect(searchByApi.mock.calls[0]?.[1]).toBe('Harry Potter and the Deathly Hallows J.K. Rowling')
   })
 })
