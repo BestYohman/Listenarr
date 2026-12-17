@@ -76,6 +76,19 @@ Scheduled upgrades also pause while 5 downloads are active. Downloads that are p
 than 2 days old do not count. You can change that number in the same
 settings section. Books you do not have yet are not affected.
 
+### Which releases are taken for a book
+
+Automatic searches only take a release that names the book and its author, and has nothing left over that could
+make it another one:
+
+- Notes such as "(Unabridged)" and ", Book 1" may be missing. "&" and "and", commas and accents make no difference.
+- A full-cast or dramatized recording is only taken for a book that is one, and the other way round. GraphicAudio
+  counts as dramatized.
+- "Part 1" of a book is not the book.
+- When the book and the listing both name narrators, one has to be the same.
+
+Manual search shows everything that was found.
+
 ### What is checked before a copy is replaced
 
 The files themselves are checked, not the listing:
@@ -138,7 +151,8 @@ keys. Use **Test** to check the key. Keys expire after a while; the list of inde
 - The files are looked up on NZBIndex and then Binsearch, and the NZB goes to SABnzbd or NZBGet with its
   password. The search string and password are never written to the log.
 - A release whose files are on neither site, or are no longer complete, goes on the blocklist for that book,
-  so the next search picks another one.
+  so the next search picks another one. When a site does not answer, nothing is blocked, and abook.link is
+  left alone for half an hour so that no unlock is wasted.
 - The site shows the size and length of a book only for some releases. Those can be compared with the copy
   you have. The others have an unknown quality, so they are not used as upgrades.
 
