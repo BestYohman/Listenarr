@@ -513,7 +513,9 @@ describe('ManualSearchModal.vue', () => {
     let answerFirst: (results: unknown[]) => void = () => {}
     vi.spyOn(apiService, 'searchByApi')
       .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)) as never)
-      .mockResolvedValue([{ id: 'b', title: 'Release of book B', size: 1, source: 'Test' }] as never)
+      .mockResolvedValue([
+        { id: 'b', title: 'Release of book B', size: 1, source: 'Test' },
+      ] as never)
     const wrapper = mount(ManualSearchModal, {
       props: { isOpen: false, audiobook: { id: 1, title: 'Book A', authors: ['Author'] } },
       global: { stubs },
@@ -553,7 +555,12 @@ describe('ManualSearchModal.vue', () => {
       await wrapper.setProps({ isOpen: true })
       return wrapper
     }
-    const release = (id: string, title: string, size: number) => ({ id, title, size, source: 'Good' })
+    const release = (id: string, title: string, size: number) => ({
+      id,
+      title,
+      size,
+      source: 'Good',
+    })
 
     it('says which one failed and why, and leaves out the one that is off', async () => {
       const wrapper = await open({
@@ -565,7 +572,9 @@ describe('ManualSearchModal.vue', () => {
         },
       })
 
-      await vi.waitFor(() => expect(wrapper.get('[role="status"]').text()).toContain('1 result found'))
+      await vi.waitFor(() =>
+        expect(wrapper.get('[role="status"]').text()).toContain('1 result found'),
+      )
       expect(wrapper.get('.search-problems').text()).toContain(
         'Broken could not be searched. It does not accept the API key.',
       )
@@ -583,7 +592,10 @@ describe('ManualSearchModal.vue', () => {
 
       await wrapper.get('th.col-size button').trigger('click')
 
-      expect(wrapper.findAll('.title-text').map((title) => title.text())).toEqual(['Large', 'Small'])
+      expect(wrapper.findAll('.title-text').map((title) => title.text())).toEqual([
+        'Large',
+        'Small',
+      ])
       expect(wrapper.get('th.col-size').attributes('aria-sort')).toBe('descending')
       expect(apiService.searchByApi).toHaveBeenCalledTimes(2)
     })
