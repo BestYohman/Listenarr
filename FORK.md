@@ -87,7 +87,8 @@ make it another one:
 - "Part 1" of a book is not the book.
 - When the book and the listing both name narrators, one has to be the same.
 
-Manual search shows everything that was found.
+Manual search shows everything that was found, as each indexer answers, with the releases named like the book
+first. An indexer that could not be searched is listed with the reason.
 
 ### What is checked before a copy is replaced
 

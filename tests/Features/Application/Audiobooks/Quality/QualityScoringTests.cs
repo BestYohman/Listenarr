@@ -98,7 +98,9 @@ namespace Listenarr.Tests.Features.Application.Audiobooks.Quality
             // Smart composite should be present and contain expected breakdown keys
             Assert.True(score.SmartScore > 0);
             Assert.True(score.SmartScoreBreakdown.TryGetValue("Quality", out _));
-            Assert.True(score.SmartScoreBreakdown.TryGetValue("Format", out _));
+            // What the listing does not say is left out, instead of counting as bad
+            Assert.False(score.SmartScoreBreakdown.ContainsKey("Format"));
+            Assert.False(score.SmartScoreBreakdown.ContainsKey("Indexer"));
             Assert.True(score.SmartScoreBreakdown.TryGetValue("Seed", out _));
         }
     }

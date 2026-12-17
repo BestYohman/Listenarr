@@ -68,7 +68,7 @@ namespace Listenarr.Tests.Features.Application.Search.Indexers.Common
         }
 
         [Fact]
-        public async Task SearchIndexersAsync_AllIndexersTimeOut_ReturnsEmptyWithoutThrowing()
+        public async Task SearchIndexersAsync_AllIndexersTimeOut_SaysThatNobodyWasAsked()
         {
             // Given: every enabled indexer's provider times out
             var indexerA = new IndexerBuilder().WithName("A").WithImplementation("SlowA").Build();
@@ -83,10 +83,15 @@ namespace Listenarr.Tests.Features.Application.Search.Indexers.Common
             var workflow = CreateWorkflow(new[] { indexerA, indexerB }, providers);
 
             // When: a search runs across both timing-out indexers
-            var results = await workflow.SearchIndexersAsync("some query", isAutomaticSearch: true);
+            var problem = await Assert.ThrowsAsync<IndexerProblemException>(() =>
+                workflow.SearchIndexersAsync("some query", isAutomaticSearch: true));
 
-            // Then: the timeouts are contained and the search returns an empty list, not an exception
-            Assert.Empty(results);
+            // Then: this is not the same as finding nothing, so that the book is searched for again soon
+            Assert.Contains("A did not answer in time.", problem.Message, StringComparison.Ordinal);
+            Assert.Contains("B did not answer in time.", problem.Message, StringComparison.Ordinal);
+
+            // A search by hand, over several sources, goes on with what the others have
+            Assert.Empty(await workflow.SearchIndexersAsync("some query"));
         }
 
         private sealed class FakeSearchProvider : IIndexerSearchProvider
