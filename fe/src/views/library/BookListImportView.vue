@@ -20,8 +20,8 @@
     <RouterLink class="back-link" to="/library-import">Back to Library Import</RouterLink>
     <h1>Import a List of Books</h1>
     <p class="intro">
-      Adds the books named in a CSV file. Save a spreadsheet as CSV, with a Title and an Author column.
-      Series, Number and ASIN are used when they are there. No files are copied or moved.
+      Adds the books named in a CSV file. Save a spreadsheet as CSV, with a Title and an Author
+      column. Series, Number and ASIN are used when they are there. No files are copied or moved.
     </p>
 
     <section class="panel" aria-labelledby="list-file-heading">
@@ -60,8 +60,8 @@
       <section class="panel" aria-labelledby="list-find-heading">
         <h2 id="list-find-heading">2. Find the books</h2>
         <p>
-          Looks each book up at Audible. Nothing is added yet. Keep this browser tab open; you can use
-          the other pages of Listenarr meanwhile, and stop and go on whenever you like.
+          Looks each book up at Audible. Nothing is added yet. Keep this browser tab open; you can
+          use the other pages of Listenarr meanwhile, and stop and go on whenever you like.
         </p>
         <button
           v-if="store.activity === 'finding'"

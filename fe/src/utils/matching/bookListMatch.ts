@@ -108,7 +108,8 @@ function bestRecording(results: SearchResult[]): SearchResult {
   const pool = complete.length > 0 ? complete : results
   const longest = Math.max(...pool.map((result) => catalogueDurationSeconds(result) ?? 0))
   return (
-    pool.find((result) => (catalogueDurationSeconds(result) ?? 0) >= longest * SHORTENED) ?? pool[0]!
+    pool.find((result) => (catalogueDurationSeconds(result) ?? 0) >= longest * SHORTENED) ??
+    pool[0]!
   )
 }
 

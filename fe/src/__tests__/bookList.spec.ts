@@ -96,10 +96,9 @@ describe('matchListedBook', () => {
     const first = { title: 'Must Love Dogs', author: 'Claire Cook', series: 'Must Love Dogs' }
     expect(matchListedBook({ ...first, number: '1' }, [sequel]).match).toBeNull()
     expect(
-      matchListedBook(
-        { ...first, title: 'Must Love Dogs: New Leash on Life', number: '2' },
-        [sequel],
-      ).match,
+      matchListedBook({ ...first, title: 'Must Love Dogs: New Leash on Life', number: '2' }, [
+        sequel,
+      ]).match,
     ).toBe(sequel)
   })
 

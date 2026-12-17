@@ -229,7 +229,10 @@ export const useBookListImportStore = defineStore('bookListImport', () => {
     const byTitle = new Map<string, Audiobook[]>()
     for (const owned of library) {
       const title = owned.title ?? ''
-      for (const key of new Set([matchTitle(title), matchTitle(`${title} ${owned.subtitle ?? ''}`)])) {
+      for (const key of new Set([
+        matchTitle(title),
+        matchTitle(`${title} ${owned.subtitle ?? ''}`),
+      ])) {
         byTitle.set(key, [...(byTitle.get(key) ?? []), owned])
       }
     }

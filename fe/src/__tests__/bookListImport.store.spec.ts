@@ -56,7 +56,9 @@ describe('bookListImport store', () => {
       defaultSearchLanguage: 'english',
     })
     api.getLibrary.mockResolvedValue([{ id: 1, title: 'Emma', authors: ['Jane Austen'] }])
-    api.advancedSearch.mockImplementation(async ({ title }: { title: string }) => audible[title] ?? [])
+    api.advancedSearch.mockImplementation(
+      async ({ title }: { title: string }) => audible[title] ?? [],
+    )
     api.getAudibleMetadata.mockImplementation(async (asin: string) => ({
       metadata: { asin, title: 'Dune', description: 'A long text' },
     }))
