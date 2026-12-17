@@ -269,7 +269,7 @@ export const useBookListImportStore = defineStore('bookListImport', () => {
         if (current !== run) return
         settle(row, found)
         failures = 0
-        empty = row.status === 'missing' ? [...empty, row] : []
+        empty = found.candidates.length === 0 ? [...empty, row] : []
         if (empty.length >= EMPTY_ANSWERS_BEFORE_PAUSE) {
           for (const unsure of empty) unsure.status = 'waiting'
           pause(
