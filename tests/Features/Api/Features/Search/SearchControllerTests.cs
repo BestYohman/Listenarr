@@ -68,6 +68,33 @@ namespace Listenarr.Tests.Features.Api.Features.Search
         }
 
         [Fact]
+        public async Task SearchByApi_DownloadLinkGivenAsThePage_IsNotSentToTheBrowser()
+        {
+            const string download = "http://prowlarr.test:9696/5/download?apikey=the-key&link=abc";
+            const string page = "https://indexer.test/details/1?tab=files";
+            var service = new Mock<ISearchService>();
+            service.Setup(search => search.SearchIndexerResultsAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<SearchRequest?>()))
+                .ReturnsAsync([
+                    new IndexerSearchResult { Id = "1", Title = "One", NzbUrl = download, ResultUrl = download },
+                    new IndexerSearchResult { Id = "2", Title = "Two", TorrentUrl = download, ResultUrl = page }
+                ]);
+            var controller = new SearchController(
+                service.Object, Mock.Of<ILogger<SearchController>>(), CreateAudibleServiceMock().Object,
+                Mock.Of<IAudiobookMetadataService>())
+            {
+                ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() }
+            };
+
+            var answer = Assert.IsType<OkObjectResult>((await controller.SearchByApi("5", "query")).Result);
+
+            Assert.DoesNotContain("the-key", JsonSerializer.Serialize(answer.Value), StringComparison.Ordinal);
+            var results = Assert.IsType<List<SearchResult>>(answer.Value);
+            Assert.Null(results[0].ResultUrl);
+            Assert.Equal(page, results[1].ResultUrl);
+        }
+
+        [Fact]
         public async Task IntelligentSearch_CachesImages_WhenAsinAndImageUrlPresent()
         {
             // Arrange

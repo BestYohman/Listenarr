@@ -1,3 +1,4 @@
+using Listenarr.Application.Search.Matching;
 using Listenarr.Infrastructure.Search.Providers.AbookLink;
 using Listenarr.Tests.Common;
 
@@ -34,8 +35,31 @@ public sealed class AbookLinkResultMapperTests : BaseTests
     [InlineData("Little Fires Everywhere (2017)", "Little Fires Everywhere")]
     [InlineData("Wine - A Global History", "Wine - A Global History")]
     [InlineData("1984", "1984")]
+    [InlineData("Harry Potter And The Deathly Hallows [Full-Cast] (2007-2026)", "Harry Potter And The Deathly Hallows (Full-Cast Edition)")]
     public void CleanTitle_TakesOutSeriesAndYear(string title, string expected) =>
         Assert.Equal(expected, AbookLinkResultMapper.CleanTitle(title));
+
+    [Fact]
+    public void CleanTitle_FullCast_OnlyMatchesTheFullCastEdition()
+    {
+        var evidence = new CandidateIdentityEvidence
+        {
+            ReleaseName = AbookLinkResultMapper.CleanTitle("Harry Potter And The Deathly Hallows [Full-Cast] (2007-2026)"),
+            Authors = [new ContributorEvidence("J.K. Rowling", IdentityEvidenceOrigin.ProviderSupplied)]
+        };
+
+        Assert.True(Matches("Harry Potter and the Deathly Hallows (Full-Cast Edition)", evidence));
+        Assert.False(Matches("Harry Potter and the Deathly Hallows", evidence));
+        Assert.False(Matches(
+            "Harry Potter and the Deathly Hallows (Full-Cast Edition)",
+            evidence with { ReleaseName = "Harry Potter and the Deathly Hallows" }));
+    }
+
+    private static bool Matches(string title, CandidateIdentityEvidence evidence) =>
+        new BookIdentityMatcher().Evaluate(
+            BookMatchContext.From(
+                new Audiobook { Title = title, Authors = ["J.K. Rowling"] }, catalog: TestAnnotationCatalog.Current),
+            evidence).IsConfirmed;
 
     [Theory]
     [InlineData("https://abook.link/d/113362", 113362L)]

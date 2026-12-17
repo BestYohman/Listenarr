@@ -481,4 +481,29 @@ describe('ManualSearchModal.vue', () => {
     expect(badge.exists()).toBe(true)
     expect(badge.text()).toContain('88')
   })
+
+  it('searches without the edition, which few release names have', async () => {
+    vi.spyOn(apiService, 'getEnabledIndexers').mockResolvedValue([
+      { id: 1, name: 'Test', implementation: 'Test', additionalSettings: null } as never,
+    ])
+    const searchByApi = vi.spyOn(apiService, 'searchByApi').mockResolvedValue([])
+    const wrapper = mount(ManualSearchModal, {
+      props: {
+        isOpen: false,
+        audiobook: {
+          id: 99,
+          title: 'Harry Potter and the Deathly Hallows (Full-Cast Edition)',
+          authors: ['J.K. Rowling'],
+        },
+      },
+      global: { stubs },
+    })
+
+    await wrapper.setProps({ isOpen: true })
+
+    await vi.waitFor(() => expect(searchByApi).toHaveBeenCalled())
+    expect(searchByApi.mock.calls[0]?.[1]).toBe(
+      'Harry Potter and the Deathly Hallows J.K. Rowling',
+    )
+  })
 })

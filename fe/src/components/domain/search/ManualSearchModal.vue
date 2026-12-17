@@ -715,13 +715,22 @@ async function loadQualityProfileAndScore() {
   }
 }
 
+// The same notes as in AudiobookSearchQueryBuilder, which automatic searches use. Indexers only return releases
+// with every word in their name, and few names say "Edition".
+const EDITION_NOTE =
+  /\s*[([]\s*(?:(?:un)?abridged(?: edition)?|dramati[sz]ed(?: adaptation)?|audio drama|full[- ]cast(?: audio)?(?: edition)?)\s*[)\]]/gi
+
+function withoutEditionNotes(title: string): string {
+  return title.replace(EDITION_NOTE, ' ').replace(/\s+/g, ' ').trim() || title
+}
+
 function buildSearchQuery(): string {
   if (!props.audiobook) return ''
 
   const parts: string[] = []
 
   if (props.audiobook.title) {
-    parts.push(props.audiobook.title)
+    parts.push(withoutEditionNotes(props.audiobook.title))
   }
 
   if (props.audiobook.authors && props.audiobook.authors.length > 0 && props.audiobook.authors[0]) {

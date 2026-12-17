@@ -112,6 +112,8 @@ namespace Listenarr.Tests.Features.Application.Search
         [InlineData("Moby Dick (Dramatised Adaptation)", "Moby Dick")]
         [InlineData("Moby Dick (Audio Drama)", "Moby Dick")]
         [InlineData("Moby Dick (Unabridged) (Dramatized)", "Moby Dick")]
+        [InlineData("Moby Dick (Full-Cast Edition)", "Moby Dick")]
+        [InlineData("Moby Dick [Full Cast]", "Moby Dick")]
         public void BuildQueryTitle_RemovesDelimitedEditionAnnotations(string title, string expected)
         {
             Assert.Equal(expected, AudiobookSearchQueryBuilder.BuildQueryTitle(title));

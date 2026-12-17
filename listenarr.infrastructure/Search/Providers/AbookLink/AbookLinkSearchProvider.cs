@@ -13,7 +13,7 @@ public sealed class AbookLinkSearchProvider(
     ILogger<AbookLinkSearchProvider> logger) : IIndexerSearchProvider
 {
     // Size and length are only on a release's own page, and the site allows 60 requests a minute.
-    private const int MostDetails = 8;
+    private const int MostDetails = 5;
 
     public string IndexerType => AbookLinkClient.Implementation;
 
@@ -34,22 +34,13 @@ public sealed class AbookLinkSearchProvider(
         try
         {
             var found = await FindAsync(indexer, query);
-            var results = new List<IndexerSearchResult>();
-            var wantDetails = true;
-            foreach (var release in found)
-            {
-                var complete = release;
-                if (wantDetails && results.Count < MostDetails)
-                {
-                    (complete, wantDetails) = await AddDetailsAsync(indexer, release);
-                }
-
-                if (AbookLinkResultMapper.Map(complete, indexer) is { } result)
-                {
-                    results.Add(result);
-                }
-            }
-
+            // The site can take seconds for each answer, so the pages are read side by side.
+            var detailed = await Task.WhenAll(
+                found.Take(MostDetails).Select(release => AddDetailsAsync(indexer, release)));
+            var results = detailed.Concat(found.Skip(MostDetails))
+                .Select(release => AbookLinkResultMapper.Map(release, indexer))
+                .OfType<IndexerSearchResult>()
+                .ToList();
             logger.LogInformation("{Indexer} returned {Count} results",
                 LogRedaction.SanitizeText(indexer.Name), results.Count);
             return results;
@@ -80,7 +71,7 @@ public sealed class AbookLinkSearchProvider(
         // does not find "S. T. Ashman", so ask again without the words that are written in different ways.
         // The results are still compared with the book afterwards.
         var reliable = words
-            .Where(word => word.Length > 2 && !word.EndsWith('s') && !word.EndsWith('S'))
+            .Where(word => Letters(word).Length > 2 && !word.EndsWith('s') && !word.EndsWith('S'))
             .ToArray();
         if (reliable.Length == words.Length || !reliable.Any(word => word.Length > 3))
         {
@@ -90,28 +81,28 @@ public sealed class AbookLinkSearchProvider(
         // Fewer words find more books, and only the first ones get their size looked up.
         return [.. (await client.SearchAsync(indexer.ApiKey, string.Join(' ', reliable), CancellationToken.None))
             .OrderByDescending(release => words.Count(word =>
-                Letters(release.Subject).Contains(word, StringComparison.OrdinalIgnoreCase)))];
+                Letters(release.Subject).Contains(Letters(word), StringComparison.OrdinalIgnoreCase)))];
     }
 
     private static string Letters(string? text) => string.Concat((text ?? string.Empty).Where(char.IsLetterOrDigit));
 
-    /// <summary>A release without its details is still useful, so a failure only ends the asking.</summary>
-    private async Task<(AbookLinkRelease Release, bool KeepAsking)> AddDetailsAsync(Indexer indexer, AbookLinkRelease release)
+    /// <summary>A release without its details is still useful, so a failure does not lose it.</summary>
+    private async Task<AbookLinkRelease> AddDetailsAsync(Indexer indexer, AbookLinkRelease release)
     {
         if (!long.TryParse(release.Id, out var id))
         {
-            return (release, true);
+            return release;
         }
 
         try
         {
             var page = await client.GetAsync(indexer.ApiKey, id, CancellationToken.None);
-            return (release with { Book = page.Book ?? release.Book, Details = page.Details }, true);
+            return release with { Book = page.Book ?? release.Book, Details = page.Details };
         }
         catch (AbookLinkException exception)
         {
             logger.LogDebug("Could not read the details of release {Release}: {Problem}", id, exception.Message);
-            return (release, exception.Problem == AbookLinkProblem.ReleaseGone);
+            return release;
         }
     }
 

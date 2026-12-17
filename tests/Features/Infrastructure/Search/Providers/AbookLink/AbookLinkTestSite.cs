@@ -50,8 +50,12 @@ internal sealed class AbookLinkTestSite(Func<string, HttpResponseMessage> respon
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var url = request.RequestUri!.AbsoluteUri;
-        Requests.Add($"{request.Method} {url}");
-        Keys.Add(request.Headers.Authorization?.ToString());
+        lock (Requests)
+        {
+            Requests.Add($"{request.Method} {url}");
+            Keys.Add(request.Headers.Authorization?.ToString());
+        }
+
         return Task.FromResult(respond(url));
     }
 }

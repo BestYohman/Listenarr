@@ -137,9 +137,7 @@ namespace Listenarr.Api.Features.Search
                     {
                         var idx = SearchResultConverters.ToIndexerSearchResult(result);
                         AttachDownloadReference(idx);
-                        var dto = SearchResultConverters.ToIndexerResultDto(idx);
-                        dto.DownloadUrl = null;
-                        response.IndexerResults.Add(dto);
+                        response.IndexerResults.Add(ToDtoWithoutLocators(idx));
                     }
                     else
                     {
@@ -464,12 +462,7 @@ namespace Listenarr.Api.Features.Search
                     {
                         AttachDownloadReference(result);
                     }
-                    var dtos = idxResults.Select(r =>
-                    {
-                        var dto = SearchResultConverters.ToIndexerResultDto(r);
-                        dto.DownloadUrl = null;
-                        return dto;
-                    }).ToList();
+                    var dtos = idxResults.Select(ToDtoWithoutLocators).ToList();
                     return Ok(dtos);
                 }
 

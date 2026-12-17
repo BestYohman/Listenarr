@@ -57,7 +57,13 @@ public static class AudiobookSearchQueryBuilder
             "dramatised",
             "dramatized adaptation",
             "dramatised adaptation",
-            "audio drama"
+            "audio drama",
+            "full cast",
+            "full-cast",
+            "full cast edition",
+            "full-cast edition",
+            "full cast audio edition",
+            "full-cast audio edition"
         };
 
     /// <summary>

@@ -82,7 +82,7 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
         var results = await CreateProvider(site).SearchAsync(_indexer, "Jim Ross");
 
         Assert.Equal(12, results.Count);
-        Assert.Equal(2, site.Requests.Count);
+        Assert.Equal(6, site.Requests.Count);
         Assert.All(results, result => Assert.True(string.IsNullOrEmpty(result.Quality)));
     }
 

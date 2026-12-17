@@ -64,11 +64,14 @@ internal static partial class AbookLinkResultMapper
         };
     }
 
-    /// <summary>Takes the series and year out of "Tom Hawk 01 - Hawk's Justice (2026)".</summary>
+    /// <summary>
+    /// Takes the series and year out of "Tom Hawk 01 - Hawk's Justice (2026)", and writes a full-cast edition the
+    /// way book catalogues do. It stays in the title, since it is another recording than the book read by one person.
+    /// </summary>
     internal static string CleanTitle(string title)
     {
         var withoutYear = TrailingYear().Replace(title.Trim(), string.Empty);
-        return SeriesPrefix().Replace(withoutYear, string.Empty);
+        return FullCast().Replace(SeriesPrefix().Replace(withoutYear, string.Empty), "(Full-Cast Edition)");
     }
 
     internal static TimeSpan? ReadDuration(string? text)
@@ -127,8 +130,11 @@ internal static partial class AbookLinkResultMapper
     [GeneratedRegex(@"^https://abook\.link/d/(\d{1,12})(?![0-9])")]
     private static partial Regex ReleaseUrl();
 
-    [GeneratedRegex(@"\s*\((?:19|20)\d{2}\)\s*$")]
+    [GeneratedRegex(@"\s*\((?:19|20)\d{2}(?:\s*[-/]\s*(?:19|20)\d{2})?\)\s*$")]
     private static partial Regex TrailingYear();
+
+    [GeneratedRegex(@"[\(\[]\s*full[- ]cast(?:\s+audio)?(?:\s+edition)?\s*[\)\]]", RegexOptions.IgnoreCase)]
+    private static partial Regex FullCast();
 
     [GeneratedRegex(@"^.+?\s\d{1,3}(?:\.\d)?\s+-\s+(?=\S)")]
     private static partial Regex SeriesPrefix();
