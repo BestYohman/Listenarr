@@ -3,7 +3,6 @@ using System.Text;
 using Listenarr.Infrastructure.Search.Providers.AbookLink;
 using Listenarr.Tests.Builders;
 using Listenarr.Tests.Common;
-using Microsoft.Extensions.Logging;
 
 namespace Listenarr.Tests.Features.Infrastructure.Search.Providers.AbookLink;
 
