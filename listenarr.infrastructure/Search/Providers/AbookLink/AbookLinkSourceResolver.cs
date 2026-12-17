@@ -34,13 +34,13 @@ public sealed class AbookLinkSourceResolver(
             || candidate.SourceDescriptor.IndexerId is not { } indexerId
             || await indexers.GetByIdAsync(indexerId, cancellationToken) is not { } indexer)
         {
-            throw new DownloadClientSubmissionException("This release no longer belongs to an abook.link indexer.");
+            throw new DownloadSourceException("This release no longer belongs to an abook.link indexer.");
         }
 
         if (pause.Reason is { } reason)
         {
             // An unlock is used up and thanks someone, so not for a book that cannot be downloaded now.
-            throw new DownloadClientSubmissionException(reason);
+            throw new DownloadSourceException(reason);
         }
 
         var unlocked = await UnlockAsync(indexer, id, cancellationToken);
@@ -68,7 +68,7 @@ public sealed class AbookLinkSourceResolver(
         {
             return await finder.FindAsync(searchString, size, cancellationToken);
         }
-        catch (DownloadClientSubmissionException)
+        catch (DownloadSourceException)
         {
             pause.FilesCannotBeFound();
             throw;
@@ -93,7 +93,7 @@ public sealed class AbookLinkSourceResolver(
 
             throw exception.Problem == AbookLinkProblem.ReleaseGone
                 ? new ReleaseUnavailableException(exception.Message)
-                : new DownloadClientSubmissionException(exception.Message, exception);
+                : new DownloadSourceException(exception.Message, exception);
         }
     }
 

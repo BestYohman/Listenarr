@@ -73,7 +73,8 @@ public sealed class AutomaticSearchScoringService(
         Best(assessment.Candidates.Where(s => !s.IsRejected))
         // Age and a modest bitrate take points off until none are left. Such a release is still the right book,
         // in a quality the profile allows, and better than none.
-        ?? Best(assessment.Candidates.Where(UpgradeCandidatePolicy.IsEligible));
+        ?? Best(assessment.Candidates.Where(s =>
+            s.Quality.RejectionReasons.Contains(SearchResultScorer.NoScoreLeft) && UpgradeCandidatePolicy.IsEligible(s)));
 
     private static AutomaticCandidateScore? Best(IEnumerable<AutomaticCandidateScore> candidates) =>
         candidates.OrderByDescending(s => s.TotalScore)

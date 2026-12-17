@@ -72,9 +72,9 @@ namespace Listenarr.Api.Features.Downloads
 
                 return Ok(new SearchAndDownloadResult { Success = false, Message = ex.Message });
             }
-            catch (DownloadClientSubmissionException ex)
+            catch (DownloadSourceException ex)
             {
-                _logger.LogWarning(ex, "The release for audiobook {AudiobookId} could not be sent", request.AudiobookId);
+                _logger.LogWarning("The release for audiobook {AudiobookId} could not be fetched: {Reason}", request.AudiobookId, ex.Message);
                 return Ok(new SearchAndDownloadResult { Success = false, Message = ex.Message });
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
@@ -126,7 +126,7 @@ namespace Listenarr.Api.Features.Downloads
                     ex.IsExpired ? StatusCodes.Status410Gone : StatusCodes.Status400BadRequest,
                     new { message = "Unable to use download reference", error = ex.Message });
             }
-            catch (ReleaseUnavailableException ex)
+            catch (DownloadSourceException ex)
             {
                 _logger.LogInformation("The release is not available: {Reason}", ex.Message);
                 return Conflict(new { message = ex.Message });

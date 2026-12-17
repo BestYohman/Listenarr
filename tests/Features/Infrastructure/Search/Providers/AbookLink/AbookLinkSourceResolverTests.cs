@@ -78,7 +78,7 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
     {
         var site = CreateSite(nzbIndex: null);
 
-        var exception = await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
+        var exception = await Assert.ThrowsAnyAsync<DownloadClientSubmissionException>(() =>
             CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
 
         Assert.Contains("NZBIndex", exception.Message, StringComparison.Ordinal);
@@ -86,7 +86,7 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
 
         // The next book is not unlocked as long as its files cannot be found either.
         site.Requests.Clear();
-        await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
+        await Assert.ThrowsAnyAsync<DownloadClientSubmissionException>(() =>
             CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
         Assert.Empty(site.Requests);
     }
@@ -129,9 +129,9 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
     public async Task ResolveAsync_DailyLimit_IsRemembered()
     {
         var site = new AbookLinkTestSite(_ =>
-            AbookLinkTestSite.Error(HttpStatusCode.TooManyRequests, "unlock_pause", 4 * 3600));
+            AbookLinkTestSite.Error(HttpStatusCode.TooManyRequests, "unlock_limit", 4 * 3600));
 
-        var exception = await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
+        var exception = await Assert.ThrowsAnyAsync<DownloadClientSubmissionException>(() =>
             CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
 
         Assert.Contains("daily limit", exception.Message, StringComparison.Ordinal);
@@ -159,7 +159,7 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
     {
         var site = CreateSite(nzbIndex: NzbIndexAnswer());
 
-        await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
+        await Assert.ThrowsAnyAsync<DownloadClientSubmissionException>(() =>
             CreateResolver(site).ResolveAsync(Candidate(page), null, CancellationToken.None));
         Assert.Empty(site.Requests);
     }

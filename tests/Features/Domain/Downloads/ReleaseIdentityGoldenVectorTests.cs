@@ -52,6 +52,11 @@ public sealed class ReleaseIdentityGoldenVectorTests : BaseTests
             null, "https://indexer.example/get/abc?token=XYZ", null, null,
             "url:09fbce0a2ba90dec669e4583af7d76ec"
         },
+        {
+            "abook, the number of the thread, whatever the title and size",
+            null, "https://abook.link/d/113362-some-book", "Some Book Title", 123456789L,
+            "abook:113362"
+        },
     };
 
     [Theory]

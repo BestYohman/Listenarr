@@ -91,7 +91,7 @@ public sealed partial class UsenetPostFinder(
         // Recovery files can make up for some of what is missing, so the best there is gets its chance.
         return best ?? (answered && !mayAnswerLater
             ? null
-            : throw new DownloadClientSubmissionException(
+            : throw new DownloadSourceException(
                 $"The release was unlocked, but {string.Join(" and ", failed)} could not be searched for its files. Try again later."));
     }
 
