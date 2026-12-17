@@ -17,6 +17,7 @@
  */
 using System.Net;
 using Listenarr.Domain.Downloads.Exceptions;
+using Listenarr.Application.Mapping;
 using Listenarr.Tests.Builders;
 using Listenarr.Tests.Common;
 using Listenarr.Tests.Mocks.DownloadClients;
@@ -428,6 +429,21 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients.Sabnzbd
             Assert.Null(item.ContentPath);
             Assert.NotNull(item.SourceFiles);
             Assert.Empty(item.SourceFiles);
+        }
+
+        [Theory]
+        [InlineData("Downloading")]
+        [InlineData("Extracting")]
+        public void ActiveQueueItem_WithNothingLeftToDownload_IsNotFinished(string status)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(
+                $$"""{"nzo_id":"sab-active-3","filename":"Book","status":"{{status}}","percentage":"100","mb":"1200.5","mbleft":"0.0"}""");
+
+            var item = SabnzbdResponseMapper.MapQueueSlotToQueueItem(_client, document.RootElement, string.Empty, speed: 0);
+            var download = QueueItemConverter.UpdateFromQueueItem(
+                new DownloadBuilder().WithPath(string.Empty).WithDownloading(0).Build(), item!);
+
+            Assert.Equal(DownloadStatus.Downloading, download.Status);
         }
 
         [Fact]

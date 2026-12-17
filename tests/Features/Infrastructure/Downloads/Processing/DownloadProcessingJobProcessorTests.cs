@@ -159,14 +159,32 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Processing
         }
 
         [Fact]
-        public async Task CompletedDownload_With_NoPathFails()
+        public async Task CompletedDownload_With_NoPath_AsksTheDownloadClient()
         {
-            var download = await _downloadRepository.AddAsync(new DownloadBuilder()
+            var asked = 0;
+            var download = await QueueImportAsync((_, files, _) =>
+            {
+                asked = files.Count;
+                return [.. files.Select(file => new ImportResult { Success = false, SourcePath = file })];
+            });
+            download.DownloadPath = string.Empty;
+            await _downloadRepository.UpdateAsync(download);
+
+            await _provider.GetRequiredService<DownloadProcessingJobProcessor>().ProcessQueueAsync(CancellationToken.None);
+
+            Assert.Equal(2, asked);
+        }
+
+        [Fact]
+        public async Task CompletedDirectDownload_With_NoPathFails()
+        {
+            var withoutPath = new DownloadBuilder()
                 .WithAudiobook(await CreateAudiobook())
-                .WithDownloadClientConfiguration(await CreateDownloadClientConfiguration())
                 .WithPath("")
                 .WithCompletedStatus(at: DateTime.UtcNow)
-                .Build());
+                .Build();
+            withoutPath.DownloadClientId = DirectDownloadMetadataKeys.ClientId;
+            var download = await _downloadRepository.AddAsync(withoutPath);
 
             var job = await _downloadProcessingJobRepository.AddAsync(new DownloadProcessingJobBuilder()
                 .WithDownload(download)

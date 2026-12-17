@@ -62,6 +62,15 @@ internal static class SabnzbdResponseMapper
         // Do not synthesize ContentPath from the configured download root and filename;
         // only use a path when SAB itself reports an explicit storage value. Import
         // resolution still uses completed history storage once SAB provides it.
+        // Nothing is left to download while a job is still being repaired and unpacked, and SABnzbd names its
+        // folder only afterwards, in the history. Reporting everything as downloaded would count as finished.
+        var size = (long)(sizeMb * 1024 * 1024);
+        var downloaded = (long)(downloadedMb * 1024 * 1024);
+        if (explicitContentPath == null && size > 0)
+        {
+            downloaded = Math.Min(downloaded, size - 1);
+        }
+
         return new QueueItem
         {
             Id = nzoId,
@@ -69,8 +78,8 @@ internal static class SabnzbdResponseMapper
             Quality = category,
             Status = mappedStatus,
             Progress = percentage,
-            Size = (long)(sizeMb * 1024 * 1024),
-            Downloaded = (long)(downloadedMb * 1024 * 1024),
+            Size = size,
+            Downloaded = downloaded,
             DownloadSpeed = speed,
             Eta = etaSeconds > 0 ? etaSeconds : null,
             DownloadClient = client.Name,

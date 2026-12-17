@@ -191,7 +191,9 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 throw new DownloadProcessingException($"Inconsistency: Download {download.Id} is not ready for importation. Current status: {download.Status}");
             }
 
-            if (string.IsNullOrEmpty(download.DownloadPath))
+            // A download client is asked for its files below, and may not have named a folder before.
+            var isDirectDownload = string.Equals(download.DownloadClientId, DirectDownloadMetadataKeys.ClientId, StringComparison.OrdinalIgnoreCase);
+            if (isDirectDownload && string.IsNullOrEmpty(download.DownloadPath))
             {
                 throw new DownloadProcessingException($"Inconsistency: Download {download.Id} has no path set");
             }
@@ -213,7 +215,6 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                 throw new DownloadProcessingException($"Inconsistency: Download {download.Id}'s audiobook {download.AudiobookId} cannot be retrieved");
             }
 
-            var isDirectDownload = string.Equals(download.DownloadClientId, DirectDownloadMetadataKeys.ClientId, StringComparison.OrdinalIgnoreCase);
             DownloadClientConfiguration? client = null;
             if (!isDirectDownload)
             {
@@ -270,6 +271,8 @@ namespace Listenarr.Infrastructure.Downloads.Processing
                         return;
                     }
 
+                    // Later steps, such as tidying up the download folder, go by this.
+                    if (string.IsNullOrEmpty(download.DownloadPath)) download.DownloadPath = queueItem.ContentPath ?? string.Empty;
                     job.AddLogEntry($"Resolved {queueItem.SourceFiles.Count} file(s) for import");
                     files = [.. queueItem.SourceFiles.Where(File.Exists)];
                     job.AddLogEntry($"{files.Count} file(s) remaining after checking which ones are effectively on disk");
