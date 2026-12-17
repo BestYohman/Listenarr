@@ -126,6 +126,22 @@ already been moved is put back. Copies stay on disk, and the page lists them in 
 to be the same as the book's own files, which you can delete, and those to look at first. If a drive is
 away, a book is only unlocked when all its listed files are there without it.
 
+## Books from abook.link
+
+Members of abook.link can add it in Settings > Indexers. Choose **abook.link** as the implementation and
+enter an API key of the kind **Look up and unlock**, which you make on the site under Settings > Security >
+API keys. Use **Test** to check the key. Keys expire after a while; the list of indexers then says so.
+
+- A search only looks books up. A book is unlocked when Listenarr is about to download it. That thanks the
+  poster in your name, and counts toward the site's daily limit. When the limit is reached, abook.link is
+  left out of searches until you can unlock again.
+- The files are looked up on NZBIndex and then Binsearch, and the NZB goes to SABnzbd or NZBGet with its
+  password. The search string and password are never written to the log.
+- A release whose files are on neither site, or are no longer complete, goes on the blocklist for that book,
+  so the next search picks another one.
+- The site shows the size and length of a book only for some releases. Those can be compared with the copy
+  you have. The others have an unknown quality, so they are not used as upgrades.
+
 ## Known limits
 
 - An organize that is cut off at the wrong moment can leave old files beside the renamed ones. A later scan

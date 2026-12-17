@@ -111,6 +111,7 @@ namespace Listenarr.Api.Features.Indexers
                 {
                     var s when s == "internetarchive" || s == "internet archive" => await TestInternetArchive(indexer, persist),
                     var s when s == "myanonamouse" => await TestMyAnonamouse(indexer, persist),
+                    "abooklink" => ToTestResponse(indexer, await _indexerTestWorkflow.TestAbookLinkAsync(indexer, persist)),
                     // For Newznab/Torznab/Custom fall back to a generic connectivity check
                     _ => await TestGenericIndexer(indexer, persist)
                 };
@@ -161,7 +162,11 @@ namespace Listenarr.Api.Features.Indexers
 
         private async Task<IActionResult> TestGenericIndexer(Indexer indexer, bool persist)
         {
-            var result = await _indexerTestWorkflow.TestGenericIndexerAsync(indexer, persist);
+            return ToTestResponse(indexer, await _indexerTestWorkflow.TestGenericIndexerAsync(indexer, persist));
+        }
+
+        private IActionResult ToTestResponse(Indexer indexer, IndexerTestWorkflowResult result)
+        {
             if (result.Succeeded)
             {
                 return Ok(new { success = true, message = result.Message, indexer = RedactIndexerForCaller(indexer) });

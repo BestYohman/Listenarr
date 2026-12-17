@@ -11,6 +11,7 @@ using System.Net;
 using Listenarr.Infrastructure.Configuration;
 using Listenarr.Infrastructure.Configuration.Upgrades;
 using Listenarr.Infrastructure.Persistence.Repositories;
+using Listenarr.Infrastructure.Search.Providers.AbookLink;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -107,6 +108,7 @@ internal static class DownloadRegistrationExtensions
         services.AddScoped<MyAnonamouseTorrentPreparationService>();
         services.AddSingleton<IDirectDownloadSourcePolicy, InternetArchiveDirectDownloadSourcePolicy>();
         services.AddScoped<IDownloadSourceResolver, MyAnonamouseSourceResolver>();
+        services.AddScoped<IDownloadSourceResolver, AbookLinkSourceResolver>();
         services.AddScoped<IDownloadSourceResolver, GenericTorrentSourceResolver>();
         services.AddScoped<IDownloadSourceResolver, GenericUsenetSourceResolver>();
         services.AddScoped<IDownloadSourceResolver, DirectDownloadSubmissionResolver>();

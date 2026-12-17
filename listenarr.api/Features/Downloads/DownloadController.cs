@@ -58,6 +58,10 @@ namespace Listenarr.Api.Features.Downloads
                 var result = await _downloadService.SearchAndDownloadAsync(request.AudiobookId);
                 return Ok(result);
             }
+            catch (ReleaseUnavailableException ex)
+            {
+                return Ok(new SearchAndDownloadResult { Success = false, Message = ex.Message });
+            }
             catch (DownloadClientRejectedReleaseException ex)
             {
                 // The client refused this one release rather than failing to accept it,
@@ -121,6 +125,11 @@ namespace Listenarr.Api.Features.Downloads
                     ex.IsExpired ? StatusCodes.Status410Gone : StatusCodes.Status400BadRequest,
                     new { message = "Unable to use download reference", error = ex.Message });
             }
+            catch (ReleaseUnavailableException ex)
+            {
+                _logger.LogInformation("The release is not available: {Reason}", ex.Message);
+                return Conflict(new { message = ex.Message });
+            }
             catch (DownloadClientRejectedReleaseException ex)
             {
                 // Same reasoning as search-and-download above, answered in this endpoint's own
@@ -143,7 +152,7 @@ namespace Listenarr.Api.Features.Downloads
                 _logger.LogWarning(ex, "Download client submission failed");
                 return StatusCode(StatusCodes.Status502BadGateway, new
                 {
-                    message = "Failed to send torrent to download client",
+                    message = "Failed to send the release to the download client",
                     error = ex.Message
                 });
             }

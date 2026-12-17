@@ -9,6 +9,7 @@
  */
 using Listenarr.Infrastructure.Persistence.Repositories;
 using Listenarr.Infrastructure.Search.Matching;
+using Listenarr.Infrastructure.Search.Providers.AbookLink;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Listenarr.Infrastructure.DependencyInjection.Search;
@@ -21,6 +22,11 @@ internal static class SearchRegistrationExtensions
         services.AddScoped<IIndexerSearchProvider, TorznabNewznabSearchProvider>();
         services.AddScoped<IIndexerSearchProvider, MyAnonamouseSearchProvider>();
         services.AddScoped<IMyAnonamouseConnectionTester, MyAnonamouseConnectionTester>();
+        services.AddSingleton<AbookLinkUnlockLimit>();
+        services.AddScoped<AbookLinkClient>();
+        services.AddScoped<IAbookLinkConnectionTester>(provider => provider.GetRequiredService<AbookLinkClient>());
+        services.AddScoped<IIndexerSearchProvider, AbookLinkSearchProvider>();
+        services.AddScoped<IUsenetPostFinder, UsenetPostFinder>();
         services.AddScoped<IndexerAdditionalSettingsParser>();
         services.AddScoped<IndexerSearchWorkflow>();
         services.AddScoped<MetadataSourceCatalog>();

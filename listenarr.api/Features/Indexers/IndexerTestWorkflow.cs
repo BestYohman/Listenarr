@@ -20,17 +20,31 @@ namespace Listenarr.Api.Features.Indexers
         private readonly HttpClient _httpClientNoRedirect;
         private readonly ILogger<IndexerTestWorkflow> _logger;
         private readonly IMyAnonamouseConnectionTester? _myAnonamouseConnectionTester;
+        private readonly IAbookLinkConnectionTester? _abookLinkConnectionTester;
 
         public IndexerTestWorkflow(
             IIndexerRepository indexerRepository,
             HttpClient httpClient,
             ILogger<IndexerTestWorkflow> logger,
-            IMyAnonamouseConnectionTester? myAnonamouseConnectionTester = null)
+            IMyAnonamouseConnectionTester? myAnonamouseConnectionTester = null,
+            IAbookLinkConnectionTester? abookLinkConnectionTester = null)
         {
             _indexerRepository = indexerRepository;
             _httpClientNoRedirect = httpClient;
             _logger = logger;
             _myAnonamouseConnectionTester = myAnonamouseConnectionTester;
+            _abookLinkConnectionTester = abookLinkConnectionTester;
+        }
+
+        public async Task<IndexerTestWorkflowResult> TestAbookLinkAsync(Indexer indexer, bool persist)
+        {
+            var problem = _abookLinkConnectionTester == null
+                ? "abook.link connection testing is unavailable."
+                : await _abookLinkConnectionTester.FindProblemAsync(indexer.ApiKey);
+            await SaveTestResultAsync(indexer, persist, problem == null, problem);
+            return problem == null
+                ? IndexerTestWorkflowResult.Success("Your abook.link key works. It can search and unlock books.")
+                : IndexerTestWorkflowResult.Failure(problem);
         }
 
         public async Task<IndexerTestWorkflowResult> TestGenericIndexerAsync(Indexer indexer, bool persist)

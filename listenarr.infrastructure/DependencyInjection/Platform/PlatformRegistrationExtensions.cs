@@ -8,6 +8,7 @@
  * (at your option) any later version.
  */
 using System.Net;
+using Listenarr.Infrastructure.Search.Providers.AbookLink;
 using Listenarr.Infrastructure.SystemDiagnostics.Updates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,19 @@ internal static class PlatformRegistrationExtensions
                 client.Timeout = TimeSpan.FromSeconds(
                     provider.GetRequiredService<IOptions<ExternalRequestOptions>>().Value.TimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(CreateExternalHandler);
+        // Both answer within seconds, and a search in the app waits for them.
+        foreach (var name in new[] { AbookLinkClient.HttpClientName, UsenetPostFinder.HttpClientName })
+        {
+            services.AddHttpClient(name)
+                .ConfigureHttpClient(client =>
+                {
+                    client.Timeout = TimeSpan.FromSeconds(30);
+                    client.MaxResponseContentBufferSize = 100 * 1024 * 1024;
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd("Listenarr/1.0");
+                })
+                .ConfigurePrimaryHttpMessageHandler(CreateExternalHandler);
+        }
+
         // A build is a large download, so each request sets a limit of its own.
         services.AddHttpClient(ForkReleaseSource.HttpClientName)
             .ConfigureHttpClient(client =>

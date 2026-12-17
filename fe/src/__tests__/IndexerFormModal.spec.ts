@@ -43,4 +43,19 @@ describe('IndexerFormModal', () => {
     expect(pwdComp.exists()).toBe(true)
     expect(pwdComp.props('modelValue')).toBe('secret')
   })
+
+  it('asks only for a key for abook.link, and says which one', async () => {
+    const wrapper = mount(IndexerFormModal, {
+      global: { plugins: [createPinia()] },
+      props: { visible: true, editingIndexer: null },
+    })
+
+    await wrapper.find('select#implementation').setValue('AbookLink')
+
+    expect(wrapper.find('#url').exists()).toBe(false)
+    const key = wrapper.findComponent({ name: 'PasswordInput' })
+    expect(key.exists()).toBe(true)
+    const help = wrapper.find(`#${key.find('input').attributes('aria-describedby')}`)
+    expect(help.text()).toContain('Look up and unlock')
+  })
 })

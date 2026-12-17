@@ -92,6 +92,37 @@ namespace Listenarr.Tests.Features.Application.Downloads.Submission
         }
 
         [Fact]
+        public async Task SendToDownloadClientAsync_WhenTheReleaseIsUnavailable_LeavesItOutOfLaterSearches()
+        {
+            var resolver = new Mock<IDownloadSourceResolver>();
+            resolver.Setup(source => source.Priority).Returns(1000);
+            resolver.Setup(source => source.CanResolve(It.IsAny<TrustedDownloadCandidate>())).Returns(true);
+            resolver.Setup(source => source.ResolveAsync(
+                    It.IsAny<TrustedDownloadCandidate>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new ReleaseUnavailableException("The files are gone."));
+            _services.AddSingleton(resolver.Object);
+            Init();
+            await InitData();
+            var downloads = (await _downloadRepository.GetAllAsync()).Count;
+            var release = new SearchResult
+            {
+                Title = "Artemis",
+                Artist = "Andy Weir",
+                DownloadType = "Torrent",
+                TorrentUrl = "https://example.test/artemis.torrent",
+                Size = 123456789
+            };
+
+            await Assert.ThrowsAsync<ReleaseUnavailableException>(() => _provider.GetRequiredService<DownloadService>()
+                .SendToDownloadClientAsync(release, _client.Id, _audiobook.Id));
+
+            var blocked = Assert.Single(await _provider.GetRequiredService<IBlocklistService>()
+                .GetForAudiobookAsync(_audiobook.Id));
+            Assert.Equal(ReleaseIdentity.For(release), blocked.ReleaseIdentifier);
+            Assert.Equal(downloads, (await _downloadRepository.GetAllAsync()).Count);
+        }
+
+        [Fact]
         public async Task SendToDownloadClientAsync_WhenClientSubmissionFails_RemovesProvisionalDownloadAndDoesNotRecordGrab()
         {
             var gatewayMock = new Mock<IDownloadClientGateway>(MockBehavior.Strict);

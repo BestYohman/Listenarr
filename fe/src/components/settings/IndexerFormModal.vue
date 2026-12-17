@@ -55,16 +55,13 @@
                 <option value="Newznab">Newznab</option>
                 <option value="Torznab">Torznab</option>
                 <option value="MyAnonamouse">MyAnonamouse</option>
+                <option value="AbookLink">abook.link</option>
                 <option value="InternetArchive">Internet Archive</option>
                 <option value="Custom">Custom</option>
               </select>
             </FormRow>
 
-            <FormRow
-              v-if="formData.implementation !== 'InternetArchive'"
-              label="URL *"
-              labelFor="url"
-            >
+            <FormRow v-if="!hasFixedUrl" label="URL *" labelFor="url">
               <select
                 v-if="formData.implementation === 'MyAnonamouse'"
                 id="url"
@@ -178,6 +175,7 @@
               "
               label="API Key"
               labelFor="apiKey"
+              :help="isAbookLink ? abookLinkHelp : undefined"
             >
               <PasswordInput
                 id="apiKey"
@@ -189,7 +187,7 @@
             </FormRow>
 
             <FormRow
-              v-if="formData.implementation !== 'InternetArchive'"
+              v-if="!hasFixedUrl"
               label="Categories"
               labelFor="categories"
               help="Leave empty to search all categories"
@@ -206,7 +204,7 @@
           <!-- Features -->
           <FormSection title="Features" :icon="PhGear">
             <CheckboxCard
-              v-if="formData.implementation !== 'InternetArchive'"
+              v-if="!hasFixedUrl"
               v-model="formData.enableRss"
               title="Enable RSS"
               description="Use RSS feeds to monitor for new releases"
@@ -290,7 +288,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Modal, ModalHeader, ModalFooter, ModalBody, ModalForm } from '@/components/feedback'
 import PasswordInput from '@/components/form/PasswordInput.vue'
 import Checkbox from '@/components/form/Checkbox.vue'
@@ -338,6 +336,11 @@ const mamEnrichTopResults = ref(3)
 // Internet Archive collection field
 const iaCollection = ref('librivoxaudio')
 
+const abookLinkHelp =
+  'On abook.link, go to Settings, Security, API keys and make a key of the kind "Look up and unlock". ' +
+  'Listenarr unlocks a book, which thanks the poster for you, only when it is about to download it. ' +
+  'It then looks for the files on NZBIndex and Binsearch, and sends them to SABnzbd or NZBGet.'
+
 const defaultFormData = {
   name: '',
   type: 'Torrent',
@@ -358,6 +361,11 @@ const defaultFormData = {
 }
 
 const formData = ref({ ...defaultFormData })
+
+const isAbookLink = computed(() => formData.value.implementation === 'AbookLink')
+const hasFixedUrl = computed(
+  () => isAbookLink.value || formData.value.implementation === 'InternetArchive',
+)
 
 type IndexerPayload = Omit<Indexer, 'id' | 'createdAt' | 'updatedAt'>
 
@@ -387,6 +395,12 @@ const buildIndexerPayload = (): IndexerPayload => {
     payload.categories = ''
     payload.enableRss = false
     payload.minimumAge = 0
+  } else if (payload.implementation === 'AbookLink') {
+    payload.type = 'Usenet'
+    payload.url = 'https://abook.link'
+    payload.additionalSettings = ''
+    payload.categories = ''
+    payload.enableRss = false
   }
 
   return payload
@@ -476,7 +490,7 @@ watch(
   () => formData.value.implementation,
   (newImplementation) => {
     // Internet Archive is DDL only, set type to Usenet
-    if (newImplementation === 'InternetArchive') {
+    if (newImplementation === 'InternetArchive' || newImplementation === 'AbookLink') {
       formData.value.type = 'Usenet'
     }
     // MyAnonamouse is torrent only

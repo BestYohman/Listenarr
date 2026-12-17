@@ -161,7 +161,20 @@ namespace Listenarr.Application.Downloads.Submission
                 }
             }
 
-            var prepared = await submissionPreparer.PrepareAsync(candidate, downloadId);
+            PreparedDownloadSubmission prepared;
+            try
+            {
+                prepared = await submissionPreparer.PrepareAsync(candidate, downloadId);
+            }
+            catch (ReleaseUnavailableException exception)
+                when (audiobookId is > 0 && candidate.ReleaseIdentifier != null)
+            {
+                // Otherwise the next search would choose it again, and never get to another release.
+                await blocklistService.BlockAsync(
+                    audiobookId.Value, candidate.ReleaseIdentifier, candidate.Title, candidate.Size, exception.Message);
+                throw;
+            }
+
             if (prepared is PreparedDirectDownloadSubmission directDownload)
             {
                 logger.LogInformation("Processing trusted direct download for: {Title}", candidate.Title);

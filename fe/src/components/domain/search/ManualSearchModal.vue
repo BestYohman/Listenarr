@@ -731,6 +731,21 @@ function buildSearchQuery(): string {
   return parts.join(' ')
 }
 
+/** The server says what went wrong in the body; the error itself only has a status number. */
+function readErrorMessage(err: unknown): string {
+  const body = (err as { body?: unknown } | undefined)?.body
+  if (typeof body === 'string') {
+    try {
+      const answer = JSON.parse(body) as { error?: unknown; message?: unknown }
+      if (typeof answer.error === 'string' && answer.error) return answer.error
+      if (typeof answer.message === 'string' && answer.message) return answer.message
+    } catch {
+      // Not JSON: fall through to the plain error
+    }
+  }
+  return err instanceof Error ? err.message : 'Unknown error'
+}
+
 async function downloadResult(result: SearchResult) {
   downloading.value[result.id] = true
   const toast = useToast()
@@ -764,7 +779,7 @@ async function downloadResult(result: SearchResult) {
     }
   } catch (err) {
     console.error('Download failed:', err)
-    const errorMessage = err instanceof Error ? err.message : 'Unknown error'
+    const errorMessage = readErrorMessage(err)
 
     // Show error in alert with more context
     let userMessage = `Download failed: ${errorMessage}`

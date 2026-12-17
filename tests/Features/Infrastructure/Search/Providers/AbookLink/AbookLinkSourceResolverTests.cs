@@ -1,0 +1,206 @@
+using System.Net;
+using System.Text;
+using Listenarr.Infrastructure.Search.Providers.AbookLink;
+using Listenarr.Tests.Builders;
+using Listenarr.Tests.Common;
+using Microsoft.Extensions.Logging;
+
+namespace Listenarr.Tests.Features.Infrastructure.Search.Providers.AbookLink;
+
+[Trait("Name", nameof(AbookLinkSourceResolverTests))]
+[Trait("Category", "Downloads")]
+public sealed class AbookLinkSourceResolverTests : BaseTests
+{
+    private const string SearchString = "Qx7-Secret.String_42";
+    private const string Password = "p&ss<word>";
+    private const string PostId = "0b7a6c1e-6a5c-4a37-9d53-5d4f1f0f5a11";
+    private const string NzbIndexSearch = "https://nzbindex.com/api/search";
+    private const string BinsearchSearch = "https://binsearch.info/search";
+
+    private readonly List<string> _log = [];
+    private readonly AbookLinkUnlockLimit _limit = new(TimeProvider.System);
+
+    [Fact]
+    public async Task ResolveAsync_UnlocksFindsTheFilesAndPassesThePasswordOn()
+    {
+        var site = CreateSite(nzbIndex: NzbIndexAnswer(), download: Nzb(SearchString));
+
+        var prepared = Assert.IsType<PreparedUsenetSubmission>(
+            await CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
+
+        var nzb = Encoding.UTF8.GetString(prepared.NzbBytes);
+        Assert.Contains("<meta type=\"password\">p&amp;ss&lt;word&gt;</meta>", nzb, StringComparison.Ordinal);
+        Assert.Contains("segment-1@example", nzb, StringComparison.Ordinal);
+        Assert.DoesNotContain("xmlns=\"\"", nzb, StringComparison.Ordinal);
+        Assert.Equal("Jim Ross - Hawk_ Justice.nzb", prepared.FileName);
+        Assert.Equal("POST https://abook.link/api/abook/v1/books/113362/unlock", site.Requests[0]);
+        // The key is for abook.link alone.
+        Assert.Equal($"Bearer {AbookLinkTestSite.Key}", site.Keys[0]);
+        Assert.All(site.Keys.Skip(1), Assert.Null);
+        Assert.DoesNotContain(site.Requests, request => request.Contains("binsearch", StringComparison.Ordinal));
+        Assert.NotEmpty(_log);
+        Assert.DoesNotContain(_log, line =>
+            line.Contains(SearchString, StringComparison.Ordinal)
+            || line.Contains("p&ss", StringComparison.Ordinal)
+            || line.Contains(AbookLinkTestSite.Key, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_NotOnTheFirstSite_LooksOnTheSecond()
+    {
+        var site = CreateSite(
+            nzbIndex: """{"data":{"content":[]}}""",
+            binsearch: """
+                <table><tr><td><a href="/details/YWJjZGVmZ2hpag">Some files</a> size: 280.5 MB, parts</td></tr></table>
+                """,
+            download: Nzb(SearchString));
+
+        var prepared = await CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None);
+
+        Assert.IsType<PreparedUsenetSubmission>(prepared);
+        Assert.Equal(
+            "GET https://binsearch.info/nzb?mode=files&YWJjZGVmZ2hpag=on&name=release.nzb", site.Requests[^1]);
+    }
+
+    [Theory]
+    [InlineData("Something else", 10, 30_000_000)]
+    [InlineData(SearchString, 20, 30_000_000)]
+    [InlineData(SearchString, 10, 1_000_000)]
+    public async Task ResolveAsync_OtherOrIncompleteFiles_AreNotDownloaded(string subject, int parts, long partSize)
+    {
+        var site = CreateSite(nzbIndex: NzbIndexAnswer(), download: Nzb(subject, parts, partSize));
+
+        await Assert.ThrowsAsync<ReleaseUnavailableException>(() =>
+            CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_SiteDown_IsNotTheFaultOfTheRelease()
+    {
+        var site = CreateSite(nzbIndex: null);
+
+        var exception = await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
+            CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
+
+        Assert.Contains("NZBIndex", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(SearchString, exception.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_DailyLimit_IsRemembered()
+    {
+        var site = new AbookLinkTestSite(_ =>
+            AbookLinkTestSite.Error(HttpStatusCode.TooManyRequests, "unlock_limit", 4 * 3600));
+
+        var exception = await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
+            CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
+
+        Assert.Contains("daily limit", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("4 hours", exception.Message, StringComparison.Ordinal);
+        Assert.True(_limit.IsReached);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "not_found")]
+    [InlineData(HttpStatusCode.Forbidden, "thanks_forbidden")]
+    [InlineData(HttpStatusCode.UnprocessableEntity, "no_release")]
+    public async Task ResolveAsync_ReleaseThatCannotBeUnlocked_IsUnavailable(HttpStatusCode status, string code)
+    {
+        var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Error(status, code));
+
+        await Assert.ThrowsAsync<ReleaseUnavailableException>(() =>
+            CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None));
+        Assert.False(_limit.IsReached);
+    }
+
+    [Theory]
+    [InlineData("https://abook.link.example.com/d/113362")]
+    [InlineData("https://example.com/d/113362")]
+    public async Task ResolveAsync_AddressOfAnotherSite_IsRefused(string page)
+    {
+        var site = CreateSite(nzbIndex: NzbIndexAnswer());
+
+        await Assert.ThrowsAsync<DownloadClientSubmissionException>(() =>
+            CreateResolver(site).ResolveAsync(Candidate(page), null, CancellationToken.None));
+        Assert.Empty(site.Requests);
+    }
+
+    [Fact]
+    public void CanResolve_OnlyItsOwnReleases()
+    {
+        var resolver = CreateResolver(CreateSite(nzbIndex: null));
+
+        Assert.True(resolver.CanResolve(Candidate()));
+        Assert.False(resolver.CanResolve(Candidate() with
+        {
+            SourceDescriptor = Candidate().SourceDescriptor with { IndexerImplementation = "Newznab" }
+        }));
+    }
+
+    private static AbookLinkTestSite CreateSite(string? nzbIndex, string binsearch = "<html></html>", string download = "") =>
+        new(url => url switch
+        {
+            _ when url.StartsWith(AbookLinkClient.SiteUrl, StringComparison.Ordinal) => AbookLinkTestSite.Json(
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    discussionId = "113362",
+                    postId = "5",
+                    searchString = SearchString,
+                    password = Password,
+                    thanked = true
+                })),
+            _ when url.StartsWith(NzbIndexSearch, StringComparison.Ordinal) => nzbIndex == null
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : AbookLinkTestSite.Json(nzbIndex),
+            _ when url.StartsWith(BinsearchSearch, StringComparison.Ordinal) => AbookLinkTestSite.Json(binsearch),
+            _ => AbookLinkTestSite.Json(download)
+        });
+
+    private static string NzbIndexAnswer() =>
+        $$"""{"data":{"content":[{"id":"{{PostId}}","name":"x","size":300000000,"fileCount":1,"complete":true}]},"error":false}""";
+
+    /// <summary>Ten parts are there; <paramref name="parts"/> is how many the subject says there should be.</summary>
+    private static string Nzb(string subject, int parts = 10, long partSize = 30_000_000) =>
+        $"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
+        <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+          <file poster="someone" date="1765900000" subject="[1/1] - &quot;{subject}.rar&quot; yEnc (1/{parts})">
+            <groups><group>alt.binaries.example</group></groups>
+            <segments>{string.Concat(Enumerable.Range(1, 10).Select(number =>
+                $"<segment bytes=\"{partSize}\" number=\"{number}\">segment-{number}@example</segment>"))}</segments>
+          </file>
+        </nzb>
+        """;
+
+    private static TrustedDownloadCandidate Candidate(string page = "https://abook.link/d/113362") => new(
+        "abook-link-113362", "Jim Ross - Hawk: Justice", "Jim Ross", "Justice", "abook.link", "MP3 64kbps", null,
+        290_000_000, null,
+        new DownloadSourceDescriptor(7, "AbookLink", DownloadProtocol.Usenet,
+            [new DownloadSourceLocator(DownloadSourceLocatorKind.NzbUrl, page)]));
+
+    private AbookLinkSourceResolver CreateResolver(AbookLinkTestSite site)
+    {
+        var indexers = new Mock<IIndexerRepository>();
+        indexers.Setup(repository => repository.GetByIdAsync(7, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new IndexerBuilder().WithId(7).WithApiKey(AbookLinkTestSite.Key).Build());
+        return new AbookLinkSourceResolver(
+            new AbookLinkClient(site.Clients),
+            _limit,
+            new UsenetPostFinder(site.Clients, new ListLogger<UsenetPostFinder>(_log)),
+            indexers.Object,
+            new ListLogger<AbookLinkSourceResolver>(_log));
+    }
+
+    private sealed class ListLogger<T>(List<string> lines) : ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            lines.Add(formatter(state, exception) + exception);
+    }
+}
