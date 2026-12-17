@@ -165,7 +165,7 @@
                       <component :is="getSortIcon('Score')" class="sort-icon" />
                     </button>
                   </th>
-                  <th class="col-actions"><span class="sr-only">Download</span></th>
+                  <th class="col-actions" aria-label="Download"></th>
                 </tr>
               </thead>
               <tbody>
@@ -786,9 +786,11 @@ function readErrorMessage(err: unknown): string {
   const body = (err as { body?: unknown } | undefined)?.body
   if (typeof body === 'string') {
     try {
-      const answer = JSON.parse(body) as { error?: unknown; message?: unknown }
+      const answer = JSON.parse(body) as { detail?: unknown; error?: unknown; message?: unknown }
+      if (typeof answer.detail === 'string' && answer.detail) return answer.detail
       if (typeof answer.error === 'string' && answer.error) return answer.error
       if (typeof answer.message === 'string' && answer.message) return answer.message
+      return 'Something went wrong. The log in System has the details.'
     } catch {
       // Not JSON: fall through to the plain error
     }
@@ -995,6 +997,7 @@ function getScoreClass(score: number): string {
   border: 1px solid #b8860b;
   border-radius: 6px;
   color: #f0c674;
+  overflow-wrap: anywhere;
 }
 
 button.header-content {

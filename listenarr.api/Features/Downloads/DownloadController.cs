@@ -155,11 +155,8 @@ namespace Listenarr.Api.Features.Downloads
             catch (DownloadClientSubmissionException ex)
             {
                 _logger.LogWarning(ex, "Download client submission failed");
-                return StatusCode(StatusCodes.Status502BadGateway, new
-                {
-                    message = "Failed to send the release to the download client",
-                    error = ex.Message
-                });
+                // As problem details, because the reason is taken out of any other answer with a server error.
+                return Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway);
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
             {

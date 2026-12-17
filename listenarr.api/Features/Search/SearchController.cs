@@ -480,11 +480,11 @@ namespace Listenarr.Api.Features.Search
             catch (IndexerProblemException problem)
             {
                 _logger.LogWarning("Could not search indexer {ApiId}: {Problem}", LogRedaction.SanitizeText(apiId), problem.Message);
-                return StatusCode(StatusCodes.Status502BadGateway, new { message = problem.Message });
+                return Problem(problem.Message, statusCode: StatusCodes.Status502BadGateway);
             }
             catch (OperationCanceledException) when (HttpContext?.RequestAborted.IsCancellationRequested != true)
             {
-                return StatusCode(StatusCodes.Status504GatewayTimeout, new { message = "It did not answer in time." });
+                return Problem("It did not answer in time.", statusCode: StatusCodes.Status504GatewayTimeout);
             }
             catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
             {

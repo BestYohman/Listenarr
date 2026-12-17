@@ -560,7 +560,7 @@ describe('ManualSearchModal.vue', () => {
         1: async () => [release('a', 'Ann Writer - The Book', 5)],
         2: async () => {
           throw Object.assign(new Error('HTTP error'), {
-            body: JSON.stringify({ message: 'It does not accept the API key.' }),
+            body: JSON.stringify({ detail: 'It does not accept the API key.' }),
           })
         },
       })
