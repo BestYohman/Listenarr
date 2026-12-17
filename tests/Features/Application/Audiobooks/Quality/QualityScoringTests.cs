@@ -101,7 +101,8 @@ namespace Listenarr.Tests.Features.Application.Audiobooks.Quality
             // What the listing does not say is left out, instead of counting as bad
             Assert.False(score.SmartScoreBreakdown.ContainsKey("Format"));
             Assert.False(score.SmartScoreBreakdown.ContainsKey("Indexer"));
-            Assert.True(score.SmartScoreBreakdown.TryGetValue("Seed", out _));
+            Assert.False(score.SmartScoreBreakdown.ContainsKey("Seed"));
+            Assert.True(score.SmartScoreBreakdown.ContainsKey("Size"));
         }
     }
 }
