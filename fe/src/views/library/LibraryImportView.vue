@@ -23,6 +23,9 @@
         Scan a root folder for audio files not in your library, match them to audiobooks, and import
         them.
       </p>
+      <RouterLink class="list-import-link" to="/library-import/list"
+        >Import a list of books instead (CSV)</RouterLink
+      >
     </div>
 
     <div class="scan-controls">
@@ -557,6 +560,12 @@ async function refreshRootFolders(newFolder: RootFolder) {
 
 .page-header {
   margin-bottom: 1.5rem;
+}
+
+.list-import-link {
+  display: inline-block;
+  margin-top: 0.5rem;
+  color: #90caf9;
 }
 
 .page-header h1 {

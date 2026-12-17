@@ -35,6 +35,7 @@ describe('ReplacedCopiesSection', () => {
       recycleBinPaths: ['F:\\_Deleted'],
       recycleBinCleanupDays: 0,
       maxActiveDownloads: 5,
+      maxActiveMissingDownloads: 10,
     })
     saveUpgradeSettings.mockReset().mockImplementation(async (settings: unknown) => settings)
   })
@@ -52,6 +53,7 @@ describe('ReplacedCopiesSection', () => {
       recycleBinPaths: ['F:\\_Deleted'],
       recycleBinCleanupDays: 30,
       maxActiveDownloads: 5,
+      maxActiveMissingDownloads: 10,
     })
   })
 

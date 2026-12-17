@@ -27,7 +27,7 @@ namespace Listenarr.Domain.Configuration
     {
         public const int MaxCleanupDays = 3650;
 
-        /// <summary>The most that can be entered for <see cref="MaxActiveDownloads"/>.</summary>
+        /// <summary>The most that can be entered for either limit on active downloads.</summary>
         public const int MaxActiveDownloadsLimit = 100;
 
         /// <summary>
@@ -42,8 +42,14 @@ namespace Listenarr.Domain.Configuration
 
         /// <summary>
         /// Scheduled searches stop looking for upgrades while this many downloads are active, so a large
-        /// library is worked through gradually. Zero means no limit. Missing books are not affected.
+        /// library is worked through gradually. Zero means no limit.
         /// </summary>
         public int MaxActiveDownloads { get; init; } = 5;
+
+        /// <summary>
+        /// The same for books without any files. A whole series or an imported list can ask for hundreds
+        /// of them at once. Zero means no limit.
+        /// </summary>
+        public int MaxActiveMissingDownloads { get; init; } = 10;
     }
 }

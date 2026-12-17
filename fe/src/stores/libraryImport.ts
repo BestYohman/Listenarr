@@ -22,12 +22,8 @@ import { getApiValidationError } from '@/services/apiErrors'
 import { signalRService } from '@/services/signalr'
 import { logger } from '@/utils/logger'
 import { buildLibraryImportSearchParams } from '@/utils/libraryImportSearch'
-import {
-  isEmptyRecord,
-  recordOfResponse,
-  searchCandidates,
-  type SearchFields,
-} from '@/services/audiobookSearch'
+import { searchCandidates, type SearchFields } from '@/services/audiobookSearch'
+import { enrichMatch, MatchRecordNotFoundError, normalizeGenres } from '@/services/matchMetadata'
 import {
   catalogueDurationSeconds,
   chooseCandidate,
@@ -38,11 +34,9 @@ import { libraryImportReference } from '@/utils/matching/references'
 import { matchTitle } from '@/utils/matching/identity'
 import { assessBookCandidate, rankBookCandidates } from '@/utils/matching/bookMatching'
 import { prepareCandidates } from '@/services/matchingCandidates'
-import { normalizeSearchRegion, regionLabel } from '@/utils/languageMapping'
+import { normalizeSearchRegion } from '@/utils/languageMapping'
 import { useConfigurationStore } from '@/stores/configuration'
-import { buildSeriesFields } from '@/utils/seriesUtils'
-import type { SeriesEntry } from '@/utils/seriesUtils'
-import type { SearchResult, AudibleBookMetadata, UnmatchedFileItem } from '@/types'
+import type { SearchResult, UnmatchedFileItem } from '@/types'
 
 export interface ImportMatchAssessment extends MatchAssessment {
   scanTitle?: string
@@ -87,17 +81,6 @@ function extractFolderName(relativePath: string): string {
   return parts[parts.length - 1] ?? relativePath
 }
 
-// The Audible catalogue has no usable record for the match's ASIN in its region: the book must not
-// be imported without it, the user picks the match (and its region) again
-class MatchRecordNotFoundError extends Error {}
-
-function normalizeGenres(genres: unknown): string[] | undefined {
-  if (!Array.isArray(genres)) return genres as string[] | undefined
-  return genres
-    .map((g) => (typeof g === 'string' ? g : ((g as { name?: string })?.name ?? '')))
-    .filter(Boolean)
-}
-
 function unmatchedToImportItem(item: UnmatchedFileItem): LibraryImportItem {
   return {
     id: item.fullPath,
@@ -120,48 +103,6 @@ function unmatchedToImportItem(item: UnmatchedFileItem): LibraryImportItem {
     hasSearched: false,
     isSearching: false,
     selected: false,
-  }
-}
-
-function matchToMetadata(result: SearchResult): AudibleBookMetadata {
-  const authors: string[] =
-    result.authors && result.authors.length > 0
-      ? result.authors.map((a) => a.name ?? '').filter(Boolean)
-      : []
-
-  // series may come back as AudibleSeries[] from the search endpoint. A book can belong to
-  // more than one series (Audnexus seriesPrimary/seriesSecondary), so every entry becomes a
-  // membership; the scalar fields stay populated from the primary for older consumers.
-  const seriesRaw = result.series as unknown
-  const seriesEntries = Array.isArray(seriesRaw) ? (seriesRaw as SeriesEntry[]) : []
-  const seriesFields = buildSeriesFields(seriesEntries)
-  const series = seriesFields.series ?? (typeof seriesRaw === 'string' ? seriesRaw : undefined)
-  const seriesNumber = seriesFields.seriesNumber ?? result.seriesNumber
-  const seriesAsin = seriesFields.seriesAsin ?? result.seriesAsin
-
-  return {
-    title: result.title ?? '',
-    asin: result.asin ?? '',
-    authors,
-    subtitle: result.subtitle,
-    series,
-    seriesNumber,
-    seriesAsin,
-    ...(seriesFields.seriesMemberships
-      ? { seriesMemberships: seriesFields.seriesMemberships }
-      : {}),
-    description: result.description,
-    publisher: result.publisher,
-    language: result.language,
-    runtime: result.runtime ?? result.lengthMinutes,
-    imageUrl: result.imageUrl,
-    // SearchResult.genres comes as objects {asin, name, type} from Audible;
-    // AudibleBookMetadata.genres expects string[] (genre names only)
-    genres: normalizeGenres(result.genres),
-    narrators: result.narrators?.map((n) => n.name ?? '').filter(Boolean),
-    publishYear: result.releaseDate?.substring(0, 4) ?? result.publishDate?.substring(0, 4),
-    metadataSource: result.metadataSource,
-    region: result.region,
   }
 }
 
@@ -693,49 +634,6 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
 
   // ─── Import ───────────────────────────────────────────────────────────────
 
-  // Enrich metadata with full Audible data before adding to library.
-  // Search results often have authors: [{ asin, name: undefined }] — the full
-  // metadata fetch is the only way to get real author/narrator names.
-  async function _enrichMetadata(match: SearchResult): Promise<AudibleBookMetadata> {
-    // A match saved before regions were recorded has none: use (and keep) the configured region
-    const region = match.region || (await _configuredRegion())
-    const base = { ...matchToMetadata(match), region }
-    if (!match.asin) return base
-    const notFound = new MatchRecordNotFoundError(
-      `Audible ${regionLabel(region)} has no record for ${match.asin}. ` +
-        'Use "Search for a match" to pick the book again, in the right region.',
-    )
-    type AudiblePayload = {
-      asin?: string
-      title?: string
-      authors?: { name?: string }[]
-      narrators?: { name?: string }[]
-      series?: SeriesEntry[]
-    }
-    let resp: { source?: string; metadata?: AudiblePayload } | AudiblePayload
-    try {
-      resp = await apiService.getAudibleMetadata<
-        { source?: string; metadata?: AudiblePayload } | AudiblePayload
-      >(match.asin, region)
-    } catch (e: unknown) {
-      if ((e as { status?: number })?.status === 404) throw notFound
-      throw new Error(`Audible metadata lookup failed: ${(e as Error)?.message ?? 'unknown error'}`)
-    }
-    const raw = recordOfResponse<AudiblePayload>(resp)
-    if (isEmptyRecord(raw)) throw notFound
-    const enrichedAuthors = (raw.authors ?? []).map((a) => a?.name ?? '').filter(Boolean)
-    const enrichedNarrators = (raw.narrators ?? []).map((n) => n?.name ?? '').filter(Boolean)
-    // The product record is the better source of series data than the search match, and
-    // its memberships and legacy scalars have to move together.
-    const enrichedSeries = buildSeriesFields(raw.series)
-    return {
-      ...base,
-      ...(enrichedAuthors.length > 0 ? { authors: enrichedAuthors } : {}),
-      ...(enrichedNarrators.length > 0 ? { narrators: enrichedNarrators } : {}),
-      ...(enrichedSeries.seriesMemberships ? enrichedSeries : {}),
-    }
-  }
-
   async function importSelected(
     rootFolderPath: string,
     qualityProfileId?: number,
@@ -752,7 +650,7 @@ export const useLibraryImportStore = defineStore('libraryImport', () => {
         let audiobookId: number
         let expectedBasePath: string | undefined
         try {
-          const metadata = await _enrichMetadata(match)
+          const metadata = await enrichMatch(match, await _configuredRegion())
           const sanitizedMatch = {
             ...match,
             genres: normalizeGenres(match.genres),

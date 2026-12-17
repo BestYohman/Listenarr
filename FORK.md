@@ -72,9 +72,9 @@ to keep Listenarr to this PC. Restart Listenarr after changing it.
 | Recycling bin with cleanup days | Settings > General > Upgrades and Replaced Copies. One folder per drive is supported, and cleanup only deletes what Listenarr put there |
 | Import a held download by hand | Activity > Import anyway, with the reason it was held. Retry import tries again without skipping the checks |
 
-Scheduled upgrades also pause while 5 downloads are active. Downloads that are paused, in trouble or more
-than 2 days old do not count. You can change that number in the same
-settings section. Books you do not have yet are not affected.
+Scheduled upgrades also pause while 5 downloads are active, and the search for books you do not have yet
+while 10 are. Downloads that are paused, in trouble or more than 2 days old do not count. You can change
+both numbers in the same settings section.
 
 ### Which releases are taken for a book
 
@@ -113,6 +113,17 @@ Imported books are not monitored unless you choose it, because monitored books a
 copies. Change **Monitor** on the import page if you want that.
 
 Books that lie loose in one folder, such as an author's folder, can each be imported where they are.
+
+### Importing a list of books
+
+Library Import has a link to **Import a list of books**. It takes a CSV file with a Title and an Author
+column, and finds each book at Audible. Series, Number and ASIN columns help when they are there.
+
+- A book is only taken by itself when title and author both agree. Of several recordings, the complete one
+  is taken. For the others you choose, or search again under another name.
+- The books are added without monitoring unless you choose it, so nothing is downloaded. No files are
+  copied or moved.
+- The list is kept in the browser. You can stop, close the page and go on later on the same computer.
 
 ### Which files go along with a book
 

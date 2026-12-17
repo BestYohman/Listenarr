@@ -188,6 +188,7 @@ export interface UpgradeSettings {
   recycleBinPaths: string[]
   recycleBinCleanupDays: number
   maxActiveDownloads: number
+  maxActiveMissingDownloads: number
 }
 
 export interface QueueItem {

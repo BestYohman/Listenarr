@@ -111,7 +111,7 @@ namespace Listenarr.Infrastructure.HostedServices.Search
 
             var processedCount = 0;
             var downloadsQueued = 0;
-            var postponedUpgrades = 0;
+            var postponed = 0;
             var upgradeSettings = scope.ServiceProvider.GetService<IUpgradeSettingsStore>() is { } store
                 ? await store.GetAsync(stoppingToken)
                 : new UpgradeSettings();
@@ -124,10 +124,10 @@ namespace Listenarr.Infrastructure.HostedServices.Search
 
                 try
                 {
-                    if (await MustUpgradeWaitAsync(audiobook, upgradeSettings, downloadRepository, fileRepository, stoppingToken))
+                    if (await MustWaitAsync(audiobook, upgradeSettings, downloadRepository, fileRepository, stoppingToken))
                     {
                         // Not marked as searched, so it comes round again once there is room.
-                        postponedUpgrades++;
+                        postponed++;
                         continue;
                     }
 
@@ -165,11 +165,11 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                 }
             }
 
-            if (postponedUpgrades > 0)
+            if (postponed > 0)
             {
                 _logger.LogInformation(
-                    "Postponed looking for upgrades of {Count} audiobooks because {Limit} or more downloads are already active",
-                    postponedUpgrades, upgradeSettings.MaxActiveDownloads);
+                    "Postponed the search for {Count} audiobooks because enough downloads are already active",
+                    postponed);
             }
 
             _logger.LogInformation("Automatic search cycle completed. Processed {ProcessedCount} audiobooks, queued {DownloadsQueued} total downloads",
@@ -177,18 +177,20 @@ namespace Listenarr.Infrastructure.HostedServices.Search
         }
 
         /// <summary>
-        /// Whether a book that already has files must wait for its upgrade search. A library of old MP3s
-        /// can have thousands of books below the cutoff, and they must not all be fetched at once.
+        /// Whether a book must wait because enough downloads are active. A library of old MP3s can have
+        /// thousands of books below the cutoff, and a whole series or an imported list hundreds without
+        /// files. They must not all be fetched at once.
         /// </summary>
-        private static async Task<bool> MustUpgradeWaitAsync(
+        private static async Task<bool> MustWaitAsync(
             Audiobook audiobook,
             UpgradeSettings settings,
             IDownloadRepository downloadRepository,
             IAudiobookFileRepository fileRepository,
             CancellationToken stoppingToken)
         {
-            if (settings.MaxActiveDownloads <= 0
-                || (await fileRepository.GetByAudiobookIdAsync(audiobook.Id, stoppingToken)).Count == 0)
+            var isMissing = (await fileRepository.GetByAudiobookIdAsync(audiobook.Id, stoppingToken)).Count == 0;
+            var limit = isMissing ? settings.MaxActiveMissingDownloads : settings.MaxActiveDownloads;
+            if (limit <= 0)
             {
                 return false;
             }
@@ -198,7 +200,7 @@ namespace Listenarr.Infrastructure.HostedServices.Search
             var active = await downloadRepository.GetActiveAsync() ?? [];
             return active.Count(download => download.Status is not (DownloadStatus.Moved or DownloadStatus.Paused)
                 && string.IsNullOrEmpty(download.ErrorMessage)
-                && download.StartedAt > recent) >= settings.MaxActiveDownloads;
+                && download.StartedAt > recent) >= limit;
         }
 
         private async Task<int> ProcessAudiobookAsync(

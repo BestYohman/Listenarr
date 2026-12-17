@@ -64,6 +64,12 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/library-import/list',
+    name: 'book-list-import',
+    component: () => import('../views/library/BookListImportView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/activity',
     name: 'activity',
     component: () => import('../views/activity/ActivityView.vue'),

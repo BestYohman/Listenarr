@@ -53,11 +53,27 @@
       <FormRow
         label="Pause upgrades at this many active downloads"
         label-for="max-active-downloads"
-        help="Scheduled searches stop looking for better copies while this many downloads are active, so a large library is not fetched all at once. 0 means no limit. Books you do not have yet are not affected."
+        help="Scheduled searches stop looking for better copies while this many downloads are active, so a large library is not fetched all at once. 0 means no limit."
       >
         <input
           id="max-active-downloads"
           v-model.number="maxActive"
+          :disabled="!loaded"
+          type="number"
+          min="0"
+          max="100"
+          step="1"
+        />
+      </FormRow>
+
+      <FormRow
+        label="Pause new books at this many active downloads"
+        label-for="max-active-missing"
+        help="The same for monitored books you do not have yet, such as a whole series or an imported list. The rest wait for the next scheduled search. 0 means no limit."
+      >
+        <input
+          id="max-active-missing"
+          v-model.number="maxMissing"
           :disabled="!loaded"
           type="number"
           min="0"
@@ -94,7 +110,8 @@ import type { UpgradeSettings } from '@/types'
 const paths = ref('')
 const days = ref<number | ''>(0)
 const maxActive = ref<number | ''>(5)
-const stored = ref({ days: 0, maxActive: 5 })
+const maxMissing = ref<number | ''>(10)
+const stored = ref({ days: 0, maxActive: 5, maxMissing: 10 })
 const saved = ref('')
 const loaded = ref(false)
 const saving = ref(false)
@@ -110,6 +127,8 @@ const entered = computed<UpgradeSettings>(() => ({
   recycleBinCleanupDays: days.value === '' ? stored.value.days : Number(days.value) || 0,
   maxActiveDownloads:
     maxActive.value === '' ? stored.value.maxActive : Number(maxActive.value) || 0,
+  maxActiveMissingDownloads:
+    maxMissing.value === '' ? stored.value.maxMissing : Number(maxMissing.value) || 0,
 }))
 
 const isChanged = computed(() => loaded.value && JSON.stringify(entered.value) !== saved.value)
@@ -118,9 +137,11 @@ const show = (settings: UpgradeSettings) => {
   paths.value = settings.recycleBinPaths.join('\n')
   days.value = settings.recycleBinCleanupDays
   maxActive.value = settings.maxActiveDownloads
+  maxMissing.value = settings.maxActiveMissingDownloads
   stored.value = {
     days: settings.recycleBinCleanupDays,
     maxActive: settings.maxActiveDownloads,
+    maxMissing: settings.maxActiveMissingDownloads,
   }
   saved.value = JSON.stringify(entered.value)
 }

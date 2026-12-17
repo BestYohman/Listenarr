@@ -63,7 +63,8 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
                 problems.Add($"Days to keep replaced copies must be between 0 and {UpgradeSettings.MaxCleanupDays}.");
             }
 
-            if (settings.MaxActiveDownloads is < 0 or > UpgradeSettings.MaxActiveDownloadsLimit)
+            if (settings.MaxActiveDownloads is < 0 or > UpgradeSettings.MaxActiveDownloadsLimit
+                || settings.MaxActiveMissingDownloads is < 0 or > UpgradeSettings.MaxActiveDownloadsLimit)
             {
                 problems.Add($"Downloads at once must be between 0 and {UpgradeSettings.MaxActiveDownloadsLimit}.");
             }
@@ -123,7 +124,8 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
             RecycleBinCleanupDays = settings.RecycleBinCleanupDays is > 0 and <= UpgradeSettings.MaxCleanupDays
                 ? settings.RecycleBinCleanupDays
                 : 0,
-            MaxActiveDownloads = Math.Clamp(settings.MaxActiveDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit)
+            MaxActiveDownloads = Math.Clamp(settings.MaxActiveDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit),
+            MaxActiveMissingDownloads = Math.Clamp(settings.MaxActiveMissingDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit)
         };
     }
 }

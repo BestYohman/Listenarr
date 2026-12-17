@@ -56,6 +56,20 @@ namespace Listenarr.Tests.Features.Infrastructure.Configuration.Upgrades
             Assert.Single(await store.ValidateAsync(new UpgradeSettings { RecycleBinPaths = ["_Deleted"] }));
             Assert.Single(await store.ValidateAsync(new UpgradeSettings { RecycleBinPaths = [Path.Join(outside, "missing")] }));
             Assert.Single(await store.ValidateAsync(new UpgradeSettings { RecycleBinCleanupDays = -1 }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { MaxActiveMissingDownloads = -1 }));
+        }
+
+        [Fact]
+        public async Task GetAsync_FileFromAnEarlierBuild_LimitsNewBooksToo()
+        {
+            var file = _applicationPathService.ResolveFromConfig("upgrades.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, """{ "maxActiveDownloads": 3 }""");
+
+            var settings = await Store().GetAsync();
+
+            Assert.Equal(3, settings.MaxActiveDownloads);
+            Assert.Equal(10, settings.MaxActiveMissingDownloads);
         }
 
         private JsonUpgradeSettingsStore Store() => new(
