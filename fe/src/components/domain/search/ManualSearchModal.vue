@@ -95,49 +95,83 @@
             <table class="results-table">
               <thead>
                 <tr>
-                  <th class="col-source sortable" @click="setSort('Type')" :aria-sort="ariaSort('Type')">
+                  <th
+                    class="col-source sortable"
+                    @click="setSort('Type')"
+                    :aria-sort="ariaSort('Type')"
+                  >
                     <button type="button" class="header-content">
                       Source
                       <component :is="getSortIcon('Type')" class="sort-icon" />
                     </button>
                   </th>
-                  <th class="col-age sortable" @click="setSort('PublishedDate')" :aria-sort="ariaSort('PublishedDate')">
+                  <th
+                    class="col-age sortable"
+                    @click="setSort('PublishedDate')"
+                    :aria-sort="ariaSort('PublishedDate')"
+                  >
                     <button type="button" class="header-content">
                       Age
                       <component :is="getSortIcon('PublishedDate')" class="sort-icon" />
                     </button>
                   </th>
-                  <th class="col-title sortable" @click="setSort('Title')" :aria-sort="ariaSort('Title')">
+                  <th
+                    class="col-title sortable"
+                    @click="setSort('Title')"
+                    :aria-sort="ariaSort('Title')"
+                  >
                     <button type="button" class="header-content">
                       Title
                       <component :is="getSortIcon('Title')" class="sort-icon" />
                     </button>
                   </th>
-                  <th class="col-indexer sortable" @click="setSort('Source')" :aria-sort="ariaSort('Source')">
+                  <th
+                    class="col-indexer sortable"
+                    @click="setSort('Source')"
+                    :aria-sort="ariaSort('Source')"
+                  >
                     <button type="button" class="header-content">
                       Indexer
                       <component :is="getSortIcon('Source')" class="sort-icon" />
                     </button>
                   </th>
-                  <th class="col-size sortable" @click="setSort('Size')" :aria-sort="ariaSort('Size')">
+                  <th
+                    class="col-size sortable"
+                    @click="setSort('Size')"
+                    :aria-sort="ariaSort('Size')"
+                  >
                     <button type="button" class="header-content">
                       Size
                       <component :is="getSortIcon('Size')" class="sort-icon" />
                     </button>
                   </th>
-                  <th v-if="anyHasPeers" class="col-seeders sortable" @click="setSort('Seeders')" :aria-sort="ariaSort('Seeders')">
+                  <th
+                    v-if="anyHasPeers"
+                    class="col-seeders sortable"
+                    @click="setSort('Seeders')"
+                    :aria-sort="ariaSort('Seeders')"
+                  >
                     <button type="button" class="header-content">
                       Seeders
                       <component :is="getSortIcon('Seeders')" class="sort-icon" />
                     </button>
                   </th>
-                  <th v-if="anyHasPeers" class="col-leechers sortable" @click="setSort('Leechers')" :aria-sort="ariaSort('Leechers')">
+                  <th
+                    v-if="anyHasPeers"
+                    class="col-leechers sortable"
+                    @click="setSort('Leechers')"
+                    :aria-sort="ariaSort('Leechers')"
+                  >
                     <button type="button" class="header-content">
                       Leechers
                       <component :is="getSortIcon('Leechers')" class="sort-icon" />
                     </button>
                   </th>
-                  <th class="col-grabs sortable" @click="setSort('Grabs')" :aria-sort="ariaSort('Grabs')">
+                  <th
+                    class="col-grabs sortable"
+                    @click="setSort('Grabs')"
+                    :aria-sort="ariaSort('Grabs')"
+                  >
                     <button type="button" class="header-content">
                       Grabs
                       <component :is="getSortIcon('Grabs')" class="sort-icon" />
@@ -146,20 +180,30 @@
                   <th
                     v-if="anyHasLanguage"
                     class="col-language sortable"
-                    @click="setSort('Language')" :aria-sort="ariaSort('Language')"
+                    @click="setSort('Language')"
+                    :aria-sort="ariaSort('Language')"
                   >
                     <button type="button" class="header-content">
                       Languages
                       <component :is="getSortIcon('Language')" class="sort-icon" />
                     </button>
                   </th>
-                  <th v-if="anyHasQuality" class="col-quality sortable" @click="setSort('Quality')" :aria-sort="ariaSort('Quality')">
+                  <th
+                    v-if="anyHasQuality"
+                    class="col-quality sortable"
+                    @click="setSort('Quality')"
+                    :aria-sort="ariaSort('Quality')"
+                  >
                     <button type="button" class="header-content">
                       Quality
                       <component :is="getSortIcon('Quality')" class="sort-icon" />
                     </button>
                   </th>
-                  <th class="col-score sortable" @click="setSort('Score')" :aria-sort="ariaSort('Score')">
+                  <th
+                    class="col-score sortable"
+                    @click="setSort('Score')"
+                    :aria-sort="ariaSort('Score')"
+                  >
                     <button type="button" class="header-content">
                       Score
                       <component :is="getSortIcon('Score')" class="sort-icon" />
@@ -941,7 +985,11 @@ function getVisibleScoreValue(resultId: string): number | undefined {
   if (!q) return undefined
 
   // Without a quality or format, age and size alone would make a number that says nothing
-  if (q.smartScoreBreakdown && !('Quality' in q.smartScoreBreakdown) && !('Format' in q.smartScoreBreakdown)) {
+  if (
+    q.smartScoreBreakdown &&
+    !('Quality' in q.smartScoreBreakdown) &&
+    !('Format' in q.smartScoreBreakdown)
+  ) {
     return undefined
   }
 
