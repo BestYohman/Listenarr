@@ -95,6 +95,8 @@ test.describe('Library Import matching', () => {
     // left to match.
     await page.locator('a[href="/wanted"]').first().click()
     await expect(page).toHaveURL(/\/wanted$/)
+    // Library Import sits under Audiobooks in the sidebar, as Library Import sits under Series in Sonarr.
+    await page.locator('a.nav-item', { hasText: 'Audiobooks' }).click()
     await page.locator('a[href="/library-import"]').first().click()
     await expect(matchTitle(page, folder.Leagues)).toHaveText(
       'Twenty Thousand Leagues Under the Sea',
@@ -165,6 +167,8 @@ test.describe('Library Import matching', () => {
 
     await page.locator('a[href="/wanted"]').first().click()
     await expect(page).toHaveURL(/\/wanted$/)
+    // Library Import sits under Audiobooks in the sidebar, as Library Import sits under Series in Sonarr.
+    await page.locator('a.nav-item', { hasText: 'Audiobooks' }).click()
     await page.locator('a[href="/library-import"]').first().click()
     await expect(page.locator('.folder-select option:checked')).toHaveText('E2E Second')
     await expect(page.locator('.processing-label')).toBeVisible()
