@@ -48,6 +48,44 @@ namespace Listenarr.Tests.Features.Infrastructure.ActivityHistory.Persistence
         }
 
         [Fact]
+        public async Task QueryAsync_ByIndexerKindAndTitle_ReturnsTheMatchingGrabs()
+        {
+            // Given: two grabs from different indexers, and an import of the first book
+            _db.Downloads.AddRange(
+                new Download { Id = "aaaa1111", Title = "One Shot", Metadata = new() { ["Source"] = "abook.link", ["Quality"] = "MP3 64kbps" }, TotalSize = 300 << 20, AudiobookId = 7 },
+                new Download { Id = "bbbb2222", Title = "The Chase", Metadata = new() { ["Source"] = "Knaben (Prowlarr)" } });
+            _db.History.AddRange(
+                Grab("AAAA1111", "Lee Child - One Shot"),
+                Grab("BBBB2222", "Janet Evanovich - The Chase"),
+                new History { DownloadId = "AAAA1111", EventType = HistoryEvents.Imported, Outcome = HistoryOutcome.Succeeded, SourceTitle = "Lee Child - One Shot" });
+            await _db.SaveChangesAsync();
+
+            // When
+            var fromAbookLink = await _repository.QueryAsync(new HistoryQuery { Indexer = "ABOOK.LINK", EventTypes = ["Grabbed"] });
+            var byTitle = await _repository.QueryAsync(new HistoryQuery { Search = "chase" });
+            var facts = await _repository.GetDownloadFactsAsync(["AAAA1111", "unknown"]);
+
+            // Then
+            Assert.Equal("AAAA1111", Assert.Single(fromAbookLink.Records).DownloadId);
+            Assert.Equal("BBBB2222", Assert.Single(byTitle.Records).DownloadId);
+            var oneShot = Assert.Single(facts).Value;
+            Assert.Equal("abook.link", oneShot.Indexer);
+            Assert.Equal("MP3 64kbps", oneShot.Quality);
+            Assert.Equal(300L << 20, oneShot.Size);
+            Assert.Equal(7, oneShot.AudiobookId);
+            Assert.Equal(["abook.link", "Knaben (Prowlarr)"], await _repository.GetDownloadIndexersAsync());
+        }
+
+        private static History Grab(string downloadId, string title) => new()
+        {
+            DownloadId = downloadId,
+            EventType = HistoryEvents.Grabbed,
+            Outcome = HistoryOutcome.Succeeded,
+            SourceTitle = title,
+            AudiobookTitle = title
+        };
+
+        [Fact]
         public async Task DeleteAllAsync_RemovesAllHistoryIncludingFormerMoveScanRequests()
         {
             _db.History.AddRange(

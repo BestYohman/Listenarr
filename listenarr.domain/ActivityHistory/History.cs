@@ -134,7 +134,25 @@ namespace Listenarr.Domain.ActivityHistory
         public string? DownloadId { get; set; }
         public string? DownloadClientId { get; set; }
         public string? CorrelationId { get; set; }
+
+        /// <summary>Any of these event types; with <see cref="EventType"/>, both must hold.</summary>
+        public List<string>? EventTypes { get; set; }
+
+        /// <summary>Only downloads grabbed from the indexer of this name.</summary>
+        public string? Indexer { get; set; }
+
+        /// <summary>Text in the book's or the release's title.</summary>
+        public string? Search { get; set; }
     }
+
+    /// <summary>What the download behind a history entry came from: indexer, quality and size.</summary>
+    public sealed record HistoryDownloadFacts(
+        string DownloadId,
+        string? Indexer,
+        string? Quality,
+        long Size,
+        int? AudiobookId,
+        string? Protocol);
 
     public sealed record HistoryPage(List<History> Records, int Total, int Limit, int Offset);
 }

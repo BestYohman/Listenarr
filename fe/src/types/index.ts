@@ -879,6 +879,50 @@ export interface History {
   data?: string
 }
 
+/** One event of the History page, as the server keeps it. */
+export interface HistoryEntry {
+  id: number
+  audiobookId?: number | null
+  audiobookTitle?: string | null
+  sourceTitle?: string | null
+  eventType: string
+  message?: string | null
+  error?: string | null
+  source?: string | null
+  timestamp: string
+  outcome: number | string
+  downloadId?: string | null
+  downloadClientId?: string | null
+  data?: string | null
+}
+
+/** Where the download behind a history entry came from. */
+export interface HistoryDownloadFacts {
+  downloadId: string
+  indexer?: string | null
+  quality?: string | null
+  size: number
+  audiobookId?: number | null
+  protocol?: string | null
+}
+
+export interface HistoryPageResponse {
+  history: HistoryEntry[]
+  total: number
+  limit: number
+  offset: number
+  downloads?: Record<string, HistoryDownloadFacts>
+}
+
+export interface HistoryPageQuery {
+  limit: number
+  offset: number
+  eventTypes?: string[]
+  outcome?: 'Failed'
+  indexer?: string
+  search?: string
+}
+
 export interface Indexer {
   id: number
   name: string

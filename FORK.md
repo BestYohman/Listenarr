@@ -169,6 +169,14 @@ keys. Use **Test** to check the key. Keys expire after a while; the list of inde
 - The site shows the size and length of a book only for some releases. Those can be compared with the copy
   you have. The others have an unknown quality, so they are not used as upgrades.
 
+## History
+
+The **History** page, under Activity in the menu, lists what happened to your books: grabbed, imported,
+upgraded, failed, deleted and renamed, newest first. Each grab shows the indexer it came from, its quality
+and size, and **Details** shows the download client and any error. You can filter by kind of event, by
+indexer, and by the title of the book or release. **Every event** also shows the steps in between, such as
+each copied file.
+
 ## Whole series
 
 - When you add a book that is part of a series, the **Series** field offers the whole series too: only the

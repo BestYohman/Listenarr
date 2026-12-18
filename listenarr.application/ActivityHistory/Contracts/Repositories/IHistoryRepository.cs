@@ -37,5 +37,13 @@ namespace Listenarr.Application.ActivityHistory.Contracts.Repositories
         Task<bool> DeleteAsync(int id, CancellationToken ct = default);
         Task DeleteAllAsync(CancellationToken ct = default);
         Task<int> DeleteOlderThanAsync(DateTime cutoff, CancellationToken ct = default);
+
+        /// <summary>The indexer, quality and size of the downloads behind these history entries, by their ID.</summary>
+        Task<Dictionary<string, HistoryDownloadFacts>> GetDownloadFactsAsync(
+            IEnumerable<string> downloadIds,
+            CancellationToken ct = default);
+
+        /// <summary>Names of the indexers that downloads were grabbed from.</summary>
+        Task<List<string>> GetDownloadIndexersAsync(CancellationToken ct = default);
     }
 }

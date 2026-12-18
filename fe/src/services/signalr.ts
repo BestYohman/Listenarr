@@ -38,6 +38,7 @@ const KNOWN_APP_ROUTE_PREFIXES = [
   '/collection',
   '/add-new',
   '/activity',
+  '/history',
   '/wanted',
   '/calendar',
   '/downloads',

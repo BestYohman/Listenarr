@@ -68,6 +68,9 @@ import type {
   RenamePreview,
   RenameOperation,
   RenameResult,
+  HistoryEntry,
+  HistoryPageQuery,
+  HistoryPageResponse,
 } from '@/types'
 import { getStartupConfigCached, resetCache as resetStartupConfigCache } from './startupConfigCache'
 import { sessionTokenManager } from '@/utils/sessionToken'
@@ -1843,6 +1846,24 @@ class ApiService {
       limit: number
       offset: number
     }>(`/history${queryString ? '?' + queryString : ''}`)
+  }
+
+  /** A page of the History page, with the indexer, quality and size of each download. */
+  async getHistoryPage(query: HistoryPageQuery): Promise<HistoryPageResponse> {
+    const params = new URLSearchParams({
+      limit: String(query.limit),
+      offset: String(query.offset),
+    })
+    if (query.eventTypes?.length) params.append('eventTypes', query.eventTypes.join(','))
+    if (query.outcome) params.append('outcome', query.outcome)
+    if (query.indexer) params.append('indexer', query.indexer)
+    if (query.search?.trim()) params.append('search', query.search.trim())
+    return this.request<HistoryPageResponse>(`/history?${params.toString()}`)
+  }
+
+  /** Names of the indexers that downloads were grabbed from. */
+  async getHistoryIndexers(): Promise<string[]> {
+    return this.request<string[]>('/history/indexers')
   }
 
   async getHistoryByAudiobookId(audiobookId: number): Promise<History[]> {

@@ -359,6 +359,18 @@
               <Pill variant="count" v-if="activityCount > 0">{{ activityCount }}</Pill>
             </RouterLink>
             <RouterLink
+              to="/history"
+              class="nav-item"
+              :class="{ 'router-link-active': pendingNavPath === '/history' }"
+              @mouseenter="preload('history')"
+              @focus="preload('history')"
+              @touchstart.passive="preload('history')"
+              @click="closeMobileMenu"
+            >
+              <PhClockCounterClockwise />
+              <span>History</span>
+            </RouterLink>
+            <RouterLink
               to="/wanted"
               class="nav-item"
               :class="{ 'router-link-active': pendingNavPath === '/wanted' }"
@@ -553,6 +565,7 @@ import {
   PhBooks,
   PhPlus,
   PhActivity,
+  PhClockCounterClockwise,
   PhCalendar,
   PhHeart,
   PhGear,

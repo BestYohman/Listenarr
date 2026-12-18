@@ -87,6 +87,13 @@ public partial class FileMover : IFilePublicationSourceCapability
                 or InvalidOperationException or NotSupportedException
                 or PathTooLongException or System.Security.SecurityException)
         {
+            // Without the cause, an import that keeps failing here cannot be diagnosed.
+            _logger.LogWarning(
+                "Could not pin {Path} for import: {Kind} 0x{HResult:X8} {Message}",
+                LogRedaction.SanitizeFilePath(sourcePath),
+                exception.GetType().Name,
+                exception.HResult,
+                exception.Message);
             return FilePublicationSourceCapabilityResult.Unsupported(
                 "The source file cannot be pinned long enough to capture a stable content proof.",
                 FilePublicationSourceCapabilityFailureKind.Unavailable);

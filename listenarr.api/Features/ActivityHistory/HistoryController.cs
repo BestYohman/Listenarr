@@ -55,6 +55,9 @@ namespace Listenarr.Api.Features.ActivityHistory
         /// <param name="downloadId">Optional download filter.</param>
         /// <param name="downloadClientId">Optional download-client filter.</param>
         /// <param name="correlationId">Optional workflow-correlation filter.</param>
+        /// <param name="eventTypes">Optional comma-separated event types, any of which may match.</param>
+        /// <param name="indexer">Optional name of the indexer the download came from.</param>
+        /// <param name="search">Optional text in the book's or the release's title.</param>
         [HttpGet]
         public async Task<IActionResult> GetAll(
             [FromQuery] int limit = 50,
@@ -68,7 +71,10 @@ namespace Listenarr.Api.Features.ActivityHistory
             [FromQuery] int? audiobookId = null,
             [FromQuery] string? downloadId = null,
             [FromQuery] string? downloadClientId = null,
-            [FromQuery] string? correlationId = null)
+            [FromQuery] string? correlationId = null,
+            [FromQuery] string? eventTypes = null,
+            [FromQuery] string? indexer = null,
+            [FromQuery] string? search = null)
         {
             var page = await _history.QueryAsync(new HistoryQuery
             {
@@ -83,16 +89,33 @@ namespace Listenarr.Api.Features.ActivityHistory
                 AudiobookId = audiobookId,
                 DownloadId = downloadId,
                 DownloadClientId = downloadClientId,
-                CorrelationId = correlationId
+                CorrelationId = correlationId,
+                EventTypes = eventTypes?
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .ToList(),
+                Indexer = indexer,
+                Search = search
             });
+            var downloads = await _history.GetDownloadFactsAsync(
+                page.Records.Select(record => record.DownloadId).OfType<string>());
 
             return Ok(new
             {
                 history = page.Records,
                 total = page.Total,
                 limit = page.Limit,
-                offset = page.Offset
+                offset = page.Offset,
+                downloads
             });
+        }
+
+        /// <summary>
+        /// Names of the indexers that downloads were grabbed from, for filtering history.
+        /// </summary>
+        [HttpGet("indexers")]
+        public async Task<IActionResult> GetIndexers()
+        {
+            return Ok(await _history.GetDownloadIndexersAsync());
         }
 
         /// <summary>

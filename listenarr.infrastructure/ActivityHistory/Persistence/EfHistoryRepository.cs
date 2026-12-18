@@ -20,7 +20,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Listenarr.Infrastructure.ActivityHistory.Persistence
 {
-    public class EfHistoryRepository : IHistoryRepository
+    public partial class EfHistoryRepository : IHistoryRepository
     {
         private readonly ListenArrDbContext _db;
 
@@ -51,6 +51,20 @@ namespace Listenarr.Infrastructure.ActivityHistory.Persistence
                 filtered = filtered.Where(h => h.DownloadClientId == query.DownloadClientId);
             if (!string.IsNullOrWhiteSpace(query.CorrelationId))
                 filtered = filtered.Where(h => h.CorrelationId == query.CorrelationId);
+            if (query.EventTypes is { Count: > 0 } eventTypes)
+                filtered = filtered.Where(h => eventTypes.Contains(h.EventType));
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var search = query.Search.Trim().ToLower();
+                filtered = filtered.Where(h =>
+                    (h.AudiobookTitle != null && h.AudiobookTitle.ToLower().Contains(search))
+                    || (h.SourceTitle != null && h.SourceTitle.ToLower().Contains(search)));
+            }
+            if (!string.IsNullOrWhiteSpace(query.Indexer))
+            {
+                var downloadIds = await DownloadIdsFromIndexerAsync(query.Indexer, ct);
+                filtered = filtered.Where(h => h.DownloadId != null && downloadIds.Contains(h.DownloadId));
+            }
 
             var total = await filtered.CountAsync(ct);
             var ascending = string.Equals(query.SortDirection, "asc", StringComparison.OrdinalIgnoreCase);
