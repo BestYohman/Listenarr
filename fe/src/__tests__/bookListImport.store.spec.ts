@@ -145,7 +145,9 @@ describe('bookListImport store', () => {
     const store = useBookListImportStore()
     const names = Array.from({ length: 12 }, (_, index) => `Book ${index},Ann Author`)
     store.load(`Title,Author\nDune,Frank Herbert\n${names.join('\n')}`, 'list.csv')
-    api.advancedSearch.mockImplementation(async ({ title }: { title: string }) => audible[title] ?? [])
+    api.advancedSearch.mockImplementation(
+      async ({ title }: { title: string }) => audible[title] ?? [],
+    )
     api.getAudibleMetadata.mockRejectedValue(new Error('Timed out'))
     await store.find()
 
