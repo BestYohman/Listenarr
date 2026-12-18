@@ -255,3 +255,7 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
 - An indexer that answers "slow down" (429) is left alone for 15 minutes, longer each time it asks again (up to
   3 hours, or as long as it asked), and the clock resets once it answers normally.
 - A question mark with a space on each side of it in a release name is read as the dash it once was.
+- A torrent that is getting no data (no one sharing it, or still waiting for its details) does not count towards
+  the limit of active downloads once it is 30 minutes old, so dead torrents cannot stop the searches. One that has
+  received nothing at all in 6 hours fails: its release is blocklisted, it is removed from qBittorrent, and the
+  next search looks for another release. A torrent that got part of the way is left alone.

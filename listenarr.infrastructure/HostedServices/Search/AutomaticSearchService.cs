@@ -195,12 +195,15 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                 return false;
             }
 
-            // One that is paused, in trouble or days old is not about to finish, and must not stop the rest for good.
-            var recent = DateTime.UtcNow - TimeSpan.FromDays(2);
+            // One that is paused, in trouble, days old or getting no data is not about to finish, and must not
+            // stop the rest for good.
+            var now = DateTime.UtcNow;
+            var recent = now - TimeSpan.FromDays(2);
             var active = await downloadRepository.GetActiveAsync() ?? [];
             return active.Count(download => download.Status is not (DownloadStatus.Moved or DownloadStatus.Paused)
                 && string.IsNullOrEmpty(download.ErrorMessage)
-                && download.StartedAt > recent) >= limit;
+                && download.StartedAt > recent
+                && Listenarr.Application.Mapping.StalledDownloads.IsMoving(download, now)) >= limit;
         }
 
         private async Task<int> ProcessAudiobookAsync(

@@ -27,6 +27,7 @@ namespace Listenarr.Application.Mapping
             }
 
             download.SetMetadata("CanBeRemoved", item.CanRemove);
+            download.SetMetadata(StalledDownloads.StalledKey, item.Stalled);
             download.ErrorMessage = item.ErrorMessage;
 
             // Contract gate: a live queue item can be valid even when some
@@ -56,6 +57,12 @@ namespace Listenarr.Application.Mapping
                 hasReliableSize);
 
             var normalizedState = (item.Status ?? string.Empty).ToLowerInvariant();
+            if (StalledDownloads.HasGivenUp(download, item, DateTime.UtcNow))
+            {
+                download.Failed(StalledDownloads.GaveUpMessage);
+                return download;
+            }
+
             if (normalizedState is "error" or "failed" or "failure" or "missingfiles" or "missing_files")
             {
                 download.Failed(item.ErrorMessage ?? $"Download client state: {item.Status}");

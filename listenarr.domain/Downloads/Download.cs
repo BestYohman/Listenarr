@@ -416,6 +416,12 @@ namespace Listenarr.Domain.Downloads
         public string? ClientFailureReason { get; set; }
 
         /// <summary>
+        /// The client is getting no data for it: a torrent with nobody sharing it, or still waiting for its
+        /// details from other people.
+        /// </summary>
+        public bool Stalled { get; set; }
+
+        /// <summary>
         /// Creates a shallow copy of this QueueItem.
         /// Used by GetImportItem to avoid modifying the original item.
         /// Matches DownloadClientItem.Clone() pattern.

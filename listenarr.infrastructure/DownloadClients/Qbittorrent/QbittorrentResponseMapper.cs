@@ -63,6 +63,7 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                 CanPause = status == "downloading" || status == "queued",
                 CanRemove = true,
                 ErrorMessage = ProblemOf(state),
+                Stalled = state is "metaDL" or "forcedMetaDL" or "stalledDL",
                 RemotePath = savePath,
                 LocalPath = savePath,
                 SourceFiles = TorrentClientPathMapper.BuildQbittorrentSourceFiles(savePath, files),

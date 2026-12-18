@@ -15,6 +15,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
+using Listenarr.Application.Mapping;
 using Listenarr.Tests.Builders;
 using Listenarr.Tests.Common;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,9 +30,10 @@ namespace Listenarr.Tests.Features.Infrastructure.HostedServices.Search
 
         // A whole series or an imported list can be hundreds of books without files.
         [Theory]
-        [InlineData(9, true)]
-        [InlineData(10, false)]
-        public async Task RunCycleAsync_BookWithoutFiles_WaitsWhileTenDownloadsAreActive(int active, bool isSearched)
+        [InlineData(9, false, true)]
+        [InlineData(10, false, false)]
+        [InlineData(10, true, true)]
+        public async Task RunCycleAsync_BookWithoutFiles_WaitsWhileTenDownloadsAreActive(int active, bool stalled, bool isSearched)
         {
             // Given
             _search.Setup(search => search.SearchAsync(
@@ -51,11 +53,14 @@ namespace Listenarr.Tests.Features.Infrastructure.HostedServices.Search
                 .Build());
             for (var index = 0; index < active; index++)
             {
-                await _downloadRepository.AddAsync(new DownloadBuilder()
+                // A torrent nobody shares, grabbed an hour ago, is not about to finish.
+                var download = new DownloadBuilder()
                     .WithId($"download-{index}")
                     .WithStatus(DownloadStatus.Downloading)
-                    .WithStartDate(DateTime.UtcNow)
-                    .Build());
+                    .WithStartDate(stalled ? DateTime.UtcNow.AddHours(-1) : DateTime.UtcNow)
+                    .Build();
+                download.SetMetadata(StalledDownloads.StalledKey, stalled);
+                await _downloadRepository.AddAsync(download);
             }
 
             // When
