@@ -8,12 +8,24 @@ namespace Listenarr.Infrastructure.Downloads.Cleanup;
 
 public partial class MovedDownloadCleanupProcessor
 {
+    /// <summary>
+    /// Whether the client may give up a torrent it kept seeding. Once the import is recorded and every file of the
+    /// book is in the library, it goes straight away, as the owner asked, rather than seeding until the client
+    /// stops it; otherwise only a torrent the client has stopped is released.
+    /// </summary>
     private static async Task<bool> CanReleaseClientOwnedSourceAsync(
         IDownloadClientGateway gateway,
         DownloadClientConfiguration client,
         Download download,
+        IServiceProvider services,
+        ImportProof proof,
         CancellationToken cancellationToken)
     {
+        if (await LibraryHoldsImportAsync(services, download, proof, cancellationToken))
+        {
+            return true;
+        }
+
         // Stored completion/removability and age-based fallbacks cannot release
         // payloads retained for the download client's ownership.
         var liveItem = await gateway.GetQueueItemAsync(client, download, new QueueItem

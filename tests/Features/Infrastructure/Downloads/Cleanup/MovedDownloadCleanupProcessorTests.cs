@@ -48,6 +48,35 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Cleanup
         }
 
         [Fact]
+        public async Task RunCycleAsync_ASeedingTorrentWhoseBookIsInTheLibraryGoesWithItsFiles()
+        {
+            var client = await CreateRemovableClientAsync("remove_and_delete");
+            var audiobook = await _audiobookRepository.AddAsync(new AudiobookBuilder().WithTitle("Greenlights").Build());
+            var libraryFile = Path.Join(FileService.GetTempDirectory("library"), "Greenlights.m4b");
+            await File.WriteAllTextAsync(libraryFile, "audio");
+            using (var scope = _provider.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ListenArrDbContext>();
+                db.AudiobookFiles.Add(new AudiobookFile { AudiobookId = audiobook.Id, Path = libraryFile });
+                await db.SaveChangesAsync();
+            }
+
+            var download = await AddMovedDownloadAsync(client, canBeRemoved: true);
+            download.AudiobookId = audiobook.Id;
+            download.SetMetadata(Download.ImportSourceRetentionRequiredMetadataKey, true);
+            await _downloadRepository.UpdateAsync(download);
+            await AddCompletedImportJobAsync(download, sourceRetained: true);
+            // Still seeding: the client has not stopped it.
+            _gateway.CanMoveFiles = false;
+            _gateway.RemoveResult = true;
+
+            await _provider.GetRequiredService<IMovedDownloadCleanupProcessor>().RunCycleAsync(CancellationToken.None);
+
+            Assert.Equal(1, _gateway.GetCallCount(nameof(_gateway.RemoveAsync)));
+            Assert.True(_gateway.LastRemoveDeleteFiles);
+        }
+
+        [Fact]
         public async Task RunCycleAsync_ReleasedClientOwnershipNeverOverridesPersistedRetention()
         {
             var client = await CreateRemovableClientAsync("remove_and_delete");

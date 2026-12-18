@@ -134,7 +134,7 @@ namespace Listenarr.Infrastructure.Downloads.Cleanup
                     var clientRetained = bool.TryParse(download.GetMetadataString(
                         Download.ImportSourceRetentionRequiredMetadataKey), out var required) && required;
                     if (clientRetained && !await CanReleaseClientOwnedSourceAsync(
-                            downloadClientGateway, clientConfig, download, cancellationToken))
+                            downloadClientGateway, clientConfig, download, scope.ServiceProvider, proof, cancellationToken))
                     {
                         continue;
                     }
@@ -173,7 +173,7 @@ namespace Listenarr.Infrastructure.Downloads.Cleanup
                     }
 
                     var deleteFiles = removalPolicy == "remove_and_delete";
-                    // A stopped torrent whose copy is in the library may delete its own files, as in Sonarr.
+                    // A torrent whose copy is in the library may go with its files, seeding or not.
                     var clientMayDelete = deleteFiles && clientRetained && await LibraryHoldsImportAsync(scope.ServiceProvider, download, proof, cancellationToken);
                     if (deleteFiles && !clientMayDelete && (clientRetained || !proof.AllowsDestructiveCleanup))
                     {

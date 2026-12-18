@@ -249,8 +249,9 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
 
 ## Downloads
 
-- A torrent is copied, not moved, so it can keep seeding. Once qBittorrent has stopped it and the book is in the
-  library, "remove and delete" removes the torrent with its files, as Sonarr does.
+- A torrent is copied, not moved. As soon as the import is recorded and every file of the book is in the library,
+  "remove and delete" removes the torrent with its files, even while it is still seeding. Torrents Listenarr did
+  not add are never touched, so private-tracker torrents keep seeding.
 - A failed SABnzbd job shows SABnzbd's own reason, such as missing articles.
 - An indexer that answers "slow down" (429) is left alone for 15 minutes, longer each time it asks again (up to
   3 hours, or as long as it asked), and the clock resets once it answers normally.
