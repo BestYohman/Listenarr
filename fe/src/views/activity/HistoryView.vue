@@ -58,11 +58,7 @@
     </p>
 
     <table v-if="entries.length > 0" class="history-table">
-      <caption class="sr-only">
-        {{
-          summary
-        }}
-      </caption>
+      <caption class="sr-only">History</caption>
       <thead>
         <tr>
           <th scope="col">Event</th>
@@ -189,9 +185,11 @@ const bookId = (entry: HistoryEntry) => entry.audiobookId ?? facts(entry)?.audio
 const bookTitle = (entry: HistoryEntry) =>
   entry.audiobookTitle || entry.sourceTitle || 'Unknown book'
 
+// The server stores UTC times without saying so; read alone they would count as local time.
+const asDate = (value: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`)
 const shortDate = (value: string) =>
-  new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const fullDate = (value: string) => new Date(value).toLocaleString()
+  asDate(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const fullDate = (value: string) => asDate(value).toLocaleString()
 
 function details(entry: HistoryEntry): [string, string][] {
   const download = facts(entry)

@@ -101,6 +101,20 @@ describe('HistoryView', () => {
     )
   })
 
+  it('reads a time without a zone as UTC', async () => {
+    api.getHistoryPage.mockResolvedValue({
+      history: [{ ...grab, timestamp: '2026-12-18T14:54:00' }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    const wrapper = await open()
+
+    expect(wrapper.get('time').attributes('title')).toBe(
+      new Date('2026-12-18T14:54:00Z').toLocaleString(),
+    )
+  })
+
   it('opens the details of an event', async () => {
     const wrapper = await open()
 
