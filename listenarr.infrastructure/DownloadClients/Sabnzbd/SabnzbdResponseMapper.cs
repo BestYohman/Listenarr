@@ -160,6 +160,7 @@ internal static class SabnzbdResponseMapper
             CompletionTime = completedAt,
             CanPause = false,
             CanRemove = true,
+            ErrorMessage = mappedStatus == "failed" ? FailureReason(slot) : null,
             RemotePath = remotePath,
             LocalPath = remotePath,
             ContentPath = remotePath
@@ -243,7 +244,7 @@ internal static class SabnzbdResponseMapper
             RemainingSize = (long)(mbLeft * 1024 * 1024),
             RemainingTime = etaSeconds > 0 ? TimeSpan.FromSeconds(etaSeconds) : null,
             OutputPath = explicitOutputPath,
-            Message = status,
+            Message = mappedStatus == DownloadItemStatus.Failed ? FailureReason(slot) : status,
             Progress = percentage,
             DownloadSpeed = queueSpeed,
             CanBeRemoved = true,
@@ -345,6 +346,13 @@ internal static class SabnzbdResponseMapper
         && labels.EnumerateArray().Any(entry =>
             entry.ValueKind == JsonValueKind.String
             && string.Equals(entry.GetString(), label, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What SABnzbd says went wrong with a failed job, such as missing articles or a bad password.</summary>
+    internal static string FailureReason(JsonElement slot)
+    {
+        var reason = GetString(slot, "fail_message").Trim();
+        return reason.Length > 0 ? $"SABnzbd: {reason}" : "SABnzbd marked the download as failed without a reason";
+    }
 
     private static string MapQueueStatus(string status)
     {

@@ -70,6 +70,13 @@ public class IndexerSearchWorkflow
         var problems = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var searchTasks = indexers.Select(async indexer =>
         {
+            if (IndexerRests.RestingUntil(indexer.Id) is { } until)
+            {
+                _logger.LogInformation("Skipping indexer {Name}: it asked to slow down, resting until {Until:u}", indexer.Name, until);
+                problems.Enqueue($"{indexer.Name} asked Listenarr to slow down, so it is skipped until {until.ToLocalTime():t}.");
+                return new List<IndexerSearchResult>();
+            }
+
             try
             {
                 _logger.LogInformation("Searching indexer {Name} ({Type}) for query: {Query}", indexer.Name, indexer.Type, query);
@@ -77,6 +84,7 @@ public class IndexerSearchWorkflow
 
                 var indexerResults = await SearchIndexerAsync(indexer, query, category, perIndexerRequest);
                 _logger.LogInformation("Found {Count} results from indexer {Name}", indexerResults.Count, indexer.Name);
+                IndexerRests.Answered(indexer.Id);
                 return indexerResults;
             }
             catch (OperationCanceledException ex)
@@ -91,8 +99,15 @@ public class IndexerSearchWorkflow
             }
             catch (IndexerProblemException problem)
             {
-                _logger.LogWarning("Could not search indexer {Name}: {Problem}", indexer.Name, problem.Message);
-                problems.Enqueue($"{indexer.Name}: {problem.Message}");
+                var message = problem.Message;
+                if (problem.AskedToSlowDown)
+                {
+                    var until = IndexerRests.Rest(indexer.Id, problem.RetryAfter);
+                    message = $"{message} Listenarr will leave it alone until {until.ToLocalTime():t}.";
+                }
+
+                _logger.LogWarning("Could not search indexer {Name}: {Problem}", indexer.Name, message);
+                problems.Enqueue($"{indexer.Name}: {message}");
                 return new List<IndexerSearchResult>();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException && ex is not StackOverflowException)

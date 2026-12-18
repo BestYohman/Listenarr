@@ -39,10 +39,21 @@ public static class ReleaseNameInterpreter
         return new(result.Complete, result.Credited, result.Title, result.FoundTitle) { Interpretation = result };
     }
 
+    /// <summary>
+    /// A dash that went through the wrong character set turns into a question mark, as in "Lee Child ? One Shot".
+    /// A question mark with a space on each side is never part of a title, so it is read as the dash it was.
+    /// The length stays the same, so positions in the name still line up.
+    /// </summary>
+    internal static string WithoutMangledDashes(string release) =>
+        release.Contains(" ? ", StringComparison.Ordinal) || release.Contains(" \uFFFD ", StringComparison.Ordinal)
+            ? System.Text.RegularExpressions.Regex.Replace(release, @"(?<=\s)[?\uFFFD](?=\s)", "-")
+            : release;
+
     public static ReleaseInterpretation Interpret(string release, BookMatchContext context,
         IReadOnlyList<string> suppliedAuthors, CancellationToken cancellationToken = default)
     {
         var budget = new ReleaseAssessmentBudget(cancellationToken);
+        release = WithoutMangledDashes(release);
         if (release.Length > 16384 || context.Titles.Count > 64 || context.Authors.Count > 64
             || context.Narrators.Count > 64 || context.SeriesReferences.Count > 64 || suppliedAuthors.Count > 64)
             return new(false, false, null, false, [], "assessment_budget_exceeded");

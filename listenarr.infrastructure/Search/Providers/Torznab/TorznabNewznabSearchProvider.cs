@@ -62,10 +62,17 @@ public partial class TorznabNewznabSearchProvider : IIndexerSearchProvider
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Indexer {Name} returned status {Status}", indexer.Name, response.StatusCode);
+                if ((int)response.StatusCode == 429)
+                {
+                    var retry = response.Headers.RetryAfter;
+                    throw IndexerProblemException.SlowDown(
+                        "It asks Listenarr to slow down.",
+                        retry?.Delta ?? (retry?.Date is { } date ? date - DateTimeOffset.UtcNow : null));
+                }
+
                 throw new IndexerProblemException((int)response.StatusCode switch
                 {
                     401 or 403 => "It does not accept the API key.",
-                    429 => "It asks Listenarr to slow down. Try again in a few minutes.",
                     var status => $"It answered with an error ({status})."
                 });
             }

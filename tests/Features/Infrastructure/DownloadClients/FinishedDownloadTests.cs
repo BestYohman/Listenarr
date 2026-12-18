@@ -43,6 +43,24 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients
         }
 
         [Fact]
+        public void Sabnzbd_AFailedJobCarriesSabnzbdsReason()
+        {
+            var failed = SabnzbdResponseMapper.MapHistorySlotToQueueItem(
+                Client,
+                Json("""{"nzo_id":"a","name":"Book","status":"Failed","bytes":1000,"fail_message":"Aborted, cannot be completed"}"""),
+                string.Empty,
+                new HashSet<string>());
+            var silent = SabnzbdResponseMapper.MapHistorySlotToQueueItem(
+                Client, Json("""{"nzo_id":"b","name":"Book","status":"Failed","bytes":1000}"""), string.Empty, new HashSet<string>());
+            var done = SabnzbdResponseMapper.MapHistorySlotToQueueItem(
+                Client, Json("""{"nzo_id":"c","name":"Book","status":"Completed","bytes":1000}"""), string.Empty, new HashSet<string>());
+
+            Assert.Equal("SABnzbd: Aborted, cannot be completed", failed!.ErrorMessage);
+            Assert.Equal("SABnzbd marked the download as failed without a reason", silent!.ErrorMessage);
+            Assert.Null(done!.ErrorMessage);
+        }
+
+        [Fact]
         public void Sabnzbd_OnlyAFinishedJobGivesUpItsFiles()
         {
             Assert.True(SabnzbdResponseMapper.MapHistorySlotToDownloadClientItem(

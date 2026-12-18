@@ -25,6 +25,30 @@ public partial class MovedDownloadCleanupProcessor
     }
 
     /// <summary>
+    /// Whether a recorded import put the book in the library and its files are all there, so the copy the
+    /// download client kept is no longer needed.
+    /// </summary>
+    private static async Task<bool> LibraryHoldsImportAsync(
+        IServiceProvider services,
+        Download download,
+        ImportProof proof,
+        CancellationToken cancellationToken)
+    {
+        if (proof.Kind is not (ImportProofKind.CompletedProcessingJob or ImportProofKind.ImportedHistory)
+            || download.AudiobookId is not int audiobookId)
+        {
+            return false;
+        }
+
+        var files = await services.GetRequiredService<IAudiobookFileRepository>()
+            .GetByAudiobookIdAsync(audiobookId, cancellationToken);
+        var source = download.GetMetadataString("ClientContentPath");
+        return files.Count > 0 && files.All(file => !string.IsNullOrWhiteSpace(file.Path)
+            && File.Exists(file.Path)
+            && (string.IsNullOrWhiteSpace(source) || !RecycleBinPaths.IsSameOrInside(file.Path, source)));
+    }
+
+    /// <summary>
     /// Delete what a finished Usenet job left in the download folder. The client only deletes the files of
     /// failed jobs, so "remove and delete" would otherwise keep a second copy of every imported book.
     /// </summary>

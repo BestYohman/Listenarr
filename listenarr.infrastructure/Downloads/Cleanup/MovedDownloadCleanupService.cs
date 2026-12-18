@@ -173,7 +173,11 @@ namespace Listenarr.Infrastructure.Downloads.Cleanup
                     }
 
                     var deleteFiles = removalPolicy == "remove_and_delete";
-                    if (deleteFiles && (clientRetained || !proof.AllowsDestructiveCleanup))
+                    // A torrent's files were copied, not moved, so it could keep seeding. Once it has stopped and
+                    // the copy is in the library, the client may delete its own files, as Sonarr does.
+                    var clientMayDelete = deleteFiles && clientRetained
+                        && await LibraryHoldsImportAsync(scope.ServiceProvider, download, proof, cancellationToken);
+                    if (deleteFiles && !clientMayDelete && (clientRetained || !proof.AllowsDestructiveCleanup))
                     {
                         var reason = proof.Kind == ImportProofKind.LegacyMovedState
                             ? "only legacy Moved-state import proof is available"

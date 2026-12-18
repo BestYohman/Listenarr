@@ -13,4 +13,12 @@ public sealed class IndexerProblemException : Exception
     public IndexerProblemException(string message, Exception innerException) : base(message, innerException)
     {
     }
+
+    /// <summary>The indexer asked Listenarr to slow down, and how long it said to wait, when it said.</summary>
+    public static IndexerProblemException SlowDown(string message, TimeSpan? retryAfter) =>
+        new(message) { AskedToSlowDown = true, RetryAfter = retryAfter };
+
+    public bool AskedToSlowDown { get; private init; }
+
+    public TimeSpan? RetryAfter { get; private init; }
 }
