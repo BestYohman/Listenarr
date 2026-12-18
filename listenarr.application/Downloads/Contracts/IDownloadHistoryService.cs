@@ -54,9 +54,9 @@ namespace Listenarr.Application.Downloads.Contracts
         /// <summary>
         /// Record that a download was grabbed from a source.
         /// Called when we first detect a download in the client.
+        /// The facts (indexer, quality and size of the release) are kept with the grab so History can still
+        /// show them after the download itself has been cleaned up.
         /// </summary>
-        /// <param name="facts">The indexer, quality and size of the release, kept with the grab so History
-        /// can still show them after the download itself has been cleaned up.</param>
         Task RecordGrabbedAsync(string downloadId, string clientId, string title,
             DownloadProtocol protocol, Guid? audiobookId = null, IReadOnlyDictionary<string, object>? facts = null);
 
