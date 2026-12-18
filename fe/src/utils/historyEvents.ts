@@ -18,7 +18,14 @@
 // How the History page names and groups the events the server records.
 import type { HistoryEntry } from '@/types'
 
-export type HistoryFilter = 'main' | 'grabbed' | 'imported' | 'failed' | 'deleted' | 'renamed' | 'all'
+export type HistoryFilter =
+  | 'main'
+  | 'grabbed'
+  | 'imported'
+  | 'failed'
+  | 'deleted'
+  | 'renamed'
+  | 'all'
 
 const DELETED = ['Deleted', 'File Removed', 'FileDeleted', 'LibraryDeleted', 'Removed']
 const RENAMED = ['Renamed', 'Moved', 'Organized', 'FileMoved']
@@ -29,7 +36,15 @@ export const HISTORY_FILTERS: { value: HistoryFilter; label: string; eventTypes?
   {
     value: 'main',
     label: 'Main events',
-    eventTypes: ['Grabbed', ...IMPORTED, 'DownloadFailed', 'ImportFailed', 'Added', ...DELETED, ...RENAMED],
+    eventTypes: [
+      'Grabbed',
+      ...IMPORTED,
+      'DownloadFailed',
+      'ImportFailed',
+      'Added',
+      ...DELETED,
+      ...RENAMED,
+    ],
   },
   { value: 'grabbed', label: 'Grabbed', eventTypes: ['Grabbed'] },
   { value: 'imported', label: 'Imported', eventTypes: IMPORTED },

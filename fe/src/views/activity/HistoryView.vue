@@ -59,7 +59,9 @@
 
     <table v-if="entries.length > 0" class="history-table">
       <caption class="sr-only">
-        {{ summary }}
+        {{
+          summary
+        }}
       </caption>
       <thead>
         <tr>
@@ -102,7 +104,9 @@
                 :aria-controls="`history-details-${entry.id}`"
                 @click="openId = openId === entry.id ? null : entry.id"
               >
-                Details<span class="sr-only"> of {{ eventLabel(entry.eventType) }}, {{ bookTitle(entry) }}</span>
+                Details<span class="sr-only">
+                  of {{ eventLabel(entry.eventType) }}, {{ bookTitle(entry) }}</span
+                >
               </button>
             </td>
           </tr>
@@ -121,7 +125,12 @@
     </table>
 
     <nav v-if="total > PAGE_SIZE" class="history-pages" aria-label="History pages">
-      <button type="button" class="btn btn-secondary" :disabled="page === 0 || loading" @click="page--">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        :disabled="page === 0 || loading"
+        @click="page--"
+      >
         Newer
       </button>
       <span>Page {{ page + 1 }} of {{ pageCount }}</span>
@@ -177,7 +186,8 @@ const summary = computed(() =>
 const facts = (entry: HistoryEntry) =>
   entry.downloadId ? downloads.value[entry.downloadId.toUpperCase()] : undefined
 const bookId = (entry: HistoryEntry) => entry.audiobookId ?? facts(entry)?.audiobookId ?? null
-const bookTitle = (entry: HistoryEntry) => entry.audiobookTitle || entry.sourceTitle || 'Unknown book'
+const bookTitle = (entry: HistoryEntry) =>
+  entry.audiobookTitle || entry.sourceTitle || 'Unknown book'
 
 const shortDate = (value: string) =>
   new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })

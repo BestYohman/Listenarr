@@ -50,12 +50,21 @@ describe('HistoryView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     api.getHistoryPage.mockResolvedValue({
-      history: [grab, { ...grab, id: 2, eventType: 'ImportFailed', outcome: 2, error: 'Could not copy' }],
+      history: [
+        grab,
+        { ...grab, id: 2, eventType: 'ImportFailed', outcome: 2, error: 'Could not copy' },
+      ],
       total: 2,
       limit: 50,
       offset: 0,
       downloads: {
-        aaaa1111: { downloadId: 'AAAA1111', indexer: 'abook.link', quality: 'MP3', size: 314572800, audiobookId: 7 },
+        aaaa1111: {
+          downloadId: 'AAAA1111',
+          indexer: 'abook.link',
+          quality: 'MP3',
+          size: 314572800,
+          audiobookId: 7,
+        },
       },
     })
     api.getHistoryIndexers.mockResolvedValue(['abook.link', 'Knaben (Prowlarr)'])
@@ -81,7 +90,9 @@ describe('HistoryView', () => {
 
     await wrapper.get('[data-testid="history-indexer"]').setValue('abook.link')
     await flushPromises()
-    expect(api.getHistoryPage).toHaveBeenLastCalledWith(expect.objectContaining({ indexer: 'abook.link' }))
+    expect(api.getHistoryPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ indexer: 'abook.link' }),
+    )
 
     await wrapper.get('[data-testid="history-filter"]').setValue('failed')
     await flushPromises()
