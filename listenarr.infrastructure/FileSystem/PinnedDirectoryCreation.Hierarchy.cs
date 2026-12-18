@@ -163,6 +163,9 @@ internal sealed partial class PinnedDirectoryCreation
     {
         private readonly SafeFileHandle _handle;
         private readonly bool _followVisibleFinalLink;
+
+        /// <summary>Why the last path check could not answer, for the log; never holds a path.</summary>
+        internal string? LastProbeFailure { get; private set; }
         private bool _disposed;
 
         internal PinnedDirectoryAnchor(
@@ -338,6 +341,9 @@ internal sealed partial class PinnedDirectoryCreation
                 IOException or UnauthorizedAccessException or Win32Exception
                     or PlatformNotSupportedException)
             {
+                LastProbeFailure = exception is Win32Exception win32
+                    ? $"{exception.GetType().Name} {win32.NativeErrorCode}"
+                    : $"{exception.GetType().Name} 0x{exception.HResult:X8}";
                 return RegistrationPublicationMatchOutcome.Unavailable;
             }
         }

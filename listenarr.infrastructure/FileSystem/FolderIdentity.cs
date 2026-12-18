@@ -41,11 +41,17 @@ internal static class FolderIdentity
         }
 
         using var handle = CreateFile(path, ReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
-        return !handle.IsInvalid
-            && GetFileInformationByHandleEx(handle, FileIdInfo, out var info, (uint)Marshal.SizeOf<FileIdInformation>())
-            && (info.Low | info.High) != 0
-                ? (info.Volume, info.Low, info.High)
-                : null;
+        if (handle.IsInvalid)
+        {
+            return null;
+        }
+
+        if (GetFileInformationByHandleEx(handle, FileIdInfo, out var info, (uint)Marshal.SizeOf<FileIdInformation>()))
+        {
+            return (info.Low | info.High) != 0 ? (info.Volume, info.Low, info.High) : null;
+        }
+
+        return WindowsFileId.TryReadLegacy(handle, out var legacy) ? legacy : null;
     }
 
     [StructLayout(LayoutKind.Sequential)]

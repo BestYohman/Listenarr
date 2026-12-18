@@ -114,7 +114,13 @@ public partial class FileMover
                 out var information,
                 (uint)Marshal.SizeOf<RegularFileIdInformation>()))
         {
-            return false;
+            if (!WindowsFileId.TryReadLegacy(handle, out var legacy))
+            {
+                return false;
+            }
+
+            identity = new RegularFileIdentity(Platform: 1, legacy.Volume, DeviceDetail: 0, legacy.Low, legacy.High);
+            return true;
         }
 
         identity = new RegularFileIdentity(

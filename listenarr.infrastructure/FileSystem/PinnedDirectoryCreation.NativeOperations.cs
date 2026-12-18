@@ -366,7 +366,10 @@ internal sealed partial class PinnedDirectoryCreation
                 out var information,
                 (uint)Marshal.SizeOf<FileIdInformation>()))
         {
-            throw new Win32Exception(Marshal.GetLastWin32Error());
+            var error = Marshal.GetLastWin32Error();
+            return WindowsFileId.TryReadLegacy(handle, out var legacy)
+                ? new WindowsFileIdentity(legacy.Volume, legacy.Low, legacy.High)
+                : throw new Win32Exception(error);
         }
 
         return new WindowsFileIdentity(

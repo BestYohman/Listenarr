@@ -29,11 +29,13 @@ internal sealed partial class PinnedDirectoryCreation
                 return anchor;
             }
 
+            var probeFailure = anchor.LastProbeFailure;
             anchor.Dispose();
             if (visibility == RegistrationPublicationMatchOutcome.Unavailable)
             {
                 throw new IOException(
-                    "The directory is temporarily unavailable while it is being pinned without following links.");
+                    "The directory is temporarily unavailable while it is being pinned without following links"
+                        + (probeFailure is null ? "." : $" ({probeFailure})."));
             }
             throw new InvalidOperationException(
                 "The directory changed while it was being pinned without following links.");
