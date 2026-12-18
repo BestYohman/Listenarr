@@ -58,7 +58,9 @@
     </p>
 
     <table v-if="entries.length > 0" class="history-table">
-      <caption class="sr-only">History</caption>
+      <caption class="sr-only">
+        History
+      </caption>
       <thead>
         <tr>
           <th scope="col">Event</th>
