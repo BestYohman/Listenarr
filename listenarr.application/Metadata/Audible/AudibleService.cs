@@ -113,6 +113,26 @@ namespace Listenarr.Application.Metadata.Audible
             return await SearchByTitleAndAuthorPagedAsync(title, author, page, limit, region, language);
         }
 
+        /// <summary>
+        /// Audible's own catalogue search on title and author together. An author's page lists only
+        /// their first books, and some authors have no page at all.
+        /// </summary>
+        public virtual async Task<AudibleSearchResponse?> SearchCatalogByTitleAndAuthorAsync(string title, string author, int limit = 50, string region = "us", string? language = null)
+        {
+            var response = await SearchProductsDirectAsync(
+                query: null,
+                title: title,
+                author: author,
+                narrator: null,
+                publisher: null,
+                page: 1,
+                limit: limit,
+                region: region,
+                language: language,
+                sortBy: "Relevance");
+            return ToSearchResponse(response);
+        }
+
         public virtual async Task<AudibleSearchResponse?> SearchByTitleAndAuthorPagedAsync(string title, string author, int page = 1, int limit = 50, string region = "us", string? language = null)
         {
             // Prefer author-specific endpoint when an author is provided: lookup author ASIN then request their books

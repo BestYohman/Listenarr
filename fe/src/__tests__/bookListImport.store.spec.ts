@@ -142,15 +142,27 @@ describe('bookListImport store', () => {
   })
 
   it('stops when Audible seems to be away, and keeps those books for later', async () => {
-    api.advancedSearch.mockResolvedValue([])
     const store = useBookListImportStore()
     const names = Array.from({ length: 12 }, (_, index) => `Book ${index},Ann Author`)
-    store.load(`Title,Author\n${names.join('\n')}`, 'list.csv')
+    store.load(`Title,Author\nDune,Frank Herbert\n${names.join('\n')}`, 'list.csv')
+    api.advancedSearch.mockImplementation(async ({ title }: { title: string }) => audible[title] ?? [])
+    api.getAudibleMetadata.mockRejectedValue(new Error('Timed out'))
     await store.find()
 
-    expect(store.problem).toContain('probably not answering')
+    expect(store.problem).toContain("doesn't answer")
+    expect(store.counts.ready).toBe(1)
     expect(store.counts.waiting).toBe(12)
-    expect(store.counts.missing).toBe(0)
+  })
+
+  it('goes on through many books in a row that Audible does not have', async () => {
+    const store = useBookListImportStore()
+    const names = Array.from({ length: 12 }, (_, index) => `Book ${index},Claire Cook`)
+    store.load(`Title,Author\nDune,Frank Herbert\n${names.join('\n')}`, 'list.csv')
+    await store.find()
+
+    expect(store.problem).toBe('')
+    expect(store.counts.ready).toBe(1)
+    expect(store.counts.missing).toBe(12)
   })
 
   it('stops when the server fails again and again', async () => {

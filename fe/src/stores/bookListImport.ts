@@ -271,6 +271,17 @@ export const useBookListImportStore = defineStore('bookListImport', () => {
       )
   }
 
+  /** Whether Audible still answers for a book of this list it found before. Unknown: yes. */
+  async function isAnswering(): Promise<boolean> {
+    const known = rows.value.find((row) => row.match?.asin)?.match?.asin
+    if (!known) return true
+    try {
+      return (await recordOf(known)).length > 0
+    } catch {
+      return false
+    }
+  }
+
   async function find() {
     if (activity.value !== 'idle') return
     const current = ++run
@@ -302,11 +313,18 @@ export const useBookListImportStore = defineStore('bookListImport', () => {
         failures = 0
         empty = found.candidates.length === 0 ? [...empty, row] : []
         if (empty.length >= EMPTY_ANSWERS_BEFORE_PAUSE) {
-          for (const unsure of empty) unsure.status = 'waiting'
-          pause(
-            `Audible found nothing for ${empty.length} books in a row, so it is probably not answering. Try again later.`,
-          )
-          return
+          // Books Audible doesn't have often come in a row, all by one author. A book it found
+          // before tells whether it is away or simply has none of them.
+          if (!(await isAnswering())) {
+            if (current !== run) return
+            for (const unsure of empty) unsure.status = 'waiting'
+            pause(
+              `Audible found nothing for ${empty.length} books in a row, and doesn't answer for a book it found before either. Try again later.`,
+            )
+            return
+          }
+          if (current !== run) return
+          empty = []
         }
       } catch (error) {
         if (current !== run) return

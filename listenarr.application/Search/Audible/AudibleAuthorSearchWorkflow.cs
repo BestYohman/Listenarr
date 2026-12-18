@@ -131,7 +131,7 @@ namespace Listenarr.Application.Search.Audible
 
             if (aggregated?.Any() != true)
             {
-                return null;
+                return await SearchCatalogAsync(author, title, isbn, candidateLimit, region, language);
             }
 
             var deduplicated = DeduplicateByAsin(aggregated);
@@ -166,6 +166,11 @@ namespace Listenarr.Application.Search.Audible
                 System.Diagnostics.Debug.WriteLine("Suppressed non-fatal exception in catch block.");
             }
 
+            if (!authorFiltered.Any())
+            {
+                return await SearchCatalogAsync(author, title, isbn, candidateLimit, region, language);
+            }
+
             var converted = await AudibleSearchResultMapper.ConvertToSearchResultsAsync(
                 authorFiltered,
                 _metadataConverters,
@@ -174,6 +179,48 @@ namespace Listenarr.Application.Search.Audible
                 _logger,
                 continueOnConversionError: true);
 
+            return converted.Any() ? SearchResultConverters.ToMetadataList(converted) : null;
+        }
+
+        /// <summary>
+        /// The author's page holds only their first books, and some authors have none, so a title missing
+        /// there is looked for in Audible's catalogue by title and author together.
+        /// </summary>
+        private async Task<List<MetadataSearchResult>?> SearchCatalogAsync(
+            string author,
+            string? title,
+            string? isbn,
+            int candidateLimit,
+            string region,
+            string? language)
+        {
+            if (string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(isbn))
+            {
+                return null;
+            }
+
+            var response = await _audibleService.SearchCatalogByTitleAndAuthorAsync(
+                title,
+                author,
+                Math.Clamp(candidateLimit, 10, 50),
+                region,
+                language);
+            var books = ApplyStrictLanguageFilter(DeduplicateByAsin(response?.Results ?? []), language)
+                .Where(book => AudibleTitleMatcher.Matches(book, title))
+                .ToList();
+            _logger.LogInformation(
+                "Audible catalogue search by title and author found {Count} for '{Title}' by '{Author}'",
+                books.Count,
+                title,
+                author);
+
+            var converted = await AudibleSearchResultMapper.ConvertToSearchResultsAsync(
+                books,
+                _metadataConverters,
+                region,
+                null,
+                _logger,
+                continueOnConversionError: true);
             return converted.Any() ? SearchResultConverters.ToMetadataList(converted) : null;
         }
 
