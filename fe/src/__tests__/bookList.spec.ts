@@ -46,6 +46,16 @@ describe('parseBookList', () => {
     expect(untitled).toBe(1)
   })
 
+  it('leaves out a second line with the same ASIN', () => {
+    const { books, duplicates } = parseBookList(
+      'Title,Author,ASIN\nNo Good Deed,Allison Brennan,b0176m2z16\nNo Good Deed (Copy),Allison Brennan,B0176M2Z16',
+    )
+    expect(books).toEqual([
+      { title: 'No Good Deed', author: 'Allison Brennan', asin: 'B0176M2Z16' },
+    ])
+    expect(duplicates).toBe(1)
+  })
+
   it('reads a list that uses semicolons', () => {
     expect(parseBookList('Title;Author\nDune;Frank Herbert').books).toEqual([
       { title: 'Dune', author: 'Frank Herbert' },

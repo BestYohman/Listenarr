@@ -94,6 +94,35 @@ describe('bookListImport store', () => {
     expect(store.counts.added).toBe(1)
   })
 
+  it('takes the record of the list\'s ASIN when its author agrees', async () => {
+    api.getAudibleMetadata.mockImplementation(async (asin: string) =>
+      asin === 'B0UKTITLE1'
+        ? { metadata: { asin, title: 'Dune (UK)', authors: [{ name: 'Frank Herbert' }] } }
+        : { metadata: { asin, title: 'Dune', authors: [{ name: 'Not Herbert' }] } },
+    )
+    const store = useBookListImportStore()
+    store.load('Title,Author,ASIN\nDune,Frank Herbert,B0UKTITLE1\nDune Messiah,Frank Herbert,B0WRONG001', 'l.csv')
+    await store.find()
+
+    const [right, wrong] = store.rows
+    expect(right!.status).toBe('ready')
+    expect(right!.match?.asin).toBe('B0UKTITLE1')
+    expect(api.advancedSearch).toHaveBeenCalledTimes(2) // only for the wrong ASIN
+    expect(wrong!.status).toBe('choose')
+    expect(wrong!.candidates[0]?.asin).toBe('B0WRONG001')
+    expect(wrong!.note).toContain('B0WRONG001')
+  })
+
+  it('searches by name when Audible has no book for the ASIN', async () => {
+    api.getAudibleMetadata.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }))
+    const store = useBookListImportStore()
+    store.load('Title,Author,ASIN\nDune,Frank Herbert,B0GONE0001', 'l.csv')
+    await store.find()
+
+    expect(store.rows[0]!.status).toBe('ready')
+    expect(store.rows[0]!.match?.asin).toBe('B00000DUNE')
+  })
+
   it('goes on where it was after a reload', async () => {
     const before = useBookListImportStore()
     before.load(LIST, 'list.csv')

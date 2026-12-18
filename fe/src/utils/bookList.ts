@@ -106,6 +106,7 @@ export function parseBookList(text: string): ParsedBookList {
   }
 
   const books = new Map<string, ListedBook>()
+  const asins = new Set<string>()
   let duplicates = 0
   let untitled = 0
   for (const row of rows) {
@@ -118,8 +119,11 @@ export function parseBookList(text: string): ParsedBookList {
       asin: cell(columns.asin).toUpperCase() || undefined,
     }
     if (!book.title) untitled++
-    else if (books.has(bookKey(book))) duplicates++
-    else books.set(bookKey(book), book)
+    else if (books.has(bookKey(book)) || (book.asin && asins.has(book.asin))) duplicates++
+    else {
+      books.set(bookKey(book), book)
+      if (book.asin) asins.add(book.asin)
+    }
   }
   if (books.size === 0) throw new Error('The list has no books in it.')
   return { books: [...books.values()], duplicates, untitled }

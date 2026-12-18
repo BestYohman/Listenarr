@@ -118,6 +118,7 @@ Books that lie loose in one folder, such as an author's folder, can each be impo
 
 Library Import has a link to **Import a list of books**. It takes a CSV file with a Title and an Author
 column, and finds each book at Audible. Series, Number and ASIN columns help when they are there.
+With an ASIN the book is looked up directly, and taken if the author agrees; otherwise by title and author.
 
 - A book is only taken by itself when title and author both agree. Of several recordings, the complete one
   is taken. For the others you choose, or search again under another name.

@@ -20,7 +20,7 @@ import { computed, ref } from 'vue'
 import type { Audiobook, SearchResult } from '@/types'
 import { apiService } from '@/services/api'
 import { getApiValidationError } from '@/services/apiErrors'
-import { searchFields, usableInRegion } from '@/services/audiobookSearch'
+import { ASIN_PATTERN, searchAsin, searchFields, usableInRegion } from '@/services/audiobookSearch'
 import { enrichMatch, MatchRecordNotFoundError, normalizeGenres } from '@/services/matchMetadata'
 import { useConfigurationStore } from '@/stores/configuration'
 import { parseBookList, type ListedBook } from '@/utils/bookList'
@@ -201,8 +201,33 @@ export const useBookListImportStore = defineStore('bookListImport', () => {
     return usableInRegion(results, region())
   }
 
+  /** The record of the list's ASIN; empty when Audible has none for it in this region. */
+  async function recordOf(asin: string): Promise<SearchResult[]> {
+    try {
+      return usableInRegion(await searchAsin(asin, region()), region())
+    } catch (error) {
+      if ((error as { status?: number })?.status === 404) return []
+      throw error
+    }
+  }
+
+  /**
+   * By the ASIN of the list when it has one. Its record is taken if the author agrees: the title
+   * may differ (a UK title, a subtitle), but another author means a wrong ASIN.
+   */
+  async function lookUp(book: ListedBook): Promise<ReturnType<typeof matchListedBook>> {
+    if (!book.asin || !ASIN_PATTERN.test(book.asin)) return lookUpByName(book)
+    const records = await recordOf(book.asin)
+    const record = records[0]
+    const authors = (record?.authors ?? []).map(({ name }) => name ?? '').filter(Boolean)
+    if (record && hasAuthorOf(book.author, authors)) return { match: record, candidates: [record] }
+    const byName = await lookUpByName(book)
+    const others = byName.candidates.filter(({ asin }) => asin !== record?.asin)
+    return { match: byName.match, candidates: record ? [record, ...others] : others }
+  }
+
   /** In the language of the settings first; a translated book is only found without it. */
-  async function lookUp(book: ListedBook) {
+  async function lookUpByName(book: ListedBook) {
     const language = configStore.applicationSettings?.defaultSearchLanguage ?? 'english'
     const firstAuthor = book.author.split(/\s*[,;&]\s*/)[0] ?? ''
     const title = plainTitle(book.title)
@@ -220,7 +245,10 @@ export const useBookListImportStore = defineStore('bookListImport', () => {
     row.candidates = found.candidates.map(compact)
     row.match = found.match ? compact(found.match) : null
     row.status = found.match ? 'ready' : found.candidates.length > 0 ? 'choose' : 'missing'
-    row.note = undefined
+    row.note =
+      row.asin && found.match?.asin !== row.asin && row.status !== 'missing'
+        ? `The list's ASIN ${row.asin} was not used: Audible has no such book here, or it is by someone else.`
+        : undefined
   }
 
   /** Asked by title and by ASIN, so a long list and a large library stay quick. */
