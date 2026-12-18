@@ -88,7 +88,7 @@ namespace Listenarr.Infrastructure.ActivityHistory.Services
         }
 
         public async Task RecordGrabbedAsync(string downloadId, string clientId, string title,
-            DownloadProtocol protocol, Guid? audiobookId = null)
+            DownloadProtocol protocol, Guid? audiobookId = null, IReadOnlyDictionary<string, object>? facts = null)
         {
             var history = new DownloadHistory
             {
@@ -101,6 +101,7 @@ namespace Listenarr.Infrastructure.ActivityHistory.Services
                 DownloadClientId = clientId,
                 Protocol = protocol,
                 Title = title,
+                Data = facts?.ToDictionary(),
                 WasImported = false
             };
 

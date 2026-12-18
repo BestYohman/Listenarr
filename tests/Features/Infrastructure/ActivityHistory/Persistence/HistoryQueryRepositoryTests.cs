@@ -76,6 +76,32 @@ namespace Listenarr.Tests.Features.Infrastructure.ActivityHistory.Persistence
             Assert.Equal(["abook.link", "Knaben (Prowlarr)"], await _repository.GetDownloadIndexersAsync());
         }
 
+        [Fact]
+        public async Task GetDownloadFactsAsync_ACleanedUpDownloadKeepsWhatItsGrabRecorded()
+        {
+            // Given: the download record is gone, but its grab kept the release's facts
+            var grab = Grab("CCCC3333", "Michael Connelly - The Lincoln Lawyer");
+            grab.AudiobookId = 12;
+            grab.Data = """{"Indexer":"The Pirate Bay (Prowlarr)","Quality":"MP3 64kbps","Size":209715200}""";
+            _db.History.AddRange(
+                grab,
+                new History { DownloadId = "CCCC3333", EventType = HistoryEvents.Imported, Outcome = HistoryOutcome.Succeeded, SourceTitle = "The Lincoln Lawyer" });
+            await _db.SaveChangesAsync();
+
+            // When
+            var facts = await _repository.GetDownloadFactsAsync(["CCCC3333"]);
+            var fromPirateBay = await _repository.QueryAsync(new HistoryQuery { Indexer = "the pirate bay (prowlarr)" });
+
+            // Then
+            var lawyer = Assert.Single(facts).Value;
+            Assert.Equal("The Pirate Bay (Prowlarr)", lawyer.Indexer);
+            Assert.Equal("MP3 64kbps", lawyer.Quality);
+            Assert.Equal(209715200L, lawyer.Size);
+            Assert.Equal(12, lawyer.AudiobookId);
+            Assert.Equal(2, fromPirateBay.Records.Count);
+            Assert.Equal(["The Pirate Bay (Prowlarr)"], await _repository.GetDownloadIndexersAsync());
+        }
+
         private static History Grab(string downloadId, string title) => new()
         {
             DownloadId = downloadId,

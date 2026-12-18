@@ -44,6 +44,21 @@ namespace Listenarr.Tests.Features.Infrastructure.ActivityHistory.Services
         }
 
         [Fact]
+        public async Task RecordGrabbedAsync_KeepsTheReleaseFactsWithTheGrab()
+        {
+            await _service.RecordGrabbedAsync(
+                "abc123",
+                "client-1",
+                "Test Book",
+                DownloadProtocol.Torrent,
+                facts: new Dictionary<string, object> { ["Indexer"] = "Knaben (Prowlarr)", ["Size"] = 1024L });
+
+            var entry = Assert.Single(_context.History);
+            Assert.Contains("\"Indexer\":\"Knaben (Prowlarr)\"", entry.Data);
+            Assert.Contains("\"Size\":1024", entry.Data);
+        }
+
+        [Fact]
         public async Task RecordImportedAsync_IsAppendOnlyAndDrivesIdempotency()
         {
             await _service.RecordGrabbedAsync("abc123", "client-1", "Test Book", DownloadProtocol.Torrent);

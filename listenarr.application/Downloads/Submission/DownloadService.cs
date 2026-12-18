@@ -281,7 +281,13 @@ namespace Listenarr.Application.Downloads.Submission
                         downloadId,
                         downloadClientIdForModel,
                         candidate.Title,
-                        protocol);
+                        protocol,
+                        facts: new Dictionary<string, object>
+                        {
+                            ["Indexer"] = candidate.Source,
+                            ["Quality"] = candidate.Quality ?? string.Empty,
+                            ["Size"] = candidate.Size
+                        });
                     logger.LogInformation("Recorded grabbed event in history for download {DownloadId}", downloadId);
                 }
                 catch (Exception histEx) when (histEx is not OperationCanceledException && histEx is not OutOfMemoryException && histEx is not StackOverflowException)

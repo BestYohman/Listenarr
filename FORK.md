@@ -260,3 +260,6 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
   the limit of active downloads once it is 30 minutes old, so dead torrents cannot stop the searches. One that has
   received nothing at all in 6 hours fails: its release is blocklisted, it is removed from qBittorrent, and the
   next search looks for another release. A torrent that got part of the way is left alone.
+- Each grab's History entry keeps the release's indexer, quality and size, so History still shows them (and the
+  indexer filter still finds the grab) after the finished download has been cleaned up. Grabs from before build 65
+  did not keep them.
