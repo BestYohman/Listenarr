@@ -2675,7 +2675,7 @@ function close() {
 
 .form-select {
   padding: 0.75rem 1rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #3a3a3a;
   border-radius: 6px;
   color: white;
@@ -2827,7 +2827,7 @@ function close() {
 .tag-input {
   flex: 1;
   padding: 0.75rem 1rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #3a3a3a;
   border-radius: 6px;
   color: white;
@@ -3064,7 +3064,7 @@ function close() {
   padding: 0.6rem 0.75rem;
   border-radius: 6px;
   border: 1px solid #3a3a3a;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
   font-size: 0.95rem;
 }
@@ -3095,7 +3095,7 @@ function close() {
   height: 42px;
   /* Slightly taller for better touch targets */
   box-sizing: border-box;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #333;
   border-radius: 6px;
   padding: 0.75rem 1rem;

@@ -128,7 +128,7 @@ async function onRegenerate() {
   padding-right: 7.5rem; /* Make room for three icons */
   border: 1px solid #3a3a3a;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: white;
   font-size: 1rem;
   width: 100%;

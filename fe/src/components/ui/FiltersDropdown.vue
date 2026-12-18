@@ -277,7 +277,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 }
 
 .dropdown-item.active {
-  background-color: rgba(33, 150, 243, 0.1);
+  background-color: rgba(93, 156, 236, 0.1);
   color: #fff;
 }
 </style>

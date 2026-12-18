@@ -244,48 +244,26 @@
         ref="sidebarRef"
       >
         <nav class="sidebar-nav" @click.capture="onNavCapture">
+          <!-- Laid out like Sonarr's: a section opens to show its pages while one of them is shown. -->
           <div class="nav-section">
             <RouterLink
               :to="{ path: '/audiobooks', query: { group: 'books' } }"
               class="nav-item"
-              :class="{
-                'router-link-active':
-                  route.name === 'home' ||
-                  route.name === 'audiobooks' ||
-                  pendingNavPath?.startsWith('/audiobooks') ||
-                  pendingNavPath === '/',
-              }"
-              @mouseenter="onPrimaryNavMouseEnter('home', 'audiobooks')"
-              @mouseleave="onNavMouseLeave('audiobooks')"
-              @focus="onPrimaryNavFocus('home', 'audiobooks')"
-              @blur="onNavBlur('audiobooks')"
+              :class="{ 'router-link-active': inSection('audiobooks') }"
+              @mouseenter="preload('home')"
+              @focus="preload('home')"
               @touchstart.passive="preload('home')"
-              @click="onPrimaryNavClick('audiobooks')"
+              @click="onPrimaryNavClick"
             >
               <PhBooks />
               <span>Audiobooks</span>
             </RouterLink>
-            <!-- Sub-navigation for Audiobooks grouping (stacked under Audiobooks) -->
-            <div
-              class="nav-sub"
-              @mouseenter="onNavMouseEnter('audiobooks')"
-              @mouseleave="onNavMouseLeave('audiobooks')"
-              @focusin="onNavFocus('audiobooks')"
-              @focusout="onNavBlur('audiobooks')"
-              :class="{
-                open:
-                  hoverNav === 'audiobooks' ||
-                  persistentNav === 'audiobooks' ||
-                  route.path.startsWith('/audiobooks') ||
-                  route.name === 'home' ||
-                  route.name === 'audiobooks',
-              }"
-            >
+            <div class="nav-sub" :class="{ open: inSection('audiobooks') }">
               <RouterLink
                 :to="{ path: '/audiobooks', query: { group: 'books' } }"
                 class="nav-subitem"
                 @click="closeMobileMenu"
-                :class="{ active: route.query.group === 'books' }"
+                :class="{ active: route.path === '/audiobooks' && route.query.group === 'books' }"
               >
                 <span>Books</span>
               </RouterLink>
@@ -293,7 +271,7 @@
                 :to="{ path: '/audiobooks', query: { group: 'authors' } }"
                 class="nav-subitem"
                 @click="closeMobileMenu"
-                :class="{ active: route.query.group === 'authors' }"
+                :class="{ active: route.path === '/audiobooks' && route.query.group === 'authors' }"
               >
                 <span>Authors</span>
               </RouterLink>
@@ -301,27 +279,34 @@
                 :to="{ path: '/audiobooks', query: { group: 'series' } }"
                 class="nav-subitem"
                 @click="closeMobileMenu"
-                :class="{ active: route.query.group === 'series' }"
+                :class="{ active: route.path === '/audiobooks' && route.query.group === 'series' }"
               >
                 <span>Series</span>
               </RouterLink>
+              <RouterLink
+                to="/add-new"
+                class="nav-subitem"
+                :class="{ active: route.path === '/add-new' }"
+                @mouseenter="preload('add-new')"
+                @focus="preload('add-new')"
+                @touchstart.passive="preload('add-new')"
+                @click="closeMobileMenu"
+              >
+                <span>Add New</span>
+              </RouterLink>
+              <RouterLink
+                to="/library-import"
+                class="nav-subitem"
+                :class="{ active: route.path === '/library-import' }"
+                @click="closeMobileMenu"
+              >
+                <span>Library Import</span>
+              </RouterLink>
             </div>
-            <RouterLink
-              to="/add-new"
-              class="nav-item"
-              :class="{ 'router-link-active': pendingNavPath === '/add-new' }"
-              @mouseenter="preload('add-new')"
-              @focus="preload('add-new')"
-              @touchstart.passive="preload('add-new')"
-              @click="closeMobileMenu"
-            >
-              <PhPlus />
-              <span>Add New</span>
-            </RouterLink>
             <RouterLink
               to="/calendar"
               class="nav-item"
-              :class="{ 'router-link-active': pendingNavPath === '/calendar' }"
+              :class="{ 'router-link-active': inSection('calendar') }"
               @mouseenter="preload('calendar')"
               @focus="preload('calendar')"
               @touchstart.passive="preload('calendar')"
@@ -331,89 +316,53 @@
               <span>Calendar</span>
             </RouterLink>
             <RouterLink
-              to="/library-import"
-              class="nav-item"
-              :class="{ 'router-link-active': pendingNavPath === '/library-import' }"
-              @mouseenter="preload('library-import')"
-              @focus="preload('library-import')"
-              @touchstart.passive="preload('library-import')"
-              @click="closeMobileMenu"
-            >
-              <PhFolderOpen />
-              <span>Library Import</span>
-            </RouterLink>
-          </div>
-
-          <div class="nav-section">
-            <RouterLink
               to="/activity"
               class="nav-item"
-              :class="{ 'router-link-active': pendingNavPath === '/activity' }"
-              @mouseenter="preload('activity')"
-              @focus="preload('activity')"
-              @touchstart.passive="preload('activity')"
+              :class="{ 'router-link-active': inSection('activity') }"
               @click="closeMobileMenu"
             >
               <PhActivity />
               <span>Activity</span>
               <Pill variant="count" v-if="activityCount > 0">{{ activityCount }}</Pill>
             </RouterLink>
-            <RouterLink
-              to="/history"
-              class="nav-item"
-              :class="{ 'router-link-active': pendingNavPath === '/history' }"
-              @mouseenter="preload('history')"
-              @focus="preload('history')"
-              @touchstart.passive="preload('history')"
-              @click="closeMobileMenu"
-            >
-              <PhClockCounterClockwise />
-              <span>History</span>
-            </RouterLink>
+            <div class="nav-sub" :class="{ open: inSection('activity') }">
+              <RouterLink
+                to="/activity"
+                class="nav-subitem"
+                :class="{ active: route.path === '/activity' }"
+                @click="closeMobileMenu"
+              >
+                <span>Queue</span>
+              </RouterLink>
+              <RouterLink
+                to="/history"
+                class="nav-subitem"
+                :class="{ active: route.path === '/history' }"
+                @click="closeMobileMenu"
+              >
+                <span>History</span>
+              </RouterLink>
+            </div>
             <RouterLink
               to="/wanted"
               class="nav-item"
-              :class="{ 'router-link-active': pendingNavPath === '/wanted' }"
-              @mouseenter="preload('wanted')"
-              @focus="preload('wanted')"
-              @touchstart.passive="preload('wanted')"
+              :class="{ 'router-link-active': inSection('wanted') }"
               @click="closeMobileMenu"
             >
               <PhHeart />
               <span>Wanted</span>
               <Pill variant="count" v-if="wantedCount > 0">{{ wantedCount }}</Pill>
             </RouterLink>
-          </div>
-
-          <div class="nav-section">
             <RouterLink
               to="/settings"
               class="nav-item"
-              :class="{ 'router-link-active': pendingNavPath === '/settings' }"
-              @mouseenter="onPrimaryNavMouseEnter('settings', 'settings')"
-              @mouseleave="onNavMouseLeave('settings')"
-              @focus="onPrimaryNavFocus('settings', 'settings')"
-              @blur="onNavBlur('settings')"
-              @touchstart.passive="preload('settings')"
-              @click="onPrimaryNavClick('settings')"
+              :class="{ 'router-link-active': inSection('settings') }"
+              @click="onPrimaryNavClick"
             >
               <PhGear />
               <span>Settings</span>
             </RouterLink>
-            <!-- Sub-navigation for Settings tabs -->
-            <div
-              class="nav-sub"
-              @mouseenter="onNavMouseEnter('settings')"
-              @mouseleave="onNavMouseLeave('settings')"
-              @focusin="onNavFocus('settings')"
-              @focusout="onNavBlur('settings')"
-              :class="{
-                open:
-                  hoverNav === 'settings' ||
-                  persistentNav === 'settings' ||
-                  route.path === '/settings',
-              }"
-            >
+            <div class="nav-sub" :class="{ open: inSection('settings') }">
               <RouterLink
                 :to="{ path: '/settings', hash: '#rootfolders' }"
                 class="nav-subitem"
@@ -474,16 +423,31 @@
             <RouterLink
               to="/system"
               class="nav-item"
-              :class="{ 'router-link-active': pendingNavPath === '/system' }"
-              @mouseenter="preload('system')"
-              @focus="preload('system')"
-              @touchstart.passive="preload('system')"
+              :class="{ 'router-link-active': inSection('system') }"
               @click="closeMobileMenu"
             >
               <PhMonitor />
               <span>System</span>
               <Pill variant="error" v-if="systemIssues > 0">{{ systemIssues }}</Pill>
             </RouterLink>
+            <div class="nav-sub" :class="{ open: inSection('system') }">
+              <RouterLink
+                to="/system"
+                class="nav-subitem"
+                :class="{ active: route.path === '/system' }"
+                @click="closeMobileMenu"
+              >
+                <span>Status</span>
+              </RouterLink>
+              <RouterLink
+                to="/logs"
+                class="nav-subitem"
+                :class="{ active: route.path === '/logs' }"
+                @click="closeMobileMenu"
+              >
+                <span>Log Files</span>
+              </RouterLink>
+            </div>
           </div>
         </nav>
         <div v-if="version && version.length > 0" class="sidebar-footer">
@@ -563,9 +527,7 @@ import {
   PhX,
   PhUsers,
   PhBooks,
-  PhPlus,
   PhActivity,
-  PhClockCounterClockwise,
   PhCalendar,
   PhHeart,
   PhGear,
@@ -574,7 +536,6 @@ import {
   PhDownload,
   PhCheckCircle,
   PhList,
-  PhFolderOpen,
 } from '@phosphor-icons/vue'
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
@@ -628,109 +589,44 @@ const authEnabled = ref(false)
 const startupConfigLoaded = ref(false)
 const securityWarningDismissed = ref(false)
 const securityWarningPermanentlyHidden = ref(getSecurityWarningBannerHiddenPreference())
-// Hover and persistence state for sidebar subnavs
-const hoverNav = ref<string | null>(null)
-const persistentNav = ref<string | null>(null)
 // Optimistic active state: set immediately on click, cleared after navigation resolves
 const pendingNavPath = ref<string | null>(null)
-const hoverTimeout = ref<number | null>(null)
-const HOVER_CLOSE_DELAY = 200
 const sidebarRef = ref<HTMLElement | null>(null)
-const hoverSupported = ref(false)
-const isTouchDevice = ref(false)
 
-function onPrimaryNavMouseEnter(routeName: string, navName: string) {
-  preload(routeName)
-  onNavMouseEnter(navName)
+// The pages under each section of the sidebar, as Sonarr groups them.
+const navSections: Record<string, string[]> = {
+  audiobooks: ['/', '/audiobooks', '/collection', '/add-new', '/library-import'],
+  calendar: ['/calendar'],
+  activity: ['/activity', '/history', '/downloads'],
+  wanted: ['/wanted'],
+  settings: ['/settings'],
+  system: ['/system', '/logs'],
 }
 
-function onPrimaryNavFocus(routeName: string, navName: string) {
-  preload(routeName)
-  onNavFocus(navName)
+/** Whether the page shown, or the one being opened, belongs to a section of the sidebar. */
+function inSection(name: string): boolean {
+  const path = pendingNavPath.value ?? route.path
+  return (navSections[name] ?? []).some((root) =>
+    root === '/' ? path === '/' : path === root || path.startsWith(`${root}/`),
+  )
 }
 
-function onPrimaryNavClick(navName: string) {
-  onNavClick(navName)
+function onPrimaryNavClick() {
   closeMobileMenu()
 }
 
 onMounted(() => {
-  try {
-    hoverSupported.value = !!(
-      window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches
-    )
-  } catch {
-    hoverSupported.value = false
-  }
-  try {
-    isTouchDevice.value =
-      'ontouchstart' in window ||
-      ((navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints ?? 0) > 0
-  } catch {
-    isTouchDevice.value = false
-  }
-
   refreshSecurityWarningBannerPreference()
 })
-
-function onNavMouseEnter(name: string) {
-  // Only use hover behavior on pointer-capable devices (prevents touch-only devices from triggering)
-  if (!hoverSupported.value) return
-  if (hoverTimeout.value) {
-    clearTimeout(hoverTimeout.value)
-    hoverTimeout.value = null
-  }
-  hoverNav.value = name
-}
-
-function onNavMouseLeave(name: string) {
-  if (!hoverSupported.value) return
-  if (hoverTimeout.value) clearTimeout(hoverTimeout.value)
-  hoverTimeout.value = window.setTimeout(() => {
-    // if this nav is persistently open, keep it open
-    if (persistentNav.value === name) {
-      hoverNav.value = name
-    } else {
-      hoverNav.value = null
-    }
-    hoverTimeout.value = null
-  }, HOVER_CLOSE_DELAY)
-}
-
-function onNavFocus(name: string) {
-  // Focus should open immediately for keyboard users
-  hoverNav.value = name
-}
-
-function onNavBlur(name: string) {
-  // Blur should behave like mouseleave
-  onNavMouseLeave(name)
-}
-
-function onNavClick(name: string) {
-  // Toggle persistent open state
-  persistentNav.value = persistentNav.value === name ? null : name
-  hoverNav.value = persistentNav.value || null
-}
 
 // Capture nav-item clicks at the nav level to set an optimistic active state immediately,
 // before the router guard (which may await async work) resolves.
 function onNavCapture(e: MouseEvent) {
-  const link = (e.target as HTMLElement).closest('a.nav-item') as HTMLAnchorElement | null
+  const link = (e.target as HTMLElement).closest('a.nav-item, a.nav-subitem') as HTMLAnchorElement | null
   if (link) {
     pendingNavPath.value = new URL(link.href, window.location.origin).pathname
   }
 }
-
-// Close persistent nav when clicking outside sidebar
-useEventListener(document, 'click', (e: MouseEvent) => {
-  const target = e.target as Node
-  if (!sidebarRef.value) return
-  if (!sidebarRef.value.contains(target)) {
-    persistentNav.value = null
-    hoverNav.value = null
-  }
-})
 
 // Version from API
 const version = ref('')
@@ -1727,7 +1623,7 @@ these are not present, the Google Fonts import in `fe/index.html` will be used a
   flex-direction: column;
   min-width: 0;
   min-height: 100dvh;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: white;
 }
 
@@ -2215,7 +2111,7 @@ these are not present, the Google Fonts import in `fe/index.html` will be used a
 .main-content {
   flex: 1;
   margin-left: 200px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   min-width: 0;
   min-height: calc(100dvh - var(--app-top-offset));
   width: calc(100vw - 217px);
@@ -2552,7 +2448,7 @@ these are not present, the Google Fonts import in `fe/index.html` will be used a
 .sidebar .nav-subitem.active {
   color: #ffffff;
   font-weight: 500;
-  border-left: 3px solid #2196f3; /* Highlighted border for active */
+  border-left: 3px solid #5d9cec; /* Highlighted border for active */
 }
 
 .inline-spinner {
@@ -2560,7 +2456,7 @@ these are not present, the Google Fonts import in `fe/index.html` will be used a
   height: 14px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.08);
-  border-top-color: #2196f3;
+  border-top-color: #5d9cec;
   animation: spin 800ms linear infinite;
   margin-left: 6px;
 }
@@ -2583,8 +2479,8 @@ these are not present, the Google Fonts import in `fe/index.html` will be used a
 }
 
 .search-input:focus {
-  border-color: #2196f3;
-  box-shadow: 0 4px 14px rgba(33, 150, 243, 0.12);
+  border-color: #5d9cec;
+  box-shadow: 0 4px 14px rgba(93, 156, 236, 0.12);
 }
 
 .search-results-inline {
@@ -2640,7 +2536,7 @@ these are not present, the Google Fonts import in `fe/index.html` will be used a
   height: 16px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.08);
-  border-top-color: #2196f3;
+  border-top-color: #5d9cec;
   animation: spin 800ms linear infinite;
 }
 
@@ -2868,7 +2764,7 @@ these are not present, the Google Fonts import in `fe/index.html` will be used a
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #2196f3;
+  color: #5d9cec;
   font-size: 16px;
 }
 
@@ -2948,7 +2844,7 @@ these are not present, the Google Fonts import in `fe/index.html` will be used a
 
 .view-all-link {
   display: inline-block;
-  color: #2196f3;
+  color: #5d9cec;
   text-decoration: none;
   font-size: 12px;
   font-weight: 500;

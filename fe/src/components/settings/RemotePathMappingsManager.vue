@@ -457,7 +457,7 @@ onMounted(() => {
 }
 
 .mapping-card {
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   padding: 1rem;
@@ -526,7 +526,7 @@ onMounted(() => {
 
 .path-value {
   padding: 0.5rem 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   font-family: 'Courier New', Courier, monospace;
@@ -573,7 +573,7 @@ onMounted(() => {
 .path-tester {
   margin-top: 1.5rem;
   padding: 1rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
 }

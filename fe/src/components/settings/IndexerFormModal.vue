@@ -656,7 +656,7 @@ const handleSubmit = async () => {
 .form-group select {
   width: 100%;
   padding: 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;

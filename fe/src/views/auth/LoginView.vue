@@ -182,7 +182,7 @@ export default defineComponent({
   align-items: center;
   justify-content: center;
   padding: 2rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
 }
 
 .login-card {
@@ -263,15 +263,15 @@ export default defineComponent({
   padding: 0.75rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: white;
   font-size: 1rem;
 }
 
 .form-input:focus {
   outline: none;
-  border-color: #2196f3;
-  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.1);
+  border-color: #5d9cec;
+  box-shadow: 0 0 0 3px rgba(93, 156, 236, 0.1);
 }
 
 .form-remember {
@@ -292,7 +292,7 @@ export default defineComponent({
   accent-color: var(--brand-500); /* modern browsers: sets the checked color */
   border: 1px solid #3a3a3a;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   display: inline-block;
 }
 

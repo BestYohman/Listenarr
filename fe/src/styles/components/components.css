@@ -70,7 +70,7 @@
 
 /* Ensure selects use the same appearance as modal selects by default when using .form-select */
 .form-select {
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
 }
 

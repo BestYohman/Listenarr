@@ -100,7 +100,7 @@ function onChange(event: Event) {
   padding: 0.75rem 1rem;
   height: 40px;
   box-sizing: border-box;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #333;
   border-radius: 6px;
   color: white;

@@ -375,7 +375,7 @@ async function confirmChange(moveFiles: boolean) {
 .form-row input {
   width: 100%;
   padding: 0.75rem;
-  background: #1a1a1a;
+  background: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;
@@ -385,8 +385,8 @@ async function confirmChange(moveFiles: boolean) {
 
 .form-row input:focus {
   outline: none;
-  border-color: #2196f3;
-  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.1);
+  border-color: #5d9cec;
+  box-shadow: 0 0 0 3px rgba(93, 156, 236, 0.1);
 }
 
 .form-row input::placeholder {
@@ -412,7 +412,7 @@ async function confirmChange(moveFiles: boolean) {
   flex-shrink: 0;
   -webkit-appearance: none;
   appearance: none;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 2px solid #555;
   border-radius: 6px;
   position: relative;
@@ -519,7 +519,7 @@ async function confirmChange(moveFiles: boolean) {
 
 .confirm-body {
   padding: 1rem;
-  background: #1a1a1a;
+  background: #202020;
   border-radius: 6px;
   border: 1px solid #444;
 }
@@ -565,7 +565,7 @@ async function confirmChange(moveFiles: boolean) {
   flex-shrink: 0;
   -webkit-appearance: none;
   appearance: none;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 2px solid #555;
   border-radius: 6px;
   position: relative;
@@ -643,7 +643,7 @@ async function confirmChange(moveFiles: boolean) {
   padding: 0.75rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: white;
   font-size: 1rem;
   width: 100%;
@@ -652,8 +652,8 @@ async function confirmChange(moveFiles: boolean) {
 
 .form-input:focus {
   outline: none;
-  border-color: #2196f3;
-  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.1);
+  border-color: #5d9cec;
+  box-shadow: 0 0 0 3px rgba(93, 156, 236, 0.1);
 }
 
 .path-input-row {

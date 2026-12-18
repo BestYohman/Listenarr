@@ -152,7 +152,7 @@ h3 {
   padding: 0.9rem 0.85rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
   font-size: 0.95rem;
 }
@@ -163,7 +163,7 @@ h3 {
   padding: 0.9rem 0.85rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
   font-size: 0.95rem;
 }

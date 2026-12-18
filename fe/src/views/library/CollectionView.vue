@@ -244,6 +244,7 @@
         <button class="toolbar-btn" @click="toggleViewMode" title="Toggle view">
           <PhGridFour v-if="viewMode === 'list'" />
           <PhList v-else />
+          View
         </button>
         <button
           class="toolbar-btn"
@@ -253,6 +254,7 @@
           title="Toggle item details"
         >
           <PhInfo />
+          Details
         </button>
         <span class="count-badge" v-if="audiobooks.length > 0">
           {{ audiobooks.length }} book{{ audiobooks.length !== 1 ? 's' : '' }}
@@ -2505,7 +2507,7 @@ defineExpose({
 
 <style scoped>
 .collection-view {
-  background-color: #1a1a1a;
+  background-color: #202020;
   min-height: calc(100vh - 120px);
 }
 
@@ -2600,19 +2602,19 @@ defineExpose({
 }
 
 .toolbar-btn.active {
-  background-color: #2196f3;
-  border-color: #2196f3;
+  background-color: #5d9cec;
+  border-color: #5d9cec;
   color: #fff;
 }
 
 .toolbar-btn.edit-btn {
-  background-color: #2196f3;
-  border-color: #1976d2;
+  background-color: #5d9cec;
+  border-color: #3483e7;
   color: #fff;
 }
 
 .toolbar-btn.edit-btn:hover {
-  background-color: #1976d2;
+  background-color: #3483e7;
 }
 
 .toolbar-btn.delete-btn {
@@ -2627,7 +2629,7 @@ defineExpose({
 
 /* Accessibility: strong focus ring for keyboard users */
 .toolbar-btn:focus-visible {
-  outline: 3px solid rgba(33, 150, 243, 0.18);
+  outline: 3px solid rgba(93, 156, 236, 0.18);
   outline-offset: 2px;
 }
 
@@ -3179,19 +3181,19 @@ defineExpose({
 }
 
 .toolbar-btn.active {
-  background-color: #2196f3;
-  border-color: #2196f3;
+  background-color: #5d9cec;
+  border-color: #5d9cec;
   color: #fff;
 }
 
 .toolbar-btn.edit-btn {
-  background-color: #2196f3;
-  border-color: #1976d2;
+  background-color: #5d9cec;
+  border-color: #3483e7;
   color: #fff;
 }
 
 .toolbar-btn.edit-btn:hover {
-  background-color: #1976d2;
+  background-color: #3483e7;
 }
 
 .toolbar-btn.delete-btn {
@@ -3206,7 +3208,7 @@ defineExpose({
 
 /* Accessibility: strong focus ring for keyboard users */
 .toolbar-btn:focus-visible {
-  outline: 3px solid rgba(33, 150, 243, 0.18);
+  outline: 3px solid rgba(93, 156, 236, 0.18);
   outline-offset: 2px;
 }
 

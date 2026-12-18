@@ -495,8 +495,8 @@ const sourceLabel = computed((): string => {
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
-  background-color: var(--color-series-bg, rgba(33, 150, 243, 0.1));
-  color: var(--color-series-text, #2196f3);
+  background-color: var(--color-series-bg, rgba(93, 156, 236, 0.1));
+  color: var(--color-series-text, #5d9cec);
   border-radius: 12px;
   font-size: 11px;
   font-weight: 500;
@@ -545,14 +545,14 @@ const sourceLabel = computed((): string => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--color-link, #2196f3);
+  color: var(--color-link, #5d9cec);
   text-decoration: none;
   transition: color 0.2s ease;
 }
 
 .metadata-source-link:hover,
 .source-link:hover {
-  color: var(--color-link-hover, #1976d2);
+  color: var(--color-link-hover, #3483e7);
   text-decoration: underline;
 }
 
@@ -605,14 +605,14 @@ const sourceLabel = computed((): string => {
 }
 
 .btn-primary {
-  background-color: var(--color-primary, #2196f3);
+  background-color: var(--color-primary, #5d9cec);
   color: white;
-  border-color: var(--color-primary, #2196f3);
+  border-color: var(--color-primary, #5d9cec);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background-color: var(--color-primary-hover, #1976d2);
-  border-color: var(--color-primary-hover, #1976d2);
+  background-color: var(--color-primary-hover, #3483e7);
+  border-color: var(--color-primary-hover, #3483e7);
 }
 
 .btn-success {

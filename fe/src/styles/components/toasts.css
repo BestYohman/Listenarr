@@ -56,7 +56,7 @@
 
 /* Strong, visible variants using semantic variables (falls back to hard-coded colors) */
 .global-toast .toast-info {
-  background-color: var(--toast-info-bg, #1976d2) !important;
+  background-color: var(--toast-info-bg, #3483e7) !important;
   border-left: 4px solid var(--toast-info-accent, #125ea8) !important;
   color: var(--toast-info-color, #ffffff) !important;
   box-shadow: 0 10px 30px rgba(25, 118, 210, 0.12);

@@ -106,7 +106,7 @@
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.6rem 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   cursor: pointer;
@@ -123,7 +123,7 @@
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.6rem 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   cursor: pointer;
@@ -784,7 +784,7 @@
   font-size: 0.95rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
   transition: all 0.2s;
 }
@@ -887,7 +887,7 @@
 
 /* Make the inline browser input visually match modal inputs */
 .modal-content .folder-browser .browser-input {
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   color: #fff;
   padding: 0.75rem;

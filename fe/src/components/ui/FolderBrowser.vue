@@ -491,7 +491,7 @@ watch(
 .browser-input {
   flex: 1;
   padding: 0.6rem 0.75rem;
-  background: #1a1a1a; /* match modal form inputs */
+  background: #202020; /* match modal form inputs */
   border: 1px solid #444;
   border-radius: 6px;
   color: #eef2f8;
@@ -613,7 +613,7 @@ watch(
 .spinner-icon {
   width: 24px;
   height: 24px;
-  color: #2196f3;
+  color: #5d9cec;
   animation: pulse 2s ease-in-out infinite;
 }
 .spinner-ring {
@@ -621,7 +621,7 @@ watch(
   width: 100%;
   height: 100%;
   border: 3px solid #333;
-  border-top: 3px solid #2196f3;
+  border-top: 3px solid #5d9cec;
   border-radius: 50%;
   animation: spin 1.5s linear infinite;
 }

@@ -70,10 +70,10 @@ public class IndexerSearchWorkflow
         var problems = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var searchTasks = indexers.Select(async indexer =>
         {
-            if (IndexerRests.RestingUntil(indexer.Id) is { } until)
+            if (IndexerRests.RestingUntil(indexer.Id) is { } restingUntil)
             {
-                _logger.LogInformation("Skipping indexer {Name}: it asked to slow down, resting until {Until:u}", indexer.Name, until);
-                problems.Enqueue($"{indexer.Name} asked Listenarr to slow down, so it is skipped until {until.ToLocalTime():t}.");
+                _logger.LogInformation("Skipping indexer {Name}: it asked to slow down, resting until {Until:u}", indexer.Name, restingUntil);
+                problems.Enqueue($"{indexer.Name} asked Listenarr to slow down, so it is skipped until {restingUntil.ToLocalTime():t}.");
                 return new List<IndexerSearchResult>();
             }
 
@@ -102,8 +102,8 @@ public class IndexerSearchWorkflow
                 var message = problem.Message;
                 if (problem.AskedToSlowDown)
                 {
-                    var until = IndexerRests.Rest(indexer.Id, problem.RetryAfter);
-                    message = $"{message} Listenarr will leave it alone until {until.ToLocalTime():t}.";
+                    var restUntil = IndexerRests.Rest(indexer.Id, problem.RetryAfter);
+                    message = $"{message} Listenarr will leave it alone until {restUntil.ToLocalTime():t}.";
                 }
 
                 _logger.LogWarning("Could not search indexer {Name}: {Problem}", indexer.Name, message);

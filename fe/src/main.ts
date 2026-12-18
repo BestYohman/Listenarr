@@ -16,6 +16,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+// Roboto, the font Sonarr and Radarr use
+import '@fontsource/roboto/400.css'
+import '@fontsource/roboto/500.css'
+import '@fontsource/roboto/700.css'
 import './assets/main.css'
 // Global toast styles are now included in main.css
 // Global app styles (shared utilities and component fragments)

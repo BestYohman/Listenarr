@@ -66,7 +66,7 @@ h3 {
   font-size: 1rem;
 }
 .info-inline:hover {
-  background: rgba(33, 150, 243, 0.1);
+  background: rgba(93, 156, 236, 0.1);
 }
 
 .form-group input[type='text'],
@@ -75,7 +75,7 @@ h3 {
   padding: 0.9rem 0.85rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
 }
 

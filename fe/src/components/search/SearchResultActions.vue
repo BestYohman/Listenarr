@@ -74,12 +74,12 @@ defineEmits<{
 }
 
 .btn-primary {
-  background: var(--color-primary, #2196f3);
+  background: var(--color-primary, #5d9cec);
   color: white;
 }
 
 .btn-primary:not(:disabled):hover {
-  background: var(--color-primary-dark, #1976d2);
+  background: var(--color-primary-dark, #3483e7);
 }
 
 .btn-primary:not(:disabled):active {

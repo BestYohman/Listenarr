@@ -477,8 +477,8 @@ function onClose() {
     color 0.15s;
 }
 .group-toggle.active {
-  background: rgba(33, 150, 243, 0.12);
-  border-color: rgba(33, 150, 243, 0.24);
+  background: rgba(93, 156, 236, 0.12);
+  border-color: rgba(93, 156, 236, 0.24);
   color: #4dabf7;
 }
 .group-toggle.end {

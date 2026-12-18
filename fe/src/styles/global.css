@@ -12,7 +12,7 @@
   align-items: flex-start; /* align checkbox to the top of stacked text */
   gap: 0.75rem;
   padding: 0.9rem 1rem; /* slightly reduce vertical padding for tighter spacing */
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   cursor: pointer;

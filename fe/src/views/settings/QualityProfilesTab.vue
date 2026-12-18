@@ -766,7 +766,7 @@ defineExpose({
 }
 
 .status-badge.default {
-  background: rgba(33, 150, 243, 0.15);
+  background: rgba(93, 156, 236, 0.15);
   color: var(--primary-color);
 }
 
@@ -853,12 +853,12 @@ defineExpose({
   align-items: center;
   gap: 0.35rem;
   padding: 0.4rem 0.75rem;
-  background: rgba(33, 150, 243, 0.15);
+  background: rgba(93, 156, 236, 0.15);
   color: var(--primary-color);
   border-radius: 6px;
   font-size: 0.85rem;
   font-weight: 500;
-  border: 1px solid rgba(33, 150, 243, 0.3);
+  border: 1px solid rgba(93, 156, 236, 0.3);
 }
 
 .quality-badge.is-cutoff {
@@ -967,9 +967,9 @@ defineExpose({
 }
 
 .word-tag.positive {
-  background: rgba(33, 150, 243, 0.15);
+  background: rgba(93, 156, 236, 0.15);
   color: var(--primary-color);
-  border: 1px solid rgba(33, 150, 243, 0.3);
+  border: 1px solid rgba(93, 156, 236, 0.3);
 }
 
 .word-tag.required {

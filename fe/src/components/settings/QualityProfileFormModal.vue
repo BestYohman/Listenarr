@@ -1474,7 +1474,7 @@ const handleSubmit = () => {
 .form-group select {
   width: 100%;
   padding: 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;
@@ -1511,7 +1511,7 @@ const handleSubmit = () => {
   flex-shrink: 0;
   -webkit-appearance: none;
   appearance: none;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 2px solid #555;
   border-radius: 6px;
   position: relative;
@@ -1599,7 +1599,7 @@ const handleSubmit = () => {
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 2px solid #444;
   border-radius: 6px;
   cursor: pointer;
@@ -1652,7 +1652,7 @@ const handleSubmit = () => {
 }
 
 .quality-group {
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   overflow: hidden;
@@ -1687,7 +1687,7 @@ const handleSubmit = () => {
   font-size: 0.95rem;
   font-weight: 600;
   padding: 0.25rem 0.5rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid var(--brand-500);
   border-radius: 4px;
   color: #fff;
@@ -1698,7 +1698,7 @@ const handleSubmit = () => {
 .group-name-input:focus {
   outline: none;
   border-color: var(--brand-500);
-  box-shadow: 0 0 0 2px rgba(33, 150, 243, 0.2);
+  box-shadow: 0 0 0 2px rgba(93, 156, 236, 0.2);
 }
 
 .edit-group-btn {
@@ -1735,7 +1735,7 @@ const handleSubmit = () => {
   border-bottom: 1px solid #2a2a2a;
   cursor: move;
   transition: all 0.2s;
-  background-color: #1a1a1a;
+  background-color: #202020;
 }
 
 .quality-item:last-child {
@@ -1788,7 +1788,7 @@ const handleSubmit = () => {
 .cutoff-selection select {
   width: 100%;
   padding: 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;
@@ -1959,7 +1959,7 @@ const handleSubmit = () => {
 .tag-input input {
   flex: 1;
   padding: 0.6rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;

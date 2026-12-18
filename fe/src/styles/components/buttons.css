@@ -273,7 +273,7 @@
 .nav-btn.icon-button.warning {
   background-color: var(--warning-500) !important;
   border-color: var(--warning-600) !important;
-  color: #1a1a1a !important;
+  color: #202020 !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important;
 }
 .nav-btn.icon-button.warning:hover:not(:disabled) {
@@ -283,7 +283,7 @@
 }
 .nav-btn.icon-button.warning svg,
 .nav-btn.icon-button.warning svg * {
-  color: #1a1a1a !important;
+  color: #202020 !important;
   fill: currentColor !important;
   stroke: currentColor !important;
 }

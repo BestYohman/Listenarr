@@ -64,7 +64,7 @@ defineProps({
 }
 
 .config-card.active {
-  border-color: var(--brand-500, #2196f3);
+  border-color: var(--brand-500, #5d9cec);
   background: rgba(var(--brand-rgb, 33, 150, 243), 0.05);
 }
 

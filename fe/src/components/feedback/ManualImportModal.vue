@@ -954,7 +954,7 @@ const getItemIssues = (item: PreviewItem): string[] => {
 .form-input {
   width: 100%;
   padding: 0.5rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;
@@ -1052,7 +1052,7 @@ const getItemIssues = (item: PreviewItem): string[] => {
 .match-content select {
   width: 100%;
   padding: 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;
@@ -1116,7 +1116,7 @@ const getItemIssues = (item: PreviewItem): string[] => {
 }
 
 .table-row.active {
-  background: linear-gradient(90deg, rgba(33, 150, 243, 0.06), rgba(33, 150, 243, 0.02));
+  background: linear-gradient(90deg, rgba(93, 156, 236, 0.06), rgba(93, 156, 236, 0.02));
   border-left: 4px solid var(--brand-500);
 }
 

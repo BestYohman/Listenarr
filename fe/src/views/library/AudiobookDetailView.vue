@@ -2050,7 +2050,7 @@ function formatDate(dateString?: string): string {
 .audiobook-detail {
   --detail-top-nav-height: 60px;
   min-height: 100vh;
-  background-color: #1a1a1a;
+  background-color: #202020;
   padding-top: var(--detail-top-nav-height);
   /* Add padding to account for fixed local nav */
 }
@@ -3454,7 +3454,7 @@ a.identifier-link:hover {
   justify-content: center;
   min-height: 100vh;
   color: #ccc;
-  background-color: #1a1a1a;
+  background-color: #202020;
 }
 
 .loading-container i,

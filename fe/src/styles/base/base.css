@@ -42,8 +42,8 @@
   --brand-200: #90caf9;
   --brand-300: #64b5f6;
   --brand-400: #42a5f5;
-  --brand-500: #2196f3; /* Listenarr primary */
-  --brand-600: #1976d2;
+  --brand-500: #5d9cec; /* Listenarr primary */
+  --brand-600: #3483e7;
   --brand-700: #0d47a1;
   --brand-focus: var(--brand-600);
   --brand-rgb: 33, 150, 243; /* for rgba usages */
@@ -81,7 +81,7 @@
 
   /* Semantic Backgrounds */
   --bg-primary: #0f0f0f;
-  --bg-secondary: #1a1a1a;
+  --bg-secondary: #202020;
   --bg-tertiary: #2a2a2a;
   --bg-surface: #3a3a3a;
 
@@ -124,7 +124,7 @@
   --transition-slow: 0.3s ease;
 
   /* Toast semantic color variables (can be overridden by theming) */
-  --toast-info-bg: var(--brand-600, #1976d2);
+  --toast-info-bg: var(--brand-600, #3483e7);
   --toast-info-accent: var(--brand-700, #125ea8);
 
   --toast-success-bg: #28a745;
@@ -153,7 +153,7 @@
   --focus-ring: 0 0 0 3px rgba(var(--brand-rgb), 0.12);
 
   /* Material 3 (M3) color system tokens (light theme) */
-  --md-sys-color-primary: #1976d2; /* uses brand-600 */
+  --md-sys-color-primary: #3483e7; /* uses brand-600 */
   --md-sys-color-on-primary: #ffffff;
   --md-sys-color-primary-container: #dbe9ff;
   --md-sys-color-on-primary-container: #001b33;
@@ -194,7 +194,7 @@
      // generate-tonal-palettes.js
      const { tonalPaletteFromHex } = require('@material/material-color-utilities').palettes;
      const fs = require('fs');
-     const brand = '#2196f3';
+     const brand = '#5d9cec';
      const palette = tonalPaletteFromHex(brand).asList();
      // palette[40] ... map to tokens (see M3 spec)
      fs.writeFileSync('m3-palette.json', JSON.stringify(palette, null, 2));
@@ -217,7 +217,7 @@
 
     /* Dark mode overrides for aliases */
     --text-muted: rgba(255, 255, 255, 0.64);
-    --selected-bg: rgba(33, 150, 243, 0.12);
+    --selected-bg: rgba(93, 156, 236, 0.12);
     --button-hover-bg: rgba(255, 255, 255, 0.03);
 
     /* Material 3 (M3) color system tokens (dark theme) */

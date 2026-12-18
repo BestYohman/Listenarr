@@ -296,7 +296,7 @@ async function handleImport() {
 .import-footer {
   position: sticky;
   bottom: 0;
-  background: #1a1a1a;
+  background: #202020;
   border-top: 1px solid #333;
   padding: 0.75rem 1.5rem;
   display: flex;

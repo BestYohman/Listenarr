@@ -23,6 +23,7 @@
         <button class="toolbar-btn" @click="toggleViewMode" title="Toggle view">
           <PhGridFour v-if="viewMode === 'list'" />
           <PhList v-else />
+          View
         </button>
         <button
           class="toolbar-btn"
@@ -32,6 +33,7 @@
           title="Toggle item details"
         >
           <PhInfo />
+          Details
         </button>
         <span
           v-if="
@@ -2607,7 +2609,7 @@ defineExpose({
 .audiobooks-view {
   --audiobooks-toolbar-height: 60px;
   --audiobooks-toolbar-offset: var(--audiobooks-toolbar-height);
-  background-color: #1a1a1a;
+  background-color: #202020;
   margin-top: var(--audiobooks-toolbar-offset); /* Space for fixed local toolbar */
   min-height: calc(100dvh - var(--app-top-offset, 60px) - var(--audiobooks-toolbar-offset));
   --legend-height: 44px;
@@ -2724,20 +2726,20 @@ defineExpose({
 }
 
 .toolbar-btn.edit-btn {
-  background-color: #2196f3;
-  border-color: #1976d2;
+  background-color: #5d9cec;
+  border-color: #3483e7;
   color: #fff;
 }
 
 .toolbar-btn.edit-btn:hover {
-  background-color: #1976d2;
+  background-color: #3483e7;
 }
 
 /* Orange, like the problems Repair fixes; dark text stays readable on it */
 .toolbar-btn.repair-btn {
   background-color: var(--warning-500);
   border-color: var(--warning-600);
-  color: #1a1a1a;
+  color: #202020;
 }
 
 .toolbar-btn.repair-btn:hover {
@@ -2756,7 +2758,7 @@ defineExpose({
 
 /* Accessibility: strong focus ring for keyboard users */
 .toolbar-btn:focus-visible {
-  outline: 3px solid rgba(33, 150, 243, 0.18);
+  outline: 3px solid rgba(93, 156, 236, 0.18);
   outline-offset: 2px;
 }
 
@@ -2984,7 +2986,7 @@ defineExpose({
 }
 
 .menu-item.active {
-  background-color: rgba(33, 150, 243, 0.1);
+  background-color: rgba(93, 156, 236, 0.1);
   color: #fff;
 }
 
@@ -3230,7 +3232,7 @@ defineExpose({
   align-items: center;
   gap: 10px 16px;
   padding: 10px 20px;
-  background: linear-gradient(180deg, rgba(26, 26, 26, 0.6) 0%, #1a1a1a 40%);
+  background: linear-gradient(180deg, rgba(26, 26, 26, 0.6) 0%, #202020 40%);
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   z-index: 200;
   color: #bfcad6;

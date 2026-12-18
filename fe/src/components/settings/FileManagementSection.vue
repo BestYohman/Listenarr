@@ -378,7 +378,7 @@ h3 {
 
 h3 svg {
   color: var(--brand-500);
-  filter: drop-shadow(0 0 8px rgba(33, 150, 243, 0.3));
+  filter: drop-shadow(0 0 8px rgba(93, 156, 236, 0.3));
 }
 
 .form-body {
@@ -395,7 +395,7 @@ h3 svg {
   padding: 0.9rem 0.85rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
   font-size: 0.95rem;
   font-family: inherit;
@@ -462,7 +462,7 @@ h3 svg {
   padding: 0.9rem 0.85rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
   font-size: 0.95rem;
   transition: all 0.12s;
@@ -480,7 +480,7 @@ h3 svg {
 
 .help-button {
   padding: 0.6rem 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #adb5bd;
@@ -509,7 +509,7 @@ h3 svg {
   padding: 0.9rem 0.85rem;
   border: 1px solid #444;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
   font-size: 0.95rem;
   transition: all 0.12s;
@@ -596,7 +596,7 @@ h3 svg {
 }
 
 .pattern-help li code {
-  background-color: #1a1a1a;
+  background-color: #202020;
   padding: 0.2rem 0.4rem;
   border-radius: 3px;
   color: #4dd0e1;
@@ -610,7 +610,7 @@ h3 svg {
 }
 
 .pattern-help p code {
-  background-color: #1a1a1a;
+  background-color: #202020;
   padding: 0.2rem 0.4rem;
   border-radius: 3px;
   color: #4dd0e1;
@@ -619,7 +619,7 @@ h3 svg {
 .pattern-help .example {
   margin-top: 1.5rem;
   padding: 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border-left: 3px solid var(--brand-500);
   border-radius: 4px;
 }
@@ -635,7 +635,7 @@ h3 svg {
 .pattern-preview {
   margin-top: 0.75rem;
   padding: 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border-left: 3px solid var(--brand-500);
   border-radius: 4px;
   font-size: 0.9rem;

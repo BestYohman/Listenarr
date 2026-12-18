@@ -1427,7 +1427,7 @@ onMounted(async () => {
   position: relative;
   top: var(--settings-toolbar-height);
   padding: 2rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
 }
 
 .settings-header {
@@ -2199,7 +2199,7 @@ onMounted(async () => {
 .form-group select {
   width: 100%;
   padding: 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;
@@ -2215,7 +2215,7 @@ onMounted(async () => {
 .form-group input:-webkit-autofill,
 .form-group input:-webkit-autofill:hover,
 .form-group input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px #1a1a1a inset !important;
+  -webkit-box-shadow: 0 0 0 1000px #202020 inset !important;
   -webkit-text-fill-color: #fff !important;
   border: 1px solid #444 !important;
 }
@@ -2526,7 +2526,7 @@ onMounted(async () => {
 
 .input-group-input {
   flex: 1;
-  background: #1a1a1a !important;
+  background: #202020 !important;
   color: #adb5bd;
   padding: 0.75rem 1rem;
   border: none !important;
@@ -2536,7 +2536,7 @@ onMounted(async () => {
 
 .input-group-input:focus {
   outline: none;
-  background: #1a1a1a !important;
+  background: #202020 !important;
   box-shadow: none !important;
 }
 
@@ -2675,9 +2675,9 @@ onMounted(async () => {
 }
 
 .indexer-type.usenet {
-  background-color: rgba(33, 150, 243, 0.15);
+  background-color: rgba(93, 156, 236, 0.15);
   color: #4dabf7;
-  border: 1px solid rgba(33, 150, 243, 0.3);
+  border: 1px solid rgba(93, 156, 236, 0.3);
 }
 
 .indexer-type.ddl {

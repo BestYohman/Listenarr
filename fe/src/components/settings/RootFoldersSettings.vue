@@ -1048,7 +1048,7 @@ defineExpose({
 }
 
 .folder-path code {
-  background: #1a1a1a;
+  background: #202020;
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
   font-family: monospace;

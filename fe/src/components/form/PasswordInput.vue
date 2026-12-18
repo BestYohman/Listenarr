@@ -75,7 +75,7 @@ function onInput(e: Event) {
   padding-right: 3rem; /* Make room for the eye icon */
   border: 1px solid #3a3a3a;
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: white;
   font-size: 1rem;
   width: 100%;

@@ -80,7 +80,7 @@ defineProps<{
   font-family: 'Courier New', monospace;
   padding: 0.65rem 0.75rem;
   border-radius: 6px;
-  background: #1a1a1a;
+  background: #202020;
   border: 1px solid #333;
 }
 

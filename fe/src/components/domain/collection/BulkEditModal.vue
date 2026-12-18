@@ -565,7 +565,7 @@ function close() {
 
 .result-item {
   padding: 0.75rem;
-  background: #1a1a1a;
+  background: #202020;
   border: 1px solid #2e2e2e;
   border-radius: 6px;
 }

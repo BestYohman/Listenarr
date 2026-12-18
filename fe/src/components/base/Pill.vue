@@ -111,9 +111,9 @@ withDefaults(defineProps<Props>(), {
 
 /* Primary variant (brand color) */
 .pill-primary {
-  background-color: rgba(33, 150, 243, 0.15);
-  color: #2196f3;
-  border-color: rgba(33, 150, 243, 0.3);
+  background-color: rgba(93, 156, 236, 0.15);
+  color: #5d9cec;
+  border-color: rgba(93, 156, 236, 0.3);
 }
 
 /* Success variant */

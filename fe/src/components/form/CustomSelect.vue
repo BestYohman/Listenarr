@@ -179,7 +179,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   color: #fff;
 }
 .select-item.active {
-  background-color: rgba(33, 150, 243, 0.1);
+  background-color: rgba(93, 156, 236, 0.1);
   color: #fff;
 }
 
@@ -193,7 +193,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  color: #2196f3;
+  color: #5d9cec;
   margin-left: 8px;
 }
 </style>

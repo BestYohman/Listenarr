@@ -286,7 +286,7 @@ defineExpose({
 }
 
 .info-inline:hover {
-  background: rgba(33, 150, 243, 0.1);
+  background: rgba(93, 156, 236, 0.1);
 }
 /* Form input, label and help styles have been moved into their respective component-scoped styles to reduce global coupling */
 

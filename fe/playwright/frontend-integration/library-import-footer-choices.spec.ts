@@ -38,7 +38,7 @@ test.describe('Library Import footer choices (API-stubbed)', () => {
     await page.locator('a.nav-item', { hasText: 'Audiobooks' }).click()
     await expect(page).toHaveURL(/\/audiobooks/)
     await expect(action).toHaveCount(0)
-    await page.locator('a.nav-item', { hasText: 'Library Import' }).click()
+    await page.locator('a.nav-subitem', { hasText: 'Library Import' }).click()
     await expect(page).toHaveURL(/\/library-import/)
 
     await expect(action).toHaveValue('move')
@@ -61,7 +61,7 @@ test.describe('Library Import footer choices (API-stubbed)', () => {
     await page.locator('a.nav-item', { hasText: 'Audiobooks' }).click()
     await expect(page).toHaveURL(/\/audiobooks/)
     await expect(profile).toHaveCount(0)
-    await page.locator('a.nav-item', { hasText: 'Library Import' }).click()
+    await page.locator('a.nav-subitem', { hasText: 'Library Import' }).click()
     await expect(page).toHaveURL(/\/library-import/)
 
     await expect(profile).toHaveValue('2')
@@ -80,7 +80,7 @@ test.describe('Library Import footer choices (API-stubbed)', () => {
     await page.locator('a.nav-item', { hasText: 'Audiobooks' }).click()
     await expect(page).toHaveURL(/\/audiobooks/)
     await expect(monitor).toHaveCount(0)
-    await page.locator('a.nav-item', { hasText: 'Library Import' }).click()
+    await page.locator('a.nav-subitem', { hasText: 'Library Import' }).click()
     await expect(page).toHaveURL(/\/library-import/)
 
     await expect(monitor).toHaveValue('all')

@@ -1174,7 +1174,7 @@ defineExpose({ openWebhookForm })
   padding: 0.75rem;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: #fff;
   font-size: 0.95rem;
   transition: border-color 0.2s;

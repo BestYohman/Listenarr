@@ -47,7 +47,7 @@
   --overlay-light: rgba(255, 255, 255, 0.04);
   --overlay-lighter: rgba(255, 255, 255, 0.1);
   --overlay-medium: rgba(255, 255, 255, 0.15);
-  --overlay-focus: rgba(33, 150, 243, 0.2);
+  --overlay-focus: rgba(93, 156, 236, 0.2);
 }
 
 /* ===== BUTTON COMPONENTS ===== */
@@ -251,7 +251,7 @@ button:disabled {
 }
 
 .search-btn:hover:not(:disabled) {
-  background: #1976d2;
+  background: #3483e7;
   box-shadow: 0 6px 24px rgba(30, 136, 229, 0.4);
   transform: translateY(-2px);
 }
@@ -325,22 +325,22 @@ button:disabled {
   font-size: 0.8rem;
   font-weight: 500;
   white-space: nowrap;
-  background: rgba(33, 150, 243, 0.15);
+  background: rgba(93, 156, 236, 0.15);
   color: #b3e5fc;
-  border: 1px solid rgba(33, 150, 243, 0.3);
+  border: 1px solid rgba(93, 156, 236, 0.3);
   transition: all var(--transition-fast);
 }
 
 .badge:hover {
-  background: rgba(33, 150, 243, 0.25);
-  border-color: rgba(33, 150, 243, 0.5);
+  background: rgba(93, 156, 236, 0.25);
+  border-color: rgba(93, 156, 236, 0.5);
 }
 
 /* Badge variants by type/status */
 .badge-primary {
-  background: rgba(33, 150, 243, 0.15);
+  background: rgba(93, 156, 236, 0.15);
   color: #b3e5fc;
-  border-color: rgba(33, 150, 243, 0.3);
+  border-color: rgba(93, 156, 236, 0.3);
 }
 
 .badge-success {
@@ -362,9 +362,9 @@ button:disabled {
 }
 
 .badge-info {
-  background: rgba(33, 150, 243, 0.15);
+  background: rgba(93, 156, 236, 0.15);
   color: #b3e5fc;
-  border-color: rgba(33, 150, 243, 0.3);
+  border-color: rgba(93, 156, 236, 0.3);
 }
 
 .badge-metadata {
@@ -382,7 +382,7 @@ button:disabled {
   width: 100%;
   height: var(--control-height);
   padding: var(--control-padding-y) var(--control-padding-x);
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: white;
   border: 1px solid #444;
   border-radius: var(--border-radius-md);
@@ -427,7 +427,7 @@ select.form-input {
 }
 
 select.form-input option {
-  background-color: #1a1a1a;
+  background-color: #202020;
   color: white;
   padding: 0.5rem;
 }
@@ -442,7 +442,7 @@ select.form-input:focus {
   box-shadow: 0 0 0 3px rgba(var(--brand-rgb), 0.1);
   /* Opaque, unlike a focused text field: the browser draws the open list with this background,
      and a see-through one turns it nearly white */
-  background-color: #1a1a1a;
+  background-color: #202020;
 }
 
 /* Form group layout */

@@ -459,7 +459,7 @@ watch(
   flex: 1 1 auto;
   min-width: 0;
   padding: 0.5rem 0.75rem;
-  background: #1a1a1a;
+  background: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;
@@ -468,8 +468,8 @@ watch(
 
 .destination-row .relative-input:focus {
   outline: none;
-  border-color: #2196f3;
-  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.06);
+  border-color: #5d9cec;
+  box-shadow: 0 0 0 3px rgba(93, 156, 236, 0.06);
 }
 
 .destination-actions {
@@ -667,7 +667,7 @@ watch(
 .profile-select {
   width: 100%;
   padding: 0.75rem;
-  background-color: #1a1a1a;
+  background-color: #202020;
   border: 1px solid #444;
   border-radius: 6px;
   color: #fff;

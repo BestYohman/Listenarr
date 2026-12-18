@@ -67,7 +67,7 @@ const statusLabel = statusLabelMap[props.status as StatusType] || props.status
 }
 
 .status-active {
-  background: var(--brand-500, #2196f3);
+  background: var(--brand-500, #5d9cec);
   color: #fff;
 }
 

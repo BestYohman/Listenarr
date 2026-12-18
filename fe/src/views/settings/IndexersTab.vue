@@ -914,7 +914,7 @@ defineExpose({ openAddIndexer, openProwlarrImport: openProwlarrModal })
 }
 
 .add-button:hover {
-  background: #1976d2;
+  background: #3483e7;
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(30, 136, 229, 0.4);
 }
@@ -966,7 +966,7 @@ defineExpose({ openAddIndexer, openProwlarrImport: openProwlarrModal })
 }
 
 .add-button-large:hover {
-  background: #1976d2;
+  background: #3483e7;
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(30, 136, 229, 0.4);
 }
@@ -1031,9 +1031,9 @@ defineExpose({ openAddIndexer, openProwlarrImport: openProwlarrModal })
 }
 
 .indexer-type.usenet {
-  background-color: rgba(33, 150, 243, 0.15);
+  background-color: rgba(93, 156, 236, 0.15);
   color: #4dabf7;
-  border: 1px solid rgba(33, 150, 243, 0.3);
+  border: 1px solid rgba(93, 156, 236, 0.3);
 }
 
 .indexer-type.ddl {

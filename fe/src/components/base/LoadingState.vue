@@ -66,7 +66,7 @@ defineProps({
 
 .spinner :deep(svg) {
   animation: spin 1s linear infinite;
-  color: var(--brand-500, #2196f3);
+  color: var(--brand-500, #5d9cec);
 }
 
 .loading-message {

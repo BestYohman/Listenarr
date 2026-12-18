@@ -399,8 +399,8 @@ onMounted(async () => {
 }
 
 .filter[aria-pressed='true'] {
-  border-color: #1976d2;
-  background-color: #1976d2;
+  border-color: #3483e7;
+  background-color: #3483e7;
   color: #fff;
 }
 

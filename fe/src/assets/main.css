@@ -12,6 +12,9 @@
 /* Utility classes - Layout and spacing helpers */
 @import '../styles/utilities/utilities.css';
 
+/* Sonarr and Radarr's look, over everything above */
+@import '../styles/theme/sonarr.css';
+
 /* Global spinner animation for Phosphor Icons */
 .ph-spin {
   display: inline-block;

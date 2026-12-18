@@ -1323,7 +1323,7 @@ button.header-content {
 }
 
 .results-table tbody tr:hover {
-  background-color: rgba(33, 150, 243, 0.08);
+  background-color: rgba(93, 156, 236, 0.08);
   box-shadow: inset 2px 0 0 var(--brand-500);
 }
 
@@ -1591,7 +1591,7 @@ button.header-content {
 
 .result-row:hover .btn-icon {
   color: #ccc;
-  background-color: rgba(33, 150, 243, 0.2);
+  background-color: rgba(93, 156, 236, 0.2);
 }
 
 .btn-icon:hover:not(:disabled) {

@@ -1,0 +1,611 @@
+/*
+ * Listenarr - Audiobook Management System
+ * Copyright (C) 2024-2026 Listenarr Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The look of Sonarr and Radarr's dark theme, laid over the whole app. It is loaded last, and every rule starts
+ * with html:not(#_), which counts as an id, so it wins over the styles each page keeps for itself.
+ */
+
+:root:root {
+  --sonarr-blue: #35c5f4;
+  --sonarr-primary: #5d9cec;
+  --sonarr-primary-hover: #3483e7;
+  --sonarr-page: #202020;
+  --sonarr-bar: #2a2a2a;
+  --sonarr-active: #333333;
+  --sonarr-toolbar: #262626;
+  --sonarr-card: #333333;
+  --sonarr-card-shadow: #111111;
+  --sonarr-text: #cccccc;
+  --sonarr-bright: #e1e2e3;
+  --sonarr-help: #909293;
+  --sonarr-line: #444444;
+  --sonarr-input: #333333;
+  --sonarr-input-line: #555555;
+  --sonarr-focus: #66afe9;
+  --sonarr-success: #27c24c;
+  --sonarr-danger: #f05050;
+  --sonarr-warning: #ffa500;
+
+  --brand-50: #e8f1fd;
+  --brand-100: #c9ddf9;
+  --brand-200: #a3c5f5;
+  --brand-300: #7eaff0;
+  --brand-400: #6ea6ee;
+  --brand-500: var(--sonarr-primary);
+  --brand-600: var(--sonarr-primary-hover);
+  --brand-700: #1b72e2;
+  --brand-focus: var(--sonarr-focus);
+  --brand-rgb: 93, 156, 236;
+  --primary-color: var(--sonarr-primary);
+  --success-500: var(--sonarr-success);
+  --success-600: #1f9a3c;
+  --danger-500: var(--sonarr-danger);
+  --danger-600: #ee3939;
+  --warning-500: var(--sonarr-warning);
+  --warning-600: #e69500;
+  --info-500: var(--sonarr-primary);
+  --info-600: var(--sonarr-primary-hover);
+  --status-success: var(--sonarr-success);
+  --status-warning: var(--sonarr-warning);
+  --status-error: var(--sonarr-danger);
+  --status-progress: var(--sonarr-primary);
+  --bg-primary: var(--sonarr-page);
+  --bg-secondary: var(--sonarr-bar);
+  --bg-tertiary: var(--sonarr-card);
+  --bg-surface: #3a3a3a;
+  --text-primary: #ffffff;
+  --text-secondary: var(--sonarr-text);
+  --text-muted: var(--sonarr-help);
+  --color-background: var(--sonarr-page);
+  --color-text: var(--sonarr-text);
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+}
+
+body {
+  background: var(--sonarr-page);
+  color: var(--sonarr-text);
+  font-family: Roboto, 'open sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.52857143;
+}
+
+html:not(#_) #app,
+html:not(#_) button,
+html:not(#_) input,
+html:not(#_) select,
+html:not(#_) textarea {
+  font-family: Roboto, 'open sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+html:not(#_) a {
+  color: var(--sonarr-primary);
+}
+
+html:not(#_) a:hover {
+  color: var(--sonarr-primary-hover);
+}
+
+/* ---------- Header ---------- */
+
+html:not(#_) .top-nav {
+  background-color: var(--sonarr-bar);
+  border-bottom: 0;
+  padding: 0 20px 0 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+html:not(#_) .nav-brand {
+  width: 200px;
+  flex: 0 0 200px;
+  padding-left: 20px;
+}
+
+html:not(#_) .nav-brand h1 {
+  font-size: 20px;
+  font-weight: 400;
+  color: #fff;
+}
+
+html:not(#_) .nav-actions {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+html:not(#_) .top-nav .nav-btn {
+  color: var(--sonarr-bright);
+  border-radius: 0;
+}
+
+html:not(#_) .top-nav .nav-btn:hover {
+  background: transparent;
+  color: var(--sonarr-blue);
+}
+
+/* Sonarr keeps its search box open beside the logo: an icon, then a line to type on. */
+@media (min-width: 769px) {
+  html:not(#_) .top-nav .nav-search-inline {
+    margin-right: auto;
+    margin-left: 10px;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 0;
+  }
+
+  html:not(#_) .top-nav .search-input-inline,
+  html:not(#_) .top-nav .nav-search-inline.open .search-input-inline {
+    position: relative;
+    top: auto;
+    right: auto;
+    transform: none;
+    width: 250px;
+    max-width: 30vw;
+    opacity: 1;
+    pointer-events: auto;
+    padding: 2px 4px;
+    margin-left: 4px;
+    border: 0;
+    border-bottom: 1px solid #fff;
+    border-radius: 0;
+    background: transparent;
+    color: #fff;
+    font-size: 14px;
+    box-shadow: none;
+  }
+
+  html:not(#_) .top-nav .search-input-inline::placeholder {
+    color: #fff;
+    opacity: 0.6;
+  }
+
+  html:not(#_) .top-nav .search-input-inline:focus {
+    border-bottom-color: var(--sonarr-blue);
+    outline: none;
+  }
+
+  html:not(#_) .top-nav .nav-search-inline .nav-btn {
+    width: 30px;
+    pointer-events: none;
+  }
+
+  html:not(#_) .top-nav .search-results-inline {
+    left: 0;
+    right: auto;
+    top: 44px;
+    width: 360px;
+    background: var(--sonarr-bar);
+    border: 0;
+    border-radius: 4px;
+    box-shadow: 0 0 10px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* ---------- Sidebar ---------- */
+
+html:not(#_) .sidebar {
+  background-color: var(--sonarr-bar);
+  border-right: 0;
+}
+
+html:not(#_) .sidebar-nav {
+  padding: 0;
+}
+
+html:not(#_) .sidebar .nav-section {
+  margin-bottom: 0;
+}
+
+html:not(#_) .sidebar .nav-item {
+  padding: 12px 24px 12px 21px;
+  gap: 7px;
+  color: var(--sonarr-bright);
+  font-size: 14px;
+  border-left: 3px solid transparent;
+  transition: none;
+}
+
+html:not(#_) .sidebar .nav-item svg,
+html:not(#_) .sidebar .nav-item .ph {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  color: inherit;
+}
+
+html:not(#_) .sidebar .nav-item:hover {
+  background-color: transparent;
+  color: var(--sonarr-blue);
+}
+
+html:not(#_) .sidebar .nav-item.router-link-active,
+html:not(#_) .sidebar .nav-item.router-link-active svg,
+html:not(#_) .sidebar .nav-item.router-link-active .ph {
+  color: var(--sonarr-blue);
+}
+
+html:not(#_) .sidebar .nav-item.router-link-active {
+  background-color: var(--sonarr-active);
+  border-left-color: var(--sonarr-blue);
+}
+
+html:not(#_) .sidebar .nav-item.router-link-active::before {
+  display: none;
+}
+
+html:not(#_) .sidebar .nav-sub {
+  padding-left: 0;
+  margin-bottom: 0;
+}
+
+html:not(#_) .sidebar .nav-sub.open {
+  background-color: var(--sonarr-active);
+  border-left: 3px solid var(--sonarr-blue);
+  padding-bottom: 6px;
+}
+
+html:not(#_) .sidebar .nav-subitem {
+  border-left: 0;
+  padding: 5px 24px 5px 44px;
+  color: var(--sonarr-bright);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+html:not(#_) .sidebar .nav-subitem:hover,
+html:not(#_) .sidebar .nav-subitem.active,
+html:not(#_) .sidebar .nav-subitem.router-link-exact-active {
+  color: var(--sonarr-blue);
+  border-left: 0;
+  font-weight: 400;
+}
+
+html:not(#_) .sidebar .pill {
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  height: 18px;
+  background-color: var(--sonarr-primary);
+  color: #fff;
+}
+
+html:not(#_) .sidebar .pill.pill-error {
+  background-color: var(--sonarr-danger);
+}
+
+html:not(#_) .sidebar-footer {
+  background-color: var(--sonarr-bar);
+  border-top: 1px solid var(--sonarr-active);
+}
+
+/* ---------- Page ---------- */
+
+html:not(#_) .main-content {
+  background-color: var(--sonarr-page);
+}
+
+html:not(#_) h1,
+html:not(#_) h2,
+html:not(#_) h3,
+html:not(#_) h4 {
+  font-weight: 400;
+}
+
+/* ---------- Page toolbar: icons with a short label under each, as in Sonarr ---------- */
+
+@media (min-width: 1025px) {
+  html:not(#_) .toolbar {
+    background-color: var(--sonarr-toolbar);
+    border-bottom: 0;
+    padding: 0 20px;
+    min-height: 60px;
+    box-shadow: none;
+  }
+
+  html:not(#_) .toolbar .toolbar-left,
+  html:not(#_) .toolbar .toolbar-right,
+  html:not(#_) .toolbar .toolbar-filters {
+    gap: 0;
+  }
+
+  html:not(#_) .toolbar .toolbar-btn,
+  html:not(#_) .toolbar .filters-dropdown .trigger,
+  html:not(#_) .toolbar .custom-select .select-trigger {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 60px;
+    min-width: 60px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    color: var(--sonarr-bright);
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  /* These two show their label before their icon. */
+  html:not(#_) .toolbar .filters-dropdown .trigger,
+  html:not(#_) .toolbar .custom-select .select-trigger {
+    flex-direction: column-reverse;
+    width: auto;
+  }
+
+  html:not(#_) .toolbar .toolbar-btn svg,
+  html:not(#_) .toolbar .filters-dropdown .trigger svg,
+  html:not(#_) .toolbar .custom-select .select-trigger svg {
+    width: 21px;
+    height: 21px;
+    font-size: 21px;
+    margin: 0;
+  }
+
+  html:not(#_) .toolbar .toolbar-btn:hover,
+  html:not(#_) .toolbar .toolbar-btn.active,
+  html:not(#_) .toolbar .filters-dropdown .trigger:hover,
+  html:not(#_) .toolbar .filters-dropdown .trigger.active,
+  html:not(#_) .toolbar .custom-select .select-trigger:hover,
+  html:not(#_) .toolbar .custom-select .select-trigger.active {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    transform: none;
+    color: var(--sonarr-blue);
+  }
+
+  html:not(#_) .toolbar .toolbar-btn.edit-btn,
+  html:not(#_) .toolbar .toolbar-btn.repair-btn,
+  html:not(#_) .toolbar .toolbar-btn.delete-btn {
+    background: transparent;
+    border: 0;
+  }
+
+  html:not(#_) .toolbar .toolbar-btn.edit-btn {
+    color: var(--sonarr-bright);
+  }
+
+  html:not(#_) .toolbar .toolbar-btn.repair-btn {
+    color: var(--sonarr-warning);
+  }
+
+  html:not(#_) .toolbar .toolbar-btn.delete-btn {
+    color: var(--sonarr-danger);
+  }
+
+  /* The little arrow on a menu button; Sonarr's menu buttons have none. */
+  html:not(#_) .toolbar .group-btn > svg:last-child:not(:first-child) {
+    display: none;
+  }
+
+  html:not(#_) .toolbar .count-badge {
+    margin: 0 12px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--sonarr-help);
+    font-size: 13px;
+  }
+}
+
+/* ---------- Buttons ---------- */
+
+html:not(#_) .btn,
+html:not(#_) .modal-footer button,
+html:not(#_) .modal-actions button {
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 400;
+  box-shadow: none;
+  transform: none;
+}
+
+html:not(#_) .btn {
+  padding: 6px 16px;
+  border: 1px solid #393f45;
+  background-color: #333;
+  color: #eee;
+}
+
+html:not(#_) .btn:hover:not(:disabled) {
+  background-color: #444;
+  border-color: #5a6169;
+}
+
+html:not(#_) .btn.btn-primary,
+html:not(#_) .btn-primary {
+  background-color: var(--sonarr-primary);
+  border-color: #5899eb;
+  color: #fff;
+}
+
+html:not(#_) .btn.btn-primary:hover:not(:disabled),
+html:not(#_) .btn-primary:hover:not(:disabled) {
+  background-color: var(--sonarr-primary-hover);
+  border-color: #2c7de6;
+}
+
+html:not(#_) .btn.btn-danger,
+html:not(#_) .btn-danger {
+  background-color: var(--sonarr-danger);
+  border-color: #ee3939;
+  color: #fff;
+}
+
+html:not(#_) .btn.btn-danger:hover:not(:disabled),
+html:not(#_) .btn-danger:hover:not(:disabled) {
+  background-color: #ec2121;
+}
+
+html:not(#_) .btn-success {
+  background-color: var(--sonarr-success);
+  border-color: #25b848;
+  color: #fff;
+}
+
+/* ---------- Form fields ---------- */
+
+html:not(#_) input[type='text'],
+html:not(#_) input[type='search'],
+html:not(#_) input[type='number'],
+html:not(#_) input[type='password'],
+html:not(#_) input[type='url'],
+html:not(#_) input[type='email'],
+html:not(#_) input:not([type]),
+html:not(#_) select,
+html:not(#_) textarea {
+  background-color: var(--sonarr-input);
+  border: 1px solid var(--sonarr-input-line);
+  border-radius: 4px;
+  color: var(--sonarr-text);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.075);
+}
+
+html:not(#_) input[type='text']:focus,
+html:not(#_) input[type='search']:focus,
+html:not(#_) input[type='number']:focus,
+html:not(#_) input[type='password']:focus,
+html:not(#_) input[type='url']:focus,
+html:not(#_) input[type='email']:focus,
+html:not(#_) input:not([type]):focus,
+html:not(#_) select:focus,
+html:not(#_) textarea:focus {
+  border-color: var(--sonarr-focus);
+  box-shadow:
+    inset 0 1px 1px rgba(0, 0, 0, 0.075),
+    0 0 8px rgba(102, 175, 233, 0.6);
+  outline: none;
+}
+
+html:not(#_) input[type='checkbox'],
+html:not(#_) input[type='radio'] {
+  accent-color: var(--sonarr-primary);
+}
+
+html:not(#_) label {
+  color: var(--sonarr-text);
+}
+
+html:not(#_) .help-text,
+html:not(#_) small {
+  color: var(--sonarr-help);
+}
+
+/* ---------- Tables ---------- */
+
+html:not(#_) table {
+  border-collapse: collapse;
+}
+
+html:not(#_) table th {
+  padding: 8px;
+  background: transparent;
+  border: 0;
+  color: var(--sonarr-text);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+}
+
+html:not(#_) table td {
+  padding: 8px;
+  border-top: 1px solid var(--sonarr-line);
+  border-bottom: 0;
+}
+
+html:not(#_) table tbody tr:hover > td {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- Cards, as on Sonarr's indexer and download client pages ---------- */
+
+html:not(#_) .config-card,
+html:not(#_) .card,
+html:not(#_) .settings-card {
+  background-color: var(--sonarr-card);
+  border: 0;
+  border-radius: 3px;
+  box-shadow: 0 0 10px 1px var(--sonarr-card-shadow);
+}
+
+/* ---------- Modals ---------- */
+
+html:not(#_) .modal-overlay {
+  background-color: rgba(0, 0, 0, 0.6);
+  backdrop-filter: none;
+}
+
+html:not(#_) .modal-content {
+  background-color: var(--sonarr-bar);
+  border: 0;
+  border-radius: 6px;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+}
+
+html:not(#_) .modal-header {
+  border-bottom: 1px solid var(--sonarr-line);
+  padding: 15px 50px 15px 30px;
+}
+
+html:not(#_) .modal-header h2,
+html:not(#_) .modal-header h3 {
+  font-size: 18px;
+  font-weight: 400;
+}
+
+html:not(#_) .modal-body {
+  padding: 30px;
+}
+
+html:not(#_) .modal-footer {
+  border-top: 1px solid var(--sonarr-line);
+  padding: 15px 30px;
+}
+
+/* ---------- Scrollbars ---------- */
+
+html:not(#_) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html:not(#_) ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html:not(#_) ::-webkit-scrollbar-thumb {
+  background-color: #3a3a3a;
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+html:not(#_) ::-webkit-scrollbar-thumb:hover {
+  background-color: #4a4a4a;
+}
