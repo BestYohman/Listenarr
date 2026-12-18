@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Listenarr.Domain.Common;
 
+using Microsoft.Extensions.Logging;
 namespace Listenarr.Infrastructure.FileSystem;
 
 public partial class FileMover : IFilePublicationSourceCapability

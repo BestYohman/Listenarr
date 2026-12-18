@@ -68,7 +68,6 @@ import type {
   RenamePreview,
   RenameOperation,
   RenameResult,
-  HistoryEntry,
   HistoryPageQuery,
   HistoryPageResponse,
 } from '@/types'
