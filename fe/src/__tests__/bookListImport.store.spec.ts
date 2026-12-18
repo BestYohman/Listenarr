@@ -94,14 +94,17 @@ describe('bookListImport store', () => {
     expect(store.counts.added).toBe(1)
   })
 
-  it('takes the record of the list\'s ASIN when its author agrees', async () => {
+  it("takes the record of the list's ASIN when its author agrees", async () => {
     api.getAudibleMetadata.mockImplementation(async (asin: string) =>
       asin === 'B0UKTITLE1'
         ? { metadata: { asin, title: 'Dune (UK)', authors: [{ name: 'Frank Herbert' }] } }
         : { metadata: { asin, title: 'Dune', authors: [{ name: 'Not Herbert' }] } },
     )
     const store = useBookListImportStore()
-    store.load('Title,Author,ASIN\nDune,Frank Herbert,B0UKTITLE1\nDune Messiah,Frank Herbert,B0WRONG001', 'l.csv')
+    store.load(
+      'Title,Author,ASIN\nDune,Frank Herbert,B0UKTITLE1\nDune Messiah,Frank Herbert,B0WRONG001',
+      'l.csv',
+    )
     await store.find()
 
     const [right, wrong] = store.rows
