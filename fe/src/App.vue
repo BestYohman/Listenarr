@@ -622,7 +622,9 @@ onMounted(() => {
 // Capture nav-item clicks at the nav level to set an optimistic active state immediately,
 // before the router guard (which may await async work) resolves.
 function onNavCapture(e: MouseEvent) {
-  const link = (e.target as HTMLElement).closest('a.nav-item, a.nav-subitem') as HTMLAnchorElement | null
+  const link = (e.target as HTMLElement).closest(
+    'a.nav-item, a.nav-subitem',
+  ) as HTMLAnchorElement | null
   if (link) {
     pendingNavPath.value = new URL(link.href, window.location.origin).pathname
   }
