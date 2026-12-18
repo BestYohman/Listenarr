@@ -253,6 +253,7 @@ html:not(#_) .sidebar .nav-item.router-link-active::before {
 html:not(#_) .sidebar .nav-sub {
   padding-left: 0;
   margin-bottom: 0;
+  transition: none;
 }
 
 html:not(#_) .sidebar .nav-sub.open {
@@ -269,9 +270,9 @@ html:not(#_) .sidebar .nav-subitem {
   font-weight: 400;
 }
 
+/* Only the page shown: the router marks every link to the same page active, whatever its query or #. */
 html:not(#_) .sidebar .nav-subitem:hover,
-html:not(#_) .sidebar .nav-subitem.active,
-html:not(#_) .sidebar .nav-subitem.router-link-exact-active {
+html:not(#_) .sidebar .nav-subitem.active {
   color: var(--sonarr-blue);
   border-left: 0;
   font-weight: 400;
@@ -465,6 +466,116 @@ html:not(#_) .btn-success {
   background-color: var(--sonarr-success);
   border-color: #25b848;
   color: #fff;
+}
+
+/* ---------- Page headers become Sonarr's toolbar band ---------- */
+
+@media (min-width: 769px) {
+  html:not(#_)
+    :is(
+      .history-view,
+      .activity-view,
+      .library-import-view,
+      .add-new-view,
+      .wanted-view,
+      .calendar-view,
+      .logs-view,
+      .system-view
+    ) {
+    padding: 0 20px 20px;
+  }
+
+  html:not(#_)
+    :is(
+      .history-view,
+      .activity-view,
+      .library-import-view,
+      .add-new-view,
+      .wanted-view,
+      .calendar-view,
+      .logs-view,
+      .system-view
+    )
+    > :is(.page-header, .page-header-with-actions) {
+    margin: 0 -20px 20px;
+    padding: 0 20px;
+    min-height: 60px;
+    background-color: var(--sonarr-toolbar);
+    border: 0;
+    border-radius: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  html:not(#_) :is(.page-header, .page-header-with-actions) h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 400;
+    color: var(--sonarr-bright);
+    gap: 8px;
+  }
+
+  html:not(#_) :is(.page-header, .page-header-with-actions) h1 svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  html:not(#_) :is(.page-header, .page-header-with-actions) .settings-header {
+    margin: 0;
+  }
+
+  html:not(#_) :is(.page-header, .page-header-with-actions) .settings-header p {
+    display: none;
+  }
+
+  /* Buttons in a toolbar band: an icon with its label under it. */
+  html:not(#_) :is(.page-header, .page-header-with-actions, .settings-toolbar) .btn {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 60px;
+    min-width: 60px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--sonarr-bright);
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  html:not(#_) :is(.page-header, .page-header-with-actions, .settings-toolbar) .btn svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  html:not(#_)
+    :is(.page-header, .page-header-with-actions, .settings-toolbar)
+    .btn:hover:not(:disabled) {
+    background: transparent;
+    color: var(--sonarr-blue);
+  }
+
+  html:not(#_) .settings-toolbar {
+    background-color: var(--sonarr-toolbar);
+    border-bottom: 0;
+    padding: 0 20px;
+    min-height: 60px;
+  }
+
+  /* The sidebar lists the settings pages, as in Sonarr, so the tab bar above them goes. */
+  html:not(#_) .settings-page > .settings-tabs {
+    display: none;
+  }
+
+  html:not(#_) .settings-page {
+    padding: 20px;
+  }
 }
 
 /* ---------- Form fields ---------- */

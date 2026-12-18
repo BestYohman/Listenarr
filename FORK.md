@@ -238,3 +238,20 @@ that feature before you publish a build, because it would put the original versi
 
 When #752 or #1023 is merged upstream, take upstream's version of any conflict in those files first. If
 #1023 gets a new migration id, a database that already has its column is recognised at startup.
+
+## Sonarr's look
+
+The whole app wears Sonarr and Radarr's dark theme: their colours, the Roboto font, a search line beside the logo,
+a sidebar whose sections open to show their pages (Library Import and Add New under Audiobooks, History under
+Activity, Log Files under System), page toolbars with a label under each icon, and Sonarr's buttons, fields,
+tables, cards and pop-ups. It lives in `fe/src/styles/theme/sonarr.css`, loaded after everything else; each rule
+starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
+
+## Downloads
+
+- A torrent is copied, not moved, so it can keep seeding. Once qBittorrent has stopped it and the book is in the
+  library, "remove and delete" removes the torrent with its files, as Sonarr does.
+- A failed SABnzbd job shows SABnzbd's own reason, such as missing articles.
+- An indexer that answers "slow down" (429) is left alone for 15 minutes, longer each time it asks again (up to
+  3 hours, or as long as it asked), and the clock resets once it answers normally.
+- A question mark with a space on each side of it in a release name is read as the dash it once was.
