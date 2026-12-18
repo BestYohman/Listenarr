@@ -122,6 +122,13 @@ namespace Listenarr.Application.Search.Audible
                 System.Diagnostics.Debug.WriteLine("Suppressed non-fatal exception in catch block.");
             }
 
+            // One request, where reading an author's pages takes one per ten books: 36 for Danielle Steel.
+            var fromCatalog = await SearchCatalogAsync(author, title, isbn, candidateLimit, region, language);
+            if (fromCatalog != null)
+            {
+                return fromCatalog;
+            }
+
             var aggregated = await _authorPageCollector.CollectAsync(
                 author,
                 candidateLimit,
@@ -131,7 +138,7 @@ namespace Listenarr.Application.Search.Audible
 
             if (aggregated?.Any() != true)
             {
-                return await SearchCatalogAsync(author, title, isbn, candidateLimit, region, language);
+                return null;
             }
 
             var deduplicated = DeduplicateByAsin(aggregated);
@@ -166,11 +173,6 @@ namespace Listenarr.Application.Search.Audible
                 System.Diagnostics.Debug.WriteLine("Suppressed non-fatal exception in catch block.");
             }
 
-            if (!authorFiltered.Any())
-            {
-                return await SearchCatalogAsync(author, title, isbn, candidateLimit, region, language);
-            }
-
             var converted = await AudibleSearchResultMapper.ConvertToSearchResultsAsync(
                 authorFiltered,
                 _metadataConverters,
@@ -183,8 +185,8 @@ namespace Listenarr.Application.Search.Audible
         }
 
         /// <summary>
-        /// The author's page holds only their first books, and some authors have none, so a title missing
-        /// there is looked for in Audible's catalogue by title and author together.
+        /// Audible's catalogue searched by title and author together. Null when it has no such book, or
+        /// when the search is not by title alone, so the author's pages are read instead.
         /// </summary>
         private async Task<List<MetadataSearchResult>?> SearchCatalogAsync(
             string author,

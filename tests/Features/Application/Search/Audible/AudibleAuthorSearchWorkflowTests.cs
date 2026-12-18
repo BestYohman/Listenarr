@@ -37,7 +37,7 @@ namespace Listenarr.Tests.Features.Application.Search.Audible
         [Fact]
         public async Task TrySearchAsync_TitleNotOnTheAuthorsPage_FindsItInTheCatalogue()
         {
-            // Given: the author's page holds only other books
+            // Given: the author's first books are others
             AuthorPage(Book("B000000001", "Another Book"));
             Catalogue(Book("B000000002", "Together Alone"), Book("B000000003", "Something Else"));
 
@@ -63,18 +63,32 @@ namespace Listenarr.Tests.Features.Application.Search.Audible
         }
 
         [Fact]
-        public async Task TrySearchAsync_TitleOnTheAuthorsPage_DoesNotAskTheCatalogue()
+        public async Task TrySearchAsync_TitleInTheCatalogue_DoesNotReadTheAuthorsPages()
+        {
+            // Given: an author with hundreds of books, ten to a page
+            Catalogue(Book("B000000005", "Changes"));
+
+            // When
+            var results = await Workflow().TrySearchAsync("AUTHOR_TITLE", "Danielle Steel", "Changes", null, 10, "us", "english");
+
+            // Then
+            Assert.Single(results!);
+            _audible.Verify(audible => audible.SearchByAuthorAsync(
+                It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task TrySearchAsync_TitleOnlyOnTheAuthorsPage_FindsItThere()
         {
             // Given
-            AuthorPage(Book("B000000005", "Life's a Beach"));
+            Catalogue();
+            AuthorPage(Book("B000000006", "Life's a Beach"));
 
             // When
             var results = await Workflow().TrySearchAsync("AUTHOR_TITLE", "Claire Cook", "Life's a Beach", null, 10, "us", "english");
 
             // Then
-            Assert.Single(results!);
-            _audible.Verify(audible => audible.SearchCatalogByTitleAndAuthorAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+            Assert.Equal("B000000006", Assert.Single(results!).Asin);
         }
 
         private AudibleAuthorSearchWorkflow Workflow() => new(
