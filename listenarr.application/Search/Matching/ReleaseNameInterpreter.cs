@@ -45,8 +45,8 @@ public static class ReleaseNameInterpreter
     /// The length stays the same, so positions in the name still line up.
     /// </summary>
     internal static string WithoutMangledDashes(string release) =>
-        release.Contains(" ? ", StringComparison.Ordinal) || release.Contains(" \uFFFD ", StringComparison.Ordinal)
-            ? System.Text.RegularExpressions.Regex.Replace(release, @"(?<=\s)[?\uFFFD](?=\s)", "-")
+        release.Contains(" ? ", StringComparison.Ordinal)
+            ? System.Text.RegularExpressions.Regex.Replace(release, @"(?<=\s)\?(?=\s)", "-")
             : release;
 
     public static ReleaseInterpretation Interpret(string release, BookMatchContext context,

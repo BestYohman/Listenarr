@@ -23,7 +23,6 @@ public sealed class ReleaseLayoutTests : BaseTests
     [Theory]
     [InlineData("Marisol Vega ? The Quiet Orchard")]
     [InlineData("The Quiet Orchard ? Marisol Vega")]
-    [InlineData("Marisol Vega \uFFFD The Quiet Orchard")]
     public void AQuestionMarkBetweenSpacesIsAMangledDash(string release)
     {
         Assert.True(Assess(new() { Title = "The Quiet Orchard", Authors = ["Marisol Vega"] }, release).IsConfirmed);
