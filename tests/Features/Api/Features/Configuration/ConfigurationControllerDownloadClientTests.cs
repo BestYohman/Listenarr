@@ -127,8 +127,13 @@ namespace Listenarr.Tests.Features.Api.Features.Configuration
                 .Setup(x => x.GetDownloadClientConfigurationAsync("client-1"))
                 .ReturnsAsync(new DownloadClientConfiguration
                 {
-                    Id = "client-1", Type = "qbittorrent", Host = "192.168.1.50", Port = 6789,
-                    Username = "saved-user", Password = "saved-pass", Settings = new Dictionary<string, object>()
+                    Id = "client-1",
+                    Type = "qbittorrent",
+                    Host = "192.168.1.50",
+                    Port = 6789,
+                    Username = "saved-user",
+                    Password = "saved-pass",
+                    Settings = new Dictionary<string, object>()
                 });
             downloadClientGateway
                 .Setup(x => x.TestConnectionAsync(It.IsAny<DownloadClientConfiguration>()))
@@ -144,7 +149,11 @@ namespace Listenarr.Tests.Features.Api.Features.Configuration
 
             await controller.TestDownloadClientConfiguration(new DownloadClientConfiguration
             {
-                Id = "client-1", Type = "qbittorrent", Host = host, Port = port, Password = string.Empty
+                Id = "client-1",
+                Type = "qbittorrent",
+                Host = host,
+                Port = port,
+                Password = string.Empty
             });
 
             downloadClientGateway.Verify(
