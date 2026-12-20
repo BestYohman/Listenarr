@@ -342,6 +342,14 @@
               >
                 <span>History</span>
               </RouterLink>
+              <RouterLink
+                to="/blocklist"
+                class="nav-subitem"
+                :class="{ active: route.path === '/blocklist' }"
+                @click="closeMobileMenu"
+              >
+                <span>Blocklist</span>
+              </RouterLink>
             </div>
             <RouterLink
               to="/wanted"
@@ -353,6 +361,24 @@
               <span>Wanted</span>
               <Pill variant="count" v-if="wantedCount > 0">{{ wantedCount }}</Pill>
             </RouterLink>
+            <div class="nav-sub" :class="{ open: inSection('wanted') }">
+              <RouterLink
+                to="/wanted"
+                class="nav-subitem"
+                :class="{ active: route.path === '/wanted' }"
+                @click="closeMobileMenu"
+              >
+                <span>Missing</span>
+              </RouterLink>
+              <RouterLink
+                to="/wanted/cutoff"
+                class="nav-subitem"
+                :class="{ active: route.path === '/wanted/cutoff' }"
+                @click="closeMobileMenu"
+              >
+                <span>Cutoff Unmet</span>
+              </RouterLink>
+            </div>
             <RouterLink
               to="/settings"
               class="nav-item"
@@ -597,7 +623,7 @@ const sidebarRef = ref<HTMLElement | null>(null)
 const navSections: Record<string, string[]> = {
   audiobooks: ['/', '/audiobooks', '/collection', '/add-new', '/library-import'],
   calendar: ['/calendar'],
-  activity: ['/activity', '/history', '/downloads'],
+  activity: ['/activity', '/history', '/blocklist', '/downloads'],
   wanted: ['/wanted'],
   settings: ['/settings'],
   system: ['/system', '/logs'],

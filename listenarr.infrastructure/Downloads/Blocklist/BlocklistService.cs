@@ -137,5 +137,62 @@ namespace Listenarr.Infrastructure.Downloads.Blocklist
                 audiobookId);
             return entries.Count;
         }
+
+        public async Task<BlocklistPage> GetPageAsync(int offset, int limit, string? search, CancellationToken ct = default)
+        {
+            offset = Math.Max(0, offset);
+            limit = Math.Clamp(limit, 1, 500);
+            var entries =
+                from entry in _context.BlockedReleases.AsNoTracking()
+                join book in _context.Audiobooks.AsNoTracking() on entry.AudiobookId equals book.Id into books
+                from book in books.DefaultIfEmpty()
+                select new { entry, BookTitle = book != null ? book.Title : null };
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var text = search.Trim().ToLower();
+                entries = entries.Where(row => row.entry.Title.ToLower().Contains(text)
+                    || (row.BookTitle != null && row.BookTitle.ToLower().Contains(text)));
+            }
+
+            var total = await entries.CountAsync(ct);
+            var rows = await entries
+                .OrderByDescending(row => row.entry.BlockedAt)
+                .ThenByDescending(row => row.entry.Id)
+                .Skip(offset)
+                .Take(limit)
+                .Select(row => new BlocklistEntryView(
+                    row.entry.Id,
+                    row.entry.AudiobookId,
+                    row.BookTitle,
+                    row.entry.Title,
+                    row.entry.Size,
+                    row.entry.BlockedAt,
+                    row.entry.Reason))
+                .ToListAsync(ct);
+            return new BlocklistPage(rows, total, offset, limit);
+        }
+
+        public async Task<int> DeleteManyAsync(IReadOnlyCollection<int> ids, CancellationToken ct = default)
+        {
+            if (ids.Count == 0)
+            {
+                return 0;
+            }
+
+            var entries = await _context.BlockedReleases.Where(entry => ids.Contains(entry.Id)).ToListAsync(ct);
+            _context.BlockedReleases.RemoveRange(entries);
+            await _context.SaveChangesAsync(ct);
+            _logger.LogInformation("Removed {RemovedCount} blocklist entries", entries.Count);
+            return entries.Count;
+        }
+
+        public async Task<int> ClearAllAsync(CancellationToken ct = default)
+        {
+            var entries = await _context.BlockedReleases.ToListAsync(ct);
+            _context.BlockedReleases.RemoveRange(entries);
+            await _context.SaveChangesAsync(ct);
+            _logger.LogInformation("Cleared the blocklist: {RemovedCount} entries", entries.Count);
+            return entries.Count;
+        }
     }
 }

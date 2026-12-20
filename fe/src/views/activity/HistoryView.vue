@@ -63,13 +63,23 @@
       </caption>
       <thead>
         <tr>
-          <th scope="col">Event</th>
+          <th scope="col" :aria-sort="ariaSort('eventtype')">
+            <button type="button" class="sort-btn" @click="sortOn('eventtype')">
+              Event
+              <component :is="sortIcon('eventtype')" v-if="sortBy === 'eventtype'" />
+            </button>
+          </th>
           <th scope="col">Book</th>
           <th scope="col">Release</th>
           <th scope="col">Indexer</th>
           <th scope="col">Quality</th>
           <th scope="col">Size</th>
-          <th scope="col">Date</th>
+          <th scope="col" :aria-sort="ariaSort('timestamp')">
+            <button type="button" class="sort-btn" @click="sortOn('timestamp')">
+              Date
+              <component :is="sortIcon('timestamp')" v-if="sortBy === 'timestamp'" />
+            </button>
+          </th>
           <th scope="col"><span class="sr-only">Details</span></th>
         </tr>
       </thead>
@@ -77,7 +87,10 @@
         <template v-for="entry in entries" :key="entry.id">
           <tr :class="['history-row', `kind-${eventKind(entry)}`]">
             <td data-label="Event">
-              <span class="event-badge">{{ eventLabel(entry.eventType) }}</span>
+              <span class="event-badge">
+                <component :is="EVENT_ICONS[eventKind(entry)] ?? PhInfo" class="event-icon" />
+                {{ eventLabel(entry.eventType) }}
+              </span>
             </td>
             <th scope="row" data-label="Book">
               <RouterLink v-if="bookId(entry)" :to="`/audiobooks/${bookId(entry)}`">
@@ -146,7 +159,17 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { PhArrowClockwise, PhClockCounterClockwise } from '@phosphor-icons/vue'
+import {
+  PhArrowClockwise,
+  PhCaretDown,
+  PhCaretUp,
+  PhCheckCircle,
+  PhClockCounterClockwise,
+  PhDownloadSimple,
+  PhInfo,
+  PhTrash,
+  PhWarningCircle,
+} from '@phosphor-icons/vue'
 import { apiService } from '@/services/api'
 import type { HistoryDownloadFacts, HistoryEntry } from '@/types'
 import {
@@ -173,6 +196,31 @@ const search = ref('')
 const indexers = ref<string[]>([])
 const clients = ref<Record<string, string>>({})
 const openId = ref<number | null>(null)
+type SortColumn = 'timestamp' | 'eventtype'
+const sortBy = ref<SortColumn>('timestamp')
+const sortDirection = ref<'asc' | 'desc'>('desc')
+
+// Sonarr's coloured event icons.
+const EVENT_ICONS: Record<string, typeof PhInfo> = {
+  grabbed: PhDownloadSimple,
+  imported: PhCheckCircle,
+  failed: PhWarningCircle,
+  deleted: PhTrash,
+}
+
+function sortOn(column: SortColumn) {
+  if (sortBy.value === column) {
+    sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sortBy.value = column
+    sortDirection.value = column === 'timestamp' ? 'desc' : 'asc'
+  }
+}
+
+const sortIcon = (column: SortColumn) =>
+  sortBy.value === column && sortDirection.value === 'asc' ? PhCaretUp : PhCaretDown
+const ariaSort = (column: SortColumn) =>
+  sortBy.value !== column ? 'none' : sortDirection.value === 'asc' ? 'ascending' : 'descending'
 
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 const summary = computed(() =>
@@ -225,6 +273,8 @@ async function load() {
       outcome: filter.value === 'failed' ? 'Failed' : undefined,
       indexer: indexer.value || undefined,
       search: search.value,
+      sortBy: sortBy.value,
+      sortDirection: sortDirection.value,
     })
     if (current !== request) return
     entries.value = result.history
@@ -246,7 +296,7 @@ function reload() {
   else void load()
 }
 
-watch([filter, indexer], reload)
+watch([filter, indexer, sortBy, sortDirection], reload)
 watch(page, () => {
   openId.value = null
   void load()
@@ -403,6 +453,45 @@ onMounted(async () => {
 
 .kind-deleted .event-badge {
   border-left-color: #ffb74d;
+}
+
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.event-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.event-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.kind-grabbed .event-icon {
+  color: #5d9cec;
+}
+
+.kind-imported .event-icon {
+  color: #27c24c;
+}
+
+.kind-failed .event-icon {
+  color: #f05050;
+}
+
+.kind-deleted .event-icon {
+  color: #ffa500;
 }
 
 .details-btn {

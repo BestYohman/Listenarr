@@ -285,3 +285,15 @@ From an outside review, checked against the code before changing anything:
 - Signing in starts live updates without a page refresh; keepalives resume when the tab is shown again.
 - Deleting a webhook works; the header theme no longer restyles the book and series pages' own bars; the gap
   under the Settings toolbar is gone; three missing icon/loading imports were added.
+
+## More of Sonarr's layout
+
+- **Activity → Blocklist:** every blocked release, newest first, with its book, reason, size and date; search,
+  select, Remove Selected, remove one, or Clear all. (`GET /blocklist`, `POST /blocklist/remove`,
+  `DELETE /blocklist`; the release identifier is not returned, since a torrent's can carry a passkey.)
+- **Wanted → Missing / Cutoff Unmet:** Cutoff Unmet lists monitored books whose files are below their profile's
+  cutoff. Rows can be selected for Search Selected or Unmonitor Selected.
+- **History:** Event and Date columns sort; each event has Sonarr's coloured icon.
+- **Library:** a View menu (Posters, Overview with the book's summary, Table without covers and with a Series
+  column), an Options menu (show details, poster size), a Mass Editor footer while books are selected, and the
+  footer shows how many books are shown, monitored and missing, and their size on disk.

@@ -34,5 +34,17 @@ namespace Listenarr.Application.Downloads.Contracts
         /// of them gone at once rather than one at a time.
         /// </summary>
         Task<int> ClearForAudiobookAsync(int audiobookId);
+
+        /// <summary>
+        /// Every book's blocked releases, newest first, for the Blocklist page. The search matches the release
+        /// or book title. The release identifier is left out: for a torrent it can carry a tracker passkey.
+        /// </summary>
+        Task<BlocklistPage> GetPageAsync(int offset, int limit, string? search, CancellationToken ct = default);
+
+        /// <summary>Remove the listed entries and answer how many went.</summary>
+        Task<int> DeleteManyAsync(IReadOnlyCollection<int> ids, CancellationToken ct = default);
+
+        /// <summary>Empty the whole blocklist and answer how many entries went.</summary>
+        Task<int> ClearAllAsync(CancellationToken ct = default);
     }
 }

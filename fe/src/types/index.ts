@@ -921,6 +921,26 @@ export interface HistoryPageQuery {
   outcome?: 'Failed'
   indexer?: string
   search?: string
+  sortBy?: 'timestamp' | 'eventtype' | 'source'
+  sortDirection?: 'asc' | 'desc'
+}
+
+/** One blocked release on the Blocklist page. */
+export interface BlocklistEntry {
+  id: number
+  audiobookId: number
+  audiobookTitle?: string | null
+  title: string
+  size?: number | null
+  blockedAt: string
+  reason: string
+}
+
+export interface BlocklistPageResponse {
+  records: BlocklistEntry[]
+  total: number
+  offset: number
+  limit: number
 }
 
 export interface Indexer {

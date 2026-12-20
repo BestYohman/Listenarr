@@ -399,7 +399,7 @@ html:not(#_) h4 {
   }
 
   /* The little arrow on a menu button; Sonarr's menu buttons have none. */
-  html:not(#_) .toolbar .group-btn > svg:last-child:not(:first-child) {
+  html:not(#_) .toolbar :is(.group-btn, .menu-btn) > svg:last-child:not(:first-child) {
     display: none;
   }
 
@@ -474,6 +474,7 @@ html:not(#_) .btn-success {
   html:not(#_)
     :is(
       .history-view,
+      .blocklist-view,
       .activity-view,
       .library-import-view,
       .add-new-view,
@@ -488,6 +489,7 @@ html:not(#_) .btn-success {
   html:not(#_)
     :is(
       .history-view,
+      .blocklist-view,
       .activity-view,
       .library-import-view,
       .add-new-view,

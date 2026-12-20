@@ -16,25 +16,74 @@
   along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <template>
-  <div class="audiobooks-view" :class="{ 'details-enabled': showItemDetails }">
+  <div
+    class="audiobooks-view"
+    :class="[`poster-${posterSize}`, { 'details-enabled': showItemDetails }]"
+    :style="{ '--poster-min-width': `${POSTER_WIDTHS[posterSize]}px` }"
+  >
     <!-- Top Toolbar -->
     <div class="toolbar">
       <div class="toolbar-left">
-        <button class="toolbar-btn" @click="toggleViewMode" title="Toggle view">
-          <PhGridFour v-if="viewMode === 'list'" />
-          <PhList v-else />
-          View
-        </button>
-        <button
-          class="toolbar-btn"
-          :class="{ active: showItemDetails }"
-          @click="toggleItemDetails"
-          :aria-pressed="showItemDetails"
-          title="Toggle item details"
-        >
-          <PhInfo />
-          Details
-        </button>
+        <!-- Sonarr's View menu: Posters, Overview or Table -->
+        <div class="group-dropdown view-dropdown">
+          <button
+            class="toolbar-btn menu-btn"
+            data-testid="library-view-menu"
+            :aria-expanded="showViewMenu"
+            @click="showViewMenu = !showViewMenu"
+          >
+            <PhGridFour v-if="libraryView === 'posters'" />
+            <PhList v-else-if="libraryView === 'overview'" />
+            <PhTable v-else />
+            View
+            <PhCaretDown />
+          </button>
+          <div v-if="showViewMenu" class="group-menu">
+            <button
+              v-for="option in LIBRARY_VIEWS"
+              :key="option.value"
+              class="menu-item"
+              :class="{ active: libraryView === option.value }"
+              :data-testid="`library-view-${option.value}`"
+              @click="setLibraryView(option.value)"
+            >
+              <component :is="option.icon" />
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+        <div class="group-dropdown options-dropdown">
+          <button
+            class="toolbar-btn menu-btn"
+            :class="{ active: showItemDetails }"
+            data-testid="library-options-menu"
+            :aria-expanded="showOptionsMenu"
+            title="Toggle item details"
+            @click="showOptionsMenu = !showOptionsMenu"
+          >
+            <PhInfo />
+            Options
+            <PhCaretDown />
+          </button>
+          <div v-if="showOptionsMenu" class="group-menu options-menu">
+            <label class="menu-check">
+              <input type="checkbox" :checked="showItemDetails" @change="toggleItemDetails" />
+              Show details
+            </label>
+            <template v-if="libraryView === 'posters'">
+              <div class="menu-heading">Poster size</div>
+              <button
+                v-for="size in POSTER_SIZES"
+                :key="size.value"
+                class="menu-item"
+                :class="{ active: posterSize === size.value }"
+                @click="setPosterSize(size.value)"
+              >
+                {{ size.label }}
+              </button>
+            </template>
+          </div>
+        </div>
         <span
           v-if="
             (groupBy === 'books'
@@ -123,10 +172,6 @@
           <PhArrowClockwise />
           Refresh
         </button>
-        <button v-if="selectedCount > 0" class="toolbar-btn" @click="libraryStore.clearSelection()">
-          <PhX />
-          Clear Selection
-        </button>
         <button
           v-if="shownBookIds.size > 0 && selectedShownCount === 0"
           class="toolbar-btn"
@@ -135,26 +180,6 @@
         >
           <PhCheckSquare />
           Select All
-        </button>
-        <button v-if="selectedShownCount > 0" class="toolbar-btn edit-btn" @click="showBulkEdit">
-          <PhPencil />
-          Edit Selected
-        </button>
-        <button v-if="selectedShownCount > 0" class="toolbar-btn" @click="showOrganize">
-          <PhFolderOpen />
-          Organize Selected
-        </button>
-        <button v-if="selectedShownCount > 0" class="toolbar-btn repair-btn" @click="showRepair">
-          <PhWrench />
-          Repair Selected ({{ selectedShownCount }})
-        </button>
-        <button
-          v-if="selectedShownCount > 0"
-          class="toolbar-btn delete-btn"
-          @click="confirmBulkDelete"
-        >
-          <PhTrash />
-          Delete Selected ({{ selectedShownCount }})
         </button>
       </div>
       <div class="toolbar-right">
@@ -585,11 +610,17 @@
             </div>
           </div>
         </div>
-        <div v-else class="audiobooks-list" :style="{ transform: `translateY(${topPadding}px)` }">
+        <div
+          v-else
+          class="audiobooks-list"
+          :class="{ 'table-mode': tableMode }"
+          :style="{ transform: `translateY(${topPadding}px)` }"
+        >
           <div v-if="audiobooks.length > 0" class="list-header">
             <div class="col-select"></div>
             <div class="col-cover">Cover</div>
             <div class="col-title">Title / Author</div>
+            <div v-if="tableMode" class="col-series">Series</div>
             <div class="col-status">Status</div>
             <div class="col-actions">Actions</div>
           </div>
@@ -646,6 +677,9 @@
                   'Unknown Author'
                 }}
               </div>
+              <div v-if="!tableMode && overviewText(audiobook)" class="list-overview">
+                {{ overviewText(audiobook) }}
+              </div>
               <div
                 v-if="brokenOnly && audiobook.brokenReasons?.length"
                 class="broken-reasons"
@@ -681,6 +715,9 @@
                   >
                 </div>
               </div>
+            </div>
+            <div v-if="tableMode" class="list-series">
+              {{ safeText(formatSeriesMemberships(audiobook)) }}
             </div>
             <div class="list-badges">
               <div
@@ -727,8 +764,44 @@
         </div>
       </div>
     </div>
-    <div v-if="groupBy === 'books'" class="audiobook-status-legend">
-      <span class="legend-title"></span>
+    <!-- Sonarr's Mass Editor: while books are selected the footer holds what can be done to them -->
+    <div
+      v-if="selectedCount > 0"
+      class="audiobook-status-legend mass-editor"
+      data-testid="mass-editor"
+    >
+      <span class="mass-editor-count">{{ selectedCount }} selected</span>
+      <!-- Selected books can be hidden by a filter; the actions are only for the ones shown. -->
+      <template v-if="selectedShownCount > 0">
+        <button class="toolbar-btn edit-btn" @click="showBulkEdit">
+          <PhPencil />
+          Edit Selected
+        </button>
+        <button class="toolbar-btn" @click="showOrganize">
+          <PhFolderOpen />
+          Organize Selected
+        </button>
+        <button class="toolbar-btn repair-btn" @click="showRepair">
+          <PhWrench />
+          Repair Selected ({{ selectedShownCount }})
+        </button>
+        <button class="toolbar-btn delete-btn" @click="confirmBulkDelete">
+          <PhTrash />
+          Delete Selected ({{ selectedShownCount }})
+        </button>
+      </template>
+      <button class="toolbar-btn" @click="libraryStore.clearSelection()">
+        <PhX />
+        Clear Selection
+      </button>
+    </div>
+    <div v-else-if="groupBy === 'books'" class="audiobook-status-legend">
+      <span class="legend-totals" data-testid="library-totals">
+        <span>{{ libraryTotals.books }} {{ libraryTotals.books === 1 ? 'book' : 'books' }}</span>
+        <span>{{ libraryTotals.monitored }} monitored</span>
+        <span>{{ libraryTotals.missing }} missing</span>
+        <span v-if="libraryTotals.size">{{ formatTotalSize(libraryTotals.size) }} on disk</span>
+      </span>
       <span class="legend-item">
         <span class="legend-dot status-downloading"></span>
         Downloading
@@ -882,6 +955,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick, reactive } from
 import {
   PhGridFour,
   PhList,
+  PhTable,
   PhArrowClockwise,
   PhPencil,
   PhTrash,
@@ -1749,6 +1823,93 @@ const VIEWMODE_KEY = 'listenarr.viewMode'
 
 const viewMode = ref<'grid' | 'list'>('grid')
 
+// Sonarr's three library views. Overview and Table share the list, Table without covers and with columns.
+type LibraryView = 'posters' | 'overview' | 'table'
+const LIBRARY_VIEWS = [
+  { value: 'posters', label: 'Posters', icon: PhGridFour },
+  { value: 'overview', label: 'Overview', icon: PhList },
+  { value: 'table', label: 'Table', icon: PhTable },
+] as const
+const TABLE_MODE_KEY = 'listenarr.tableMode'
+const tableMode = ref(false)
+try {
+  tableMode.value = localStorage.getItem(TABLE_MODE_KEY) === 'true'
+} catch {
+  // Storage can be unavailable; the default view is fine.
+}
+const showViewMenu = ref(false)
+const showOptionsMenu = ref(false)
+const libraryView = computed<LibraryView>(() =>
+  viewMode.value === 'grid' ? 'posters' : tableMode.value ? 'table' : 'overview',
+)
+
+// The footer's totals for the books shown, as in Sonarr's library footer.
+const libraryTotals = computed(() => {
+  const books = audiobooks.value
+  let monitored = 0
+  let missing = 0
+  let size = 0
+  for (const book of books) {
+    if (book.monitored) monitored++
+    if (getAudiobookStatus(book) === 'no-file') missing++
+    size += book.files?.reduce((sum, file) => sum + (file.size ?? 0), 0) || book.fileSize || 0
+  }
+  return { books: books.length, monitored, missing, size }
+})
+
+function formatTotalSize(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  const power = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
+  return `${(bytes / 1024 ** power).toFixed(power >= 3 ? 1 : 0)} ${units[power]}`
+}
+
+// The book's summary as plain text, for the Overview view; descriptions can carry HTML.
+function overviewText(audiobook: Audiobook): string {
+  const text = (audiobook.description ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+  return text.length > 280 ? `${text.slice(0, 277)}…` : text
+}
+
+function setLibraryView(view: LibraryView) {
+  showViewMenu.value = false
+  tableMode.value = view === 'table'
+  viewMode.value = view === 'posters' ? 'grid' : 'list'
+  try {
+    localStorage.setItem(TABLE_MODE_KEY, String(tableMode.value))
+  } catch {
+    // Not remembered, which is harmless.
+  }
+}
+
+type PosterSize = 'small' | 'medium' | 'large'
+const POSTER_WIDTHS: Record<PosterSize, number> = { small: 140, medium: 180, large: 240 }
+const POSTER_SIZES = [
+  { value: 'small', label: 'Small' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'large', label: 'Large' },
+] as const
+const POSTER_SIZE_KEY = 'listenarr.posterSize'
+const posterSize = ref<PosterSize>('medium')
+try {
+  const stored = localStorage.getItem(POSTER_SIZE_KEY)
+  if (stored === 'small' || stored === 'medium' || stored === 'large') posterSize.value = stored
+} catch {
+  // Storage can be unavailable; medium posters are fine.
+}
+
+function setPosterSize(size: PosterSize) {
+  posterSize.value = size
+  try {
+    localStorage.setItem(POSTER_SIZE_KEY, size)
+  } catch {
+    // Not remembered, which is harmless.
+  }
+  measuredRowHeight.value = null
+  void nextTick(() => {
+    recalcItemsPerRow()
+    updateVisibleRange()
+  })
+}
+
 const visibleRange = ref({ start: 0, end: DEFAULT_VISIBLE_RANGE_END })
 
 const visibleAudiobooks = computed(() => {
@@ -1757,7 +1918,7 @@ const visibleAudiobooks = computed(() => {
 
 function recalcItemsPerRow() {
   if (!scrollContainer.value) return
-  const minItemWidth = 180
+  const minItemWidth = POSTER_WIDTHS[posterSize.value]
   const gap = 20
   const containerWidth = scrollContainer.value.clientWidth - 40 // Subtract padding
   const newItems =
@@ -1960,6 +2121,8 @@ function handleClickOutside(event: Event) {
   if (!target.closest('.group-dropdown')) {
     showGroupMenu.value = false
   }
+  if (!target.closest('.view-dropdown')) showViewMenu.value = false
+  if (!target.closest('.options-dropdown')) showOptionsMenu.value = false
 }
 
 let resizeObserver: ResizeObserver | null = null
@@ -2118,10 +2281,6 @@ function openStatusDetails(audiobook: Audiobook) {
 
 function navigateToDetail(id: number) {
   router.push(`/audiobooks/${id}`)
-}
-
-function toggleViewMode() {
-  viewMode.value = viewMode.value === 'grid' ? 'list' : 'grid'
 }
 
 function resetVirtualScroller() {
@@ -2939,7 +3098,8 @@ defineExpose({
   position: relative;
 }
 
-.group-btn {
+.group-btn,
+.menu-btn {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -3320,7 +3480,7 @@ defineExpose({
 
 .audiobooks-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--poster-min-width, 180px), 1fr));
   gap: 20px;
   padding: 10px 0;
   user-select: none;
@@ -4174,5 +4334,131 @@ defineExpose({
 .audiobook-wrapper {
   display: flex;
   flex-direction: column;
+}
+
+/* Overview: the summary under the title, as in Sonarr's Overview view */
+.list-overview {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: #999;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Table: no covers, one line per book, with a Series column */
+.audiobooks-list.table-mode .audiobook-list-item,
+.audiobooks-list.table-mode .list-header {
+  grid-template-columns: 32px minmax(0, 2fr) minmax(0, 1fr) auto 90px;
+  gap: 12px;
+  padding: 6px 12px;
+}
+
+.audiobooks-list.table-mode .list-thumb-container,
+.audiobooks-list.table-mode .list-header .col-cover {
+  display: none;
+}
+
+.audiobooks-list.table-mode .list-details {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.audiobooks-list.table-mode .list-details .audiobook-author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audiobooks-list.table-mode .list-extra-details {
+  display: none;
+}
+
+.audiobooks-list.table-mode .audiobook-list-item:hover,
+.audiobooks-list.table-mode .audiobook-list-item.selected {
+  transform: none;
+}
+
+.list-series {
+  overflow: hidden;
+  color: #ccc;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.options-menu .menu-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.options-menu .menu-heading {
+  padding: 8px 12px 4px;
+  color: #909293;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+@media (max-width: 768px) {
+  .audiobooks-list.table-mode .audiobook-list-item,
+  .audiobooks-list.table-mode .list-header {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+
+  .audiobooks-list.table-mode .list-series,
+  .audiobooks-list.table-mode .list-header .col-series,
+  .audiobooks-list.table-mode .list-actions {
+    display: none;
+  }
+}
+
+.legend-totals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-right: 12px;
+  color: #e6eef8;
+}
+
+.mass-editor {
+  gap: 4px;
+  background: #262626;
+}
+
+.mass-editor-count {
+  margin-right: 12px;
+  color: #e6eef8;
+  font-weight: 500;
+}
+
+.mass-editor .toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #e1e2e3;
+  cursor: pointer;
+}
+
+.mass-editor .toolbar-btn:hover {
+  background: #333;
+  color: #35c5f4;
+}
+
+.mass-editor .repair-btn {
+  color: #ffa500;
+}
+
+.mass-editor .delete-btn {
+  color: #f05050;
 }
 </style>

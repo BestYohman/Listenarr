@@ -1084,7 +1084,8 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients.Qbittorrent
             Assert.True(result, $"Last request: {apiMock.GetLastRequest().RequestUri}; content: {apiMock.GetLastContent()}");
             var form = apiMock.LastDeleteForm;
             Assert.NotNull(form);
-            Assert.Equal("ABCDEF123456", form!["hashes"]);
+            // Sent in lower case, the form qBittorrent shows hashes in.
+            Assert.Equal("abcdef123456", form!["hashes"]);
             Assert.Equal(expected, form["deleteFiles"]);
         }
 

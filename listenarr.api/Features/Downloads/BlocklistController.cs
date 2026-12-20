@@ -43,6 +43,47 @@ public class BlocklistController(
     ILogger<BlocklistController> logger) : ControllerBase
 {
     /// <summary>
+    /// Every book's blocked releases, newest first, for the Blocklist page.
+    /// </summary>
+    /// <param name="offset">How many entries to skip.</param>
+    /// <param name="limit">How many to return, at most 500.</param>
+    /// <param name="search">Text to find in the release or book title.</param>
+    [HttpGet]
+    [ProducesResponseType(typeof(BlocklistPage), StatusCodes.Status200OK)]
+    public async Task<ActionResult<BlocklistPage>> GetPage(
+        [FromQuery] int offset = 0,
+        [FromQuery] int limit = 50,
+        [FromQuery] string? search = null)
+    {
+        return Ok(await blocklistService.GetPageAsync(offset, limit, search, HttpContext.RequestAborted));
+    }
+
+    /// <summary>
+    /// Remove the listed entries, so the releases they name can be grabbed again.
+    /// </summary>
+    /// <param name="request">The entry IDs.</param>
+    [HttpPost("remove")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult> RemoveMany([FromBody] BlocklistRemoveRequest request)
+    {
+        var removed = await blocklistService.DeleteManyAsync(request.Ids ?? [], HttpContext.RequestAborted);
+        logger.LogInformation("Removed {RemovedCount} blocklist entries on request", removed);
+        return Ok(new { removed });
+    }
+
+    /// <summary>
+    /// Empty the whole blocklist.
+    /// </summary>
+    [HttpDelete]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ClearAll()
+    {
+        var removed = await blocklistService.ClearAllAsync(HttpContext.RequestAborted);
+        logger.LogInformation("Cleared the blocklist on request: {RemovedCount} entries", removed);
+        return Ok(new { removed });
+    }
+
+    /// <summary>
     /// The releases currently blocked for one audiobook, newest first.
     /// </summary>
     /// <param name="audiobookId">Audiobook ID.</param>
@@ -88,3 +129,6 @@ public class BlocklistController(
         return Ok(new { audiobookId, removed });
     }
 }
+
+/// <summary>The blocklist entries to remove.</summary>
+public sealed record BlocklistRemoveRequest(IReadOnlyCollection<int>? Ids);

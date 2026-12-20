@@ -82,8 +82,20 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/blocklist',
+    name: 'blocklist',
+    component: () => import('../views/activity/BlocklistView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/wanted',
     name: 'wanted',
+    component: () => import('../views/content/WantedView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/wanted/cutoff',
+    name: 'wanted-cutoff',
     component: () => import('../views/content/WantedView.vue'),
     meta: { requiresAuth: true },
   },

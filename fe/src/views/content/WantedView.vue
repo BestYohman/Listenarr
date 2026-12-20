@@ -20,7 +20,7 @@
     <div class="page-header">
       <h1>
         <PhHeart />
-        Wanted
+        {{ isCutoff ? 'Cutoff Unmet' : 'Missing' }}
       </h1>
       <div class="wanted-actions">
         <div class="filter-input-wrapper">
@@ -35,6 +35,24 @@
             <PhX />
           </button>
         </div>
+        <button
+          class="btn btn-secondary"
+          data-testid="wanted-search-selected"
+          :disabled="selectedShown.length === 0 || isSearchingAll"
+          @click="searchSelected"
+        >
+          <PhMagnifyingGlass />
+          Search Selected
+        </button>
+        <button
+          class="btn btn-secondary"
+          data-testid="wanted-unmonitor-selected"
+          :disabled="selectedShown.length === 0 || isSearchingAll"
+          @click="unmonitorSelected"
+        >
+          <PhBookmarkSimple />
+          Unmonitor Selected
+        </button>
         <button
           class="btn btn-primary"
           @click="openConfirmSearchAll"
@@ -96,6 +114,14 @@
       @scroll="updateVisibleRange"
     >
       <div class="wanted-header">
+        <div class="col-select">
+          <input
+            type="checkbox"
+            :checked="allShownSelected"
+            aria-label="Select every book shown"
+            @change="toggleAllShown"
+          />
+        </div>
         <div class="col-poster"></div>
         <div class="col-title">Title</div>
         <div class="col-author">Author</div>
@@ -113,6 +139,14 @@
           :style="useVirtualWantedList ? { transform: `translateY(${topPadding}px)` } : undefined"
         >
           <div v-for="item in visibleWanted" :key="item.id" class="wanted-row">
+            <div class="col-select">
+              <input
+                type="checkbox"
+                :checked="selectedIds.has(item.id)"
+                :aria-label="`Select ${item.title}`"
+                @change="toggleSelected(item.id)"
+              />
+            </div>
             <div class="col-poster">
               <img
                 class="row-poster"
@@ -207,11 +241,13 @@
     <!-- Empty State -->
     <EmptyState
       v-else
-      :title="filterText ? 'No Matching Audiobooks' : 'No Wanted Audiobooks'"
+      :title="filterText ? 'No Matching Audiobooks' : isCutoff ? 'Nothing Below Cutoff' : 'No Wanted Audiobooks'"
       :message="
         filterText
           ? 'No wanted audiobooks match your filter.'
-          : 'All your monitored audiobooks have files!'
+          : isCutoff
+            ? 'Every monitored audiobook meets its quality profile\'s cutoff.'
+            : 'All your monitored audiobooks have files!'
       "
     >
       <template #icon>
@@ -284,7 +320,9 @@ import {
   PhDownloadSimple,
   PhStar,
   PhWarning,
+  PhBookmarkSimple,
 } from '@phosphor-icons/vue'
+import { useRoute } from 'vue-router'
 import { logger } from '@/utils/logger'
 import { useDownloadsStore } from '@/stores/downloads'
 import { useProtectedImages } from '@/composables/useProtectedImages'
@@ -471,8 +509,17 @@ const confirmSearchAllMessage = computed(() => {
   return `Are you sure you want to search for all ${count} missing audiobooks? This will send search requests to all indexers and download the best matches.`
 })
 
+// Cutoff Unmet, as in Sonarr: monitored books that have files, but below their quality profile's cutoff.
+const route = useRoute()
+const isCutoff = computed(() => route?.path === '/wanted/cutoff')
+const cutoffUnmetAudiobooks = computed(() =>
+  libraryStore.audiobooks.filter(
+    (audiobook) => !!audiobook.monitored && audiobook.status === 'quality-mismatch',
+  ),
+)
+
 const filteredWanted = computed(() => {
-  const items = wantedAudiobooks.value
+  const items = isCutoff.value ? cutoffUnmetAudiobooks.value : wantedAudiobooks.value
   if (!filterText.value) return items
 
   const query = filterText.value.toLowerCase()
@@ -577,16 +624,68 @@ function closeConfirmSearchAll() {
   showConfirmSearchAll.value = false
 }
 
+const selectedIds = ref(new Set<number>())
+const selectedShown = computed(() =>
+  filteredWanted.value.filter((item) => selectedIds.value.has(item.id)),
+)
+const allShownSelected = computed(
+  () =>
+    filteredWanted.value.length > 0 &&
+    filteredWanted.value.every((item) => selectedIds.value.has(item.id)),
+)
+
+function toggleSelected(id: number) {
+  const next = new Set(selectedIds.value)
+  if (!next.delete(id)) next.add(id)
+  selectedIds.value = next
+}
+
+function toggleAllShown() {
+  selectedIds.value = allShownSelected.value
+    ? new Set()
+    : new Set(filteredWanted.value.map((item) => item.id))
+}
+
+// Switching between Missing and Cutoff Unmet starts with nothing selected.
+watch(isCutoff, () => {
+  selectedIds.value = new Set()
+})
+
+async function searchSelected() {
+  const targets = selectedShown.value.filter(
+    (item) => !hasActiveDownload(item) && !searching.value[item.id],
+  )
+  selectedIds.value = new Set()
+  await searchBooks(targets)
+}
+
+async function unmonitorSelected() {
+  const targets = [...selectedShown.value]
+  selectedIds.value = new Set()
+  try {
+    await Promise.all(
+      targets.map((item) => apiService.updateAudiobook(item.id, { monitored: false })),
+    )
+  } catch (err) {
+    logger.error('Failed to unmonitor the selected audiobooks:', err)
+  }
+  await libraryStore.fetchLibrary()
+}
+
 const searchMissing = async () => {
   if (isSearchingAll.value || actionableMissingWanted.value.length === 0) return
-
   showConfirmSearchAll.value = false
+  await searchBooks([...actionableMissingWanted.value])
+}
+
+async function searchBooks(targetBooks: Audiobook[]) {
+  if (isSearchingAll.value || targetBooks.length === 0) return
+
   isSearchingAll.value = true
   isCancelled.value = false
-  logger.debug('Automatic search for actionable missing audiobooks initiated')
+  logger.debug('Automatic search for wanted audiobooks initiated', targetBooks.length)
 
   try {
-    const targetBooks = [...actionableMissingWanted.value]
     for (let i = 0; i < targetBooks.length; i++) {
       if (isCancelled.value) break
 
@@ -604,6 +703,7 @@ const searchMissing = async () => {
     abortDelay()
   }
 }
+
 function openAssignProfile() {
   if (wantedNeedingProfile.value.length === 0) return
   showAssignProfileModal.value = true
@@ -903,7 +1003,7 @@ const markAsSkipped = async (item: Audiobook) => {
 .wanted-row {
   display: grid;
   grid-template-columns:
-    48px minmax(0, 28fr) minmax(0, 20fr) minmax(0, 18fr) minmax(0, 10fr)
+    32px 48px minmax(0, 28fr) minmax(0, 20fr) minmax(0, 18fr) minmax(0, 10fr)
     minmax(0, 12fr) minmax(0, 12fr);
   align-items: center;
 }
@@ -1251,9 +1351,10 @@ const markAsSkipped = async (item: Audiobook) => {
     white-space: normal;
   }
 
-  /* Hide series and quality on mobile */
+  /* Hide series, quality and the select box on mobile */
   .wanted-row .col-series,
-  .wanted-row .col-quality {
+  .wanted-row .col-quality,
+  .wanted-row .col-select {
     display: none;
   }
 

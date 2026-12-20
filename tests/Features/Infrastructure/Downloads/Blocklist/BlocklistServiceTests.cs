@@ -86,6 +86,34 @@ public sealed class BlocklistServiceTests : BaseTests
         Assert.Equal("first", Assert.Single(await ReadAllAsync()).Reason);
     }
 
+    [Fact]
+    public async Task GetPageAsync_ListsEveryBookNewestFirst_AndBulkRemoveAndClearWork()
+    {
+        await using (var db = new ListenArrDbContext(_options))
+        {
+            var book = new Audiobook { Title = "Seven Up" };
+            db.Audiobooks.Add(book);
+            await db.SaveChangesAsync();
+            db.BlockedReleases.AddRange(
+                new BlockedRelease { AudiobookId = book.Id, ReleaseIdentifier = Identifier, Title = "Janet Evanovich - Seven Up", Reason = "dead", BlockedAt = DateTime.UtcNow.AddHours(-2) },
+                new BlockedRelease { AudiobookId = 999, ReleaseIdentifier = OtherIdentifier, Title = "Other Release", Reason = "dead", BlockedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+
+        await using var context = new ListenArrDbContext(_options);
+        var service = new BlocklistService(context, NullLogger<BlocklistService>.Instance);
+
+        var all = await service.GetPageAsync(0, 50, null);
+        var found = await service.GetPageAsync(0, 50, "seven");
+
+        Assert.Equal(2, all.Total);
+        Assert.Equal(["Other Release", "Janet Evanovich - Seven Up"], all.Records.Select(r => r.Title));
+        Assert.Equal("Seven Up", Assert.Single(found.Records).AudiobookTitle);
+        Assert.Equal(1, await service.DeleteManyAsync([all.Records[0].Id]));
+        Assert.Equal(1, await service.ClearAllAsync());
+        Assert.Empty(await ReadAllAsync());
+    }
+
     private async Task<List<BlockedRelease>> ReadAllAsync()
     {
         await using var db = new ListenArrDbContext(_options);

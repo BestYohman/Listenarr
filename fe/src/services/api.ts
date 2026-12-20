@@ -70,6 +70,7 @@ import type {
   RenameResult,
   HistoryPageQuery,
   HistoryPageResponse,
+  BlocklistPageResponse,
 } from '@/types'
 import { getStartupConfigCached, resetCache as resetStartupConfigCache } from './startupConfigCache'
 import { sessionTokenManager } from '@/utils/sessionToken'
@@ -1857,7 +1858,29 @@ class ApiService {
     if (query.outcome) params.append('outcome', query.outcome)
     if (query.indexer) params.append('indexer', query.indexer)
     if (query.search?.trim()) params.append('search', query.search.trim())
+    if (query.sortBy) params.append('sortBy', query.sortBy)
+    if (query.sortDirection) params.append('sortDirection', query.sortDirection)
     return this.request<HistoryPageResponse>(`/history?${params.toString()}`)
+  }
+
+  /** Every book's blocked releases, newest first. */
+  async getBlocklistPage(offset: number, limit: number, search?: string): Promise<BlocklistPageResponse> {
+    const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+    if (search?.trim()) params.append('search', search.trim())
+    return this.request<BlocklistPageResponse>(`/blocklist?${params.toString()}`)
+  }
+
+  /** Unblock the listed releases, so they can be grabbed again. */
+  async removeBlocklistEntries(ids: number[]): Promise<{ removed: number }> {
+    return this.request<{ removed: number }>('/blocklist/remove', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    })
+  }
+
+  /** Empty the whole blocklist. */
+  async clearBlocklist(): Promise<{ removed: number }> {
+    return this.request<{ removed: number }>('/blocklist', { method: 'DELETE' })
   }
 
   /** Names of the indexers that downloads were grabbed from. */
