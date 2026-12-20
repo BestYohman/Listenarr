@@ -800,7 +800,6 @@
         <span>{{ libraryTotals.books }} {{ libraryTotals.books === 1 ? 'book' : 'books' }}</span>
         <span>{{ libraryTotals.monitored }} monitored</span>
         <span>{{ libraryTotals.missing }} missing</span>
-        <span v-if="libraryTotals.size">{{ formatTotalSize(libraryTotals.size) }} on disk</span>
       </span>
       <span class="legend-item">
         <span class="legend-dot status-downloading"></span>
@@ -1848,20 +1847,13 @@ const libraryTotals = computed(() => {
   const books = audiobooks.value
   let monitored = 0
   let missing = 0
-  let size = 0
   for (const book of books) {
     if (book.monitored) monitored++
     if (getAudiobookStatus(book) === 'no-file') missing++
-    size += book.files?.reduce((sum, file) => sum + (file.size ?? 0), 0) || book.fileSize || 0
   }
-  return { books: books.length, monitored, missing, size }
+  // No size on disk: the library list does not carry file sizes, so a total would be wrong.
+  return { books: books.length, monitored, missing }
 })
-
-function formatTotalSize(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const power = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
-  return `${(bytes / 1024 ** power).toFixed(power >= 3 ? 1 : 0)} ${units[power]}`
-}
 
 // The book's summary as plain text, for the Overview view; descriptions can carry HTML.
 function overviewText(audiobook: Audiobook): string {

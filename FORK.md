@@ -296,7 +296,7 @@ From an outside review, checked against the code before changing anything:
 - **History:** Event and Date columns sort; each event has Sonarr's coloured icon.
 - **Library:** a View menu (Posters, Overview with the book's summary, Table without covers and with a Series
   column), an Options menu (show details, poster size), a Mass Editor footer while books are selected, and the
-  footer shows how many books are shown, monitored and missing, and their size on disk.
+  footer shows how many books are shown, monitored and missing.
 - **Book page:** the action bar is Sonarr's toolbar on desktop, each action with its name under the icon, and it
   gains **Automatic Search** (search every indexer and grab the best release). A bookmark beside the title
   monitors or unmonitors the book.
