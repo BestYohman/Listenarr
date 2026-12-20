@@ -51,8 +51,8 @@
     </div>
 
     <p class="blocklist-intro">
-      Releases that failed are blocked so Listenarr does not grab them again for that book. Remove one to let it be
-      grabbed again.
+      Releases that failed are blocked so Listenarr does not grab them again for that book. Remove
+      one to let it be grabbed again.
     </p>
 
     <div class="blocklist-filters" role="search" aria-label="Filter blocklist">
@@ -130,7 +130,12 @@
     </table>
 
     <nav v-if="total > PAGE_SIZE" class="blocklist-pages" aria-label="Blocklist pages">
-      <button type="button" class="btn btn-secondary" :disabled="page === 0 || loading" @click="page--">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        :disabled="page === 0 || loading"
+        @click="page--"
+      >
         Newer
       </button>
       <span>Page {{ page + 1 }} of {{ pageCount }}</span>
@@ -201,11 +206,17 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await apiService.getBlocklistPage(page.value * PAGE_SIZE, PAGE_SIZE, search.value)
+    const result = await apiService.getBlocklistPage(
+      page.value * PAGE_SIZE,
+      PAGE_SIZE,
+      search.value,
+    )
     if (current !== request) return
     entries.value = result.records
     total.value = result.total
-    selected.value = new Set([...selected.value].filter((id) => result.records.some((r) => r.id === id)))
+    selected.value = new Set(
+      [...selected.value].filter((id) => result.records.some((r) => r.id === id)),
+    )
   } catch (caught) {
     if (current !== request) return
     error.value = `The blocklist could not be loaded. ${caught instanceof Error ? caught.message : ''}`
@@ -250,7 +261,10 @@ async function clearAll() {
     page.value = 0
     await load()
   } catch (caught) {
-    toast.error('Blocklist', `Could not clear the blocklist. ${caught instanceof Error ? caught.message : ''}`)
+    toast.error(
+      'Blocklist',
+      `Could not clear the blocklist. ${caught instanceof Error ? caught.message : ''}`,
+    )
   } finally {
     busy.value = false
   }

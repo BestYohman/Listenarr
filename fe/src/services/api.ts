@@ -1864,7 +1864,11 @@ class ApiService {
   }
 
   /** Every book's blocked releases, newest first. */
-  async getBlocklistPage(offset: number, limit: number, search?: string): Promise<BlocklistPageResponse> {
+  async getBlocklistPage(
+    offset: number,
+    limit: number,
+    search?: string,
+  ): Promise<BlocklistPageResponse> {
     const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
     if (search?.trim()) params.append('search', search.trim())
     return this.request<BlocklistPageResponse>(`/blocklist?${params.toString()}`)

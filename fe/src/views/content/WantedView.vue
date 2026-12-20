@@ -241,7 +241,13 @@
     <!-- Empty State -->
     <EmptyState
       v-else
-      :title="filterText ? 'No Matching Audiobooks' : isCutoff ? 'Nothing Below Cutoff' : 'No Wanted Audiobooks'"
+      :title="
+        filterText
+          ? 'No Matching Audiobooks'
+          : isCutoff
+            ? 'Nothing Below Cutoff'
+            : 'No Wanted Audiobooks'
+      "
       :message="
         filterText
           ? 'No wanted audiobooks match your filter.'

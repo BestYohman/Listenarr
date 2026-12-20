@@ -1865,7 +1865,10 @@ function formatTotalSize(bytes: number): string {
 
 // The book's summary as plain text, for the Overview view; descriptions can carry HTML.
 function overviewText(audiobook: Audiobook): string {
-  const text = (audiobook.description ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+  const text = (audiobook.description ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   return text.length > 280 ? `${text.slice(0, 277)}…` : text
 }
 
