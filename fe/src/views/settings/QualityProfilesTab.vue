@@ -249,6 +249,11 @@
             </div>
           </div>
         </div>
+        <!-- Sonarr's "+" card, last in the grid -->
+        <button type="button" class="add-card" data-testid="add-card" @click="openQualityProfileForm()">
+          <PhPlus />
+          <span>Add Quality Profile</span>
+        </button>
       </div>
 
       <!-- Quality Profile Form Modal -->
@@ -319,6 +324,7 @@ import {
   PhX,
   PhWarning,
   PhSpinner,
+  PhPlus,
 } from '@phosphor-icons/vue'
 import { LoadingState } from '@/components/base'
 

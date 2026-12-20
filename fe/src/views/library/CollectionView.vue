@@ -263,6 +263,18 @@
           <PhArrowClockwise />
           Refresh
         </button>
+        <button
+          v-if="missingMonitoredBooks.length > 0"
+          class="toolbar-btn"
+          data-testid="collection-search-missing"
+          :disabled="searchingMissing"
+          :title="`Search for the ${missingMonitoredBooks.length} monitored books in this collection that have no files`"
+          @click="searchMissing"
+        >
+          <PhSpinner v-if="searchingMissing" class="ph-spin" />
+          <PhRobot v-else />
+          Search Missing
+        </button>
         <button v-if="selectedCount > 0" class="toolbar-btn" @click="libraryStore.clearSelection()">
           <PhX />
           Clear Selection
@@ -785,6 +797,8 @@ import {
   PhCheckSquare,
   PhX,
   PhArrowClockwise,
+  PhRobot,
+  PhSpinner,
   PhInfo,
   PhBookOpen,
   PhWarningCircle,
@@ -1191,6 +1205,34 @@ function seriesPositionSortKey(value: string | null | undefined): string {
 const libraryCollectionAudiobooks = computed(() =>
   libraryStore.audiobooks.filter((book) => matchesCurrentCollection(book)),
 )
+
+// Sonarr's "Search Monitored": the monitored books of this author or series that still have no files.
+const missingMonitoredBooks = computed(() =>
+  libraryCollectionAudiobooks.value.filter((book) => book.monitored && book.status === 'no-file'),
+)
+const searchingMissing = ref(false)
+
+async function searchMissing() {
+  if (searchingMissing.value) return
+  searchingMissing.value = true
+  let grabbed = 0
+  try {
+    for (const book of [...missingMonitoredBooks.value]) {
+      try {
+        const result = await apiService.searchAndDownload(book.id)
+        if (result.success) grabbed++
+      } catch {
+        // One book's failure does not stop the rest.
+      }
+    }
+    toast.info(
+      'Search Missing',
+      `Searched ${missingMonitoredBooks.value.length} books; ${grabbed} found and sent to download.`,
+    )
+  } finally {
+    searchingMissing.value = false
+  }
+}
 
 const remoteCatalogBooks = computed<RemoteCatalogBook[]>(() => {
   if (isAuthorCollection.value) {

@@ -188,6 +188,11 @@
             </div>
           </div>
         </div>
+        <!-- Sonarr's "+" card, last in the grid -->
+        <button type="button" class="add-card" data-testid="add-card" @click="editingClient = null; showClientForm = true">
+          <PhPlus />
+          <span>Add Download Client</span>
+        </button>
       </div>
 
       <!-- Remote Path Mappings Section -->
@@ -315,6 +320,7 @@ import {
   PhFolder,
   PhLinkSimple,
   PhBrowser,
+  PhPlus,
 } from '@phosphor-icons/vue'
 import {
   getRemotePathMappings,

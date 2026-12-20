@@ -159,6 +159,11 @@
             </div>
           </div>
         </div>
+        <!-- Sonarr's "+" card, last in the grid -->
+        <button type="button" class="add-card" data-testid="add-card" @click="openAddIndexer">
+          <PhPlus />
+          <span>Add Indexer</span>
+        </button>
       </div>
 
       <!-- Indexer Form Modal -->
@@ -307,6 +312,7 @@ import {
   PhWarning,
   PhSpinner,
   PhDownloadSimple,
+  PhPlus,
 } from '@phosphor-icons/vue'
 import DeleteConfirmationModal from '@/components/feedback/DeleteConfirmationModal.vue'
 import IndexerFormModal from '@/components/settings/IndexerFormModal.vue'

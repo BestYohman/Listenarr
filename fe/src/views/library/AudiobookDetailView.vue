@@ -40,6 +40,7 @@
               v-bind="action.iconProps || {}"
               :class="action.iconClass"
             />
+            <span class="action-label">{{ action.label }}</span>
           </button>
         </div>
 
@@ -59,6 +60,7 @@
               v-bind="action.iconProps || {}"
               :class="action.iconClass"
             />
+            <span class="action-label">{{ action.label }}</span>
           </button>
         </div>
 
@@ -114,7 +116,19 @@
           />
         </div>
         <div class="info-section">
-          <h1 class="title">{{ safeText(audiobook.title) }}</h1>
+          <h1 class="title">
+            <button
+              type="button"
+              class="title-monitor"
+              :aria-pressed="audiobook.monitored"
+              :title="audiobook.monitored ? 'Monitored: click to unmonitor' : 'Unmonitored: click to monitor'"
+              data-testid="title-monitor-toggle"
+              @click="toggleMonitored"
+            >
+              <PhBookmark :weight="audiobook.monitored ? 'fill' : 'regular'" />
+            </button>
+            {{ safeText(audiobook.title) }}
+          </h1>
           <div class="subtitle" v-if="audiobook.subtitle">{{ audiobook.subtitle }}</div>
 
           <div class="meta-info">
@@ -738,6 +752,7 @@ import {
   PhBookmark,
   PhSpinner,
   PhMagnifyingGlass,
+  PhRobot,
   PhFolderOpen,
   PhWrench,
   PhTrash,
@@ -843,6 +858,27 @@ const mobileTabOptions = computed(() => [
   { value: 'history', label: 'History', icon: PhClockCounterClockwise },
 ])
 
+// Sonarr's "Search" button: search every indexer and grab the best release, without opening the results.
+const autoSearching = ref(false)
+
+async function automaticSearch() {
+  if (!audiobook.value || autoSearching.value) return
+  const toast = useToast()
+  autoSearching.value = true
+  try {
+    const result = await apiService.searchAndDownload(audiobook.value.id)
+    if (result.success) {
+      toast.success('Automatic Search', `Found on ${result.indexerUsed}, downloading.`)
+    } else {
+      toast.info('Automatic Search', result.message || 'No release matched.')
+    }
+  } catch (err) {
+    toast.error('Automatic Search', `The search failed. ${err instanceof Error ? err.message : ''}`)
+  } finally {
+    autoSearching.value = false
+  }
+}
+
 const topActions = computed<DetailTopAction[]>(() => [
   {
     key: 'refresh',
@@ -853,6 +889,19 @@ const topActions = computed<DetailTopAction[]>(() => [
     desktopGroup: 'primary',
     onClick: () => {
       void refresh()
+    },
+  },
+  {
+    key: 'auto-search',
+    label: autoSearching.value ? 'Searching...' : 'Automatic Search',
+    title: 'Search the indexers and grab the best release',
+    ariaLabel: 'Automatic Search',
+    icon: autoSearching.value ? PhSpinner : PhRobot,
+    iconClass: autoSearching.value ? 'ph-spin' : undefined,
+    disabled: autoSearching.value || !audiobook.value,
+    desktopGroup: 'primary',
+    onClick: () => {
+      void automaticSearch()
     },
   },
   {
@@ -3558,5 +3607,69 @@ a.identifier-link:hover {
 .secondary-actions .delete-btn {
   padding-left: 10px;
   padding-right: 10px;
+}
+
+/* Sonarr's monitor bookmark beside the title */
+.title-monitor {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #35c5f4;
+  font-size: 0.8em;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.action-label {
+  display: none;
+}
+
+/* Sonarr's page toolbar: each action an icon with its name under it */
+@media (min-width: 1025px) {
+  .top-nav {
+    min-height: 60px;
+    padding: 0 20px;
+    background-color: #262626;
+  }
+
+  .top-nav .nav-btn.icon-button {
+    flex-direction: column;
+    gap: 4px;
+    width: auto;
+    min-width: 64px;
+    height: 60px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #e1e2e3;
+    font-size: 12px;
+  }
+
+  .top-nav .nav-btn.icon-button:hover:not(:disabled) {
+    background: transparent;
+    color: #35c5f4;
+  }
+
+  .top-nav .nav-btn.icon-button.danger {
+    color: #f05050;
+  }
+
+  .top-nav .nav-btn.icon-button.warning {
+    color: #ffa500;
+  }
+
+  .top-nav .nav-btn.icon-button svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .action-label {
+    display: block;
+    white-space: nowrap;
+  }
 }
 </style>

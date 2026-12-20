@@ -466,6 +466,14 @@
                 <span>Status</span>
               </RouterLink>
               <RouterLink
+                to="/system/updates"
+                class="nav-subitem"
+                :class="{ active: route.path === '/system/updates' }"
+                @click="closeMobileMenu"
+              >
+                <span>Updates</span>
+              </RouterLink>
+              <RouterLink
                 to="/logs"
                 class="nav-subitem"
                 :class="{ active: route.path === '/logs' }"

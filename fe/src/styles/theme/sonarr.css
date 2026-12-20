@@ -481,7 +481,8 @@ html:not(#_) .btn-success {
       .wanted-view,
       .calendar-view,
       .logs-view,
-      .system-view
+      .system-view,
+      .system-updates-view
     ) {
     padding: 0 20px 20px;
   }
@@ -496,7 +497,8 @@ html:not(#_) .btn-success {
       .wanted-view,
       .calendar-view,
       .logs-view,
-      .system-view
+      .system-view,
+      .system-updates-view
     )
     > :is(.page-header, .page-header-with-actions) {
     margin: 0 -20px 20px;
@@ -585,6 +587,37 @@ html:not(#_) .btn-success {
   }
 }
 
+/* ---------- Settings forms: label on the left, field and help on the right, as in Sonarr ---------- */
+
+@media (min-width: 1025px) {
+  html:not(#_) .settings-page .form-group:has(> .form-row-label) {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    column-gap: 20px;
+    align-items: start;
+    max-width: 960px;
+  }
+
+  html:not(#_) .settings-page .form-group:has(> .form-row-label) > .form-row-label {
+    grid-column: 1;
+    margin: 0;
+    padding-top: 7px;
+    color: var(--sonarr-text);
+    font-weight: 700;
+    text-align: right;
+  }
+
+  html:not(#_) .settings-page .form-group:has(> .form-row-label) > .form-row-control,
+  html:not(#_) .settings-page .form-group:has(> .form-row-label) > .form-help {
+    grid-column: 2;
+  }
+
+  html:not(#_) .settings-page .form-group:has(> .form-row-label) > .form-help {
+    margin-top: 4px;
+    color: var(--sonarr-help);
+  }
+}
+
 /* ---------- Form fields ---------- */
 
 html:not(#_) input[type='text'],
@@ -665,11 +698,40 @@ html:not(#_) table tbody tr:hover > td {
 
 html:not(#_) .config-card,
 html:not(#_) .card,
-html:not(#_) .settings-card {
+html:not(#_) .settings-card,
+html:not(#_) .indexer-card,
+html:not(#_) .profile-card,
+html:not(#_) .webhook-card {
   background-color: var(--sonarr-card);
   border: 0;
   border-radius: 3px;
   box-shadow: 0 0 10px 1px var(--sonarr-card-shadow);
+}
+
+/* Sonarr's "+" card at the end of a settings grid */
+html:not(#_) .add-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 140px;
+  border: 2px dashed #555;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--sonarr-help);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+html:not(#_) .add-card svg {
+  width: 32px;
+  height: 32px;
+}
+
+html:not(#_) .add-card:hover {
+  border-color: var(--sonarr-blue);
+  color: var(--sonarr-blue);
 }
 
 /* ---------- Modals ---------- */

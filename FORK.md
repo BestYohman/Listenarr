@@ -297,3 +297,11 @@ From an outside review, checked against the code before changing anything:
 - **Library:** a View menu (Posters, Overview with the book's summary, Table without covers and with a Series
   column), an Options menu (show details, poster size), a Mass Editor footer while books are selected, and the
   footer shows how many books are shown, monitored and missing, and their size on disk.
+- **Book page:** the action bar is Sonarr's toolbar on desktop, each action with its name under the icon, and it
+  gains **Automatic Search** (search every indexer and grab the best release). A bookmark beside the title
+  monitors or unmonitors the book.
+- **Author and series pages:** **Search Missing** searches every monitored book there that has no files.
+- **Settings:** forms put the label on the left and the field and help on the right; indexer, download client,
+  webhook and quality profile grids end with a "+" card.
+- **System → Updates:** the updates section, also still under Settings → General. The Download Clients health
+  card links to their settings.

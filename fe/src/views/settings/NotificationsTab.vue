@@ -128,6 +128,11 @@
             </div>
           </div>
         </div>
+        <!-- Sonarr's "+" card, last in the grid -->
+        <button type="button" class="add-card" data-testid="add-card" @click="openWebhookForm">
+          <PhPlus />
+          <span>Add Webhook</span>
+        </button>
       </div>
 
       <!-- Webhook Configuration Modal (shared Modal component) -->

@@ -80,6 +80,10 @@
               <span :class="['client-indicator', client.status]">{{ client.status }}</span>
             </div>
           </div>
+          <!-- As in Sonarr's health checks: a link to where the problem is fixed -->
+          <RouterLink to="/settings#clients" class="health-link" data-testid="health-clients-link">
+            Download client settings
+          </RouterLink>
         </StatusCard>
 
         <StatusCard title="Storage" :icon="PhHardDrives">
@@ -958,5 +962,12 @@ onMounted(() => {
     width: 100%;
     justify-content: center;
   }
+}
+
+.health-link {
+  display: inline-block;
+  margin-top: 10px;
+  color: #5d9cec;
+  font-size: 13px;
 }
 </style>
