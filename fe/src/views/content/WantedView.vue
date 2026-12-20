@@ -601,7 +601,7 @@ function getStatusClass(item: Audiobook): string {
   if (searchResults.value[item.id] && searchResults.value[item.id] !== 'Searching...') {
     return 'failed'
   }
-  return 'missing'
+  return isCutoff.value ? 'below-cutoff' : 'missing'
 }
 
 function getStatusText(item: Audiobook): string {
@@ -618,7 +618,7 @@ function getStatusText(item: Audiobook): string {
   if (searchResults.value[item.id] && searchResults.value[item.id] !== 'Searching...') {
     return 'Not found'
   }
-  return 'Missing'
+  return isCutoff.value ? 'Below Cutoff' : 'Missing'
 }
 
 function openConfirmSearchAll() {
@@ -1192,6 +1192,11 @@ const markAsSkipped = async (item: Audiobook) => {
 .status-badge.missing {
   background-color: rgba(250, 82, 82, 0.15);
   color: #fa5252;
+}
+
+.status-badge.below-cutoff {
+  background-color: rgba(255, 165, 0, 0.15);
+  color: #ffa500;
 }
 
 .status-badge.searching {
