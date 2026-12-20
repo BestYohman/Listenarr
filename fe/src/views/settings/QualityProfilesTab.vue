@@ -250,7 +250,12 @@
           </div>
         </div>
         <!-- Sonarr's "+" card, last in the grid -->
-        <button type="button" class="add-card" data-testid="add-card" @click="openQualityProfileForm()">
+        <button
+          type="button"
+          class="add-card"
+          data-testid="add-card"
+          @click="openQualityProfileForm()"
+        >
           <PhPlus />
           <span>Add Quality Profile</span>
         </button>

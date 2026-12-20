@@ -121,7 +121,11 @@
               type="button"
               class="title-monitor"
               :aria-pressed="audiobook.monitored"
-              :title="audiobook.monitored ? 'Monitored: click to unmonitor' : 'Unmonitored: click to monitor'"
+              :title="
+                audiobook.monitored
+                  ? 'Monitored: click to unmonitor'
+                  : 'Unmonitored: click to monitor'
+              "
               data-testid="title-monitor-toggle"
               @click="toggleMonitored"
             >
