@@ -71,7 +71,7 @@
 
     <!-- Quality profile recovery: automatic search skips books without a valid profile -->
     <div
-      v-if="!loading && wantedNeedingProfile.length > 0"
+      v-if="!loading && profilesLoaded && wantedNeedingProfile.length > 0"
       class="profile-warning"
       data-testid="profile-warning"
     >
@@ -454,6 +454,7 @@ onMounted(async () => {
     await libraryStore.fetchLibrary()
   }
   await configurationStore.loadQualityProfiles()
+  profilesLoaded.value = true
   // Issue #936: Hydrate downloads store on mount so active downloads are excluded on fresh loads
   await downloadsStore.loadDownloads()
 
@@ -490,6 +491,9 @@ const wantedAudiobooks = computed(() => {
 // the profile they already received. The store's fetchLibrary() swallows API failures, so a
 // book only leaves this set once a reloaded row carries a valid profile.
 const profileAssignedPendingRefresh = ref(new Set<number>())
+
+// The warning waits for the profile list, or every book looks like it has no profile while it loads
+const profilesLoaded = ref(false)
 
 const wantedNeedingProfile = computed(() =>
   wantedAudiobooks.value.filter(

@@ -24,7 +24,7 @@
       </h1>
     </div>
     <!-- Sonarr keeps updates under System; the same section also stays in Settings → General. -->
-    <UpdatesSection />
+    <UpdatesSection hide-heading />
   </div>
 </template>
 

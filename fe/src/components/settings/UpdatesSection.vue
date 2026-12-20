@@ -16,8 +16,10 @@
   along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <template>
-  <section class="form-section" aria-labelledby="updates-heading">
-    <h3 id="updates-heading"><PhArrowsClockwise aria-hidden="true" /> Updates</h3>
+  <section class="form-section" :aria-labelledby="hideHeading ? undefined : 'updates-heading'">
+    <h3 v-if="!hideHeading" id="updates-heading">
+      <PhArrowsClockwise aria-hidden="true" /> Updates
+    </h3>
     <div class="form-body">
       <p
         ref="statusText"
@@ -75,6 +77,8 @@
 </template>
 
 <script setup lang="ts">
+// The System → Updates page already has an Updates title, so it hides this one
+defineProps<{ hideHeading?: boolean }>()
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { PhArrowsClockwise } from '@phosphor-icons/vue'
 import { apiService } from '@/services/api'
