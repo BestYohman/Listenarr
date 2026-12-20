@@ -1032,6 +1032,7 @@ type DetailIdentifierItem = {
 type DetailTopAction = {
   key:
     | 'refresh'
+    | 'auto-search'
     | 'manual-search'
     | 'scan'
     | 'monitor'
