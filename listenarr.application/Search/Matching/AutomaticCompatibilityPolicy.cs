@@ -64,9 +64,12 @@ internal static class AutomaticCompatibilityPolicy
     // "Cameron Beierle" and "Cameron R. Beierle" are one person: first and last name decide.
     private static bool SameReader(string a, string b)
     {
-        var (first, second) = (a.Split(' '), b.Split(' '));
+        // Stray or doubled spaces in a name must not leave an empty word to read a first letter from.
+        var (first, second) = (a.Split(' ', StringSplitOptions.RemoveEmptyEntries), b.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         return IdentityText.PersonEqual(a, b)
-            || IdentityText.PersonEqual(first[^1], second[^1]) && first[0][..1].Equals(second[0][..1], StringComparison.OrdinalIgnoreCase);
+            || first.Length > 0 && second.Length > 0
+                && IdentityText.PersonEqual(first[^1], second[^1])
+                && first[0][..1].Equals(second[0][..1], StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<string> LanguageValues(string? value) => string.IsNullOrWhiteSpace(value) ? [] :

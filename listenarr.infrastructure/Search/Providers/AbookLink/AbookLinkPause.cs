@@ -20,7 +20,15 @@ public sealed class AbookLinkPause(TimeProvider clock)
         OutageWait,
         "NZBIndex and Binsearch did not answer, so books from abook.link cannot be downloaded at the moment. Try again in half an hour.");
 
-    private void Start(TimeSpan wait, string reason) => _pause = new Pause(clock.GetUtcNow() + wait, reason);
+    // A short pause for an outage must not cut short a longer one for the daily unlock limit.
+    private void Start(TimeSpan wait, string reason)
+    {
+        var until = clock.GetUtcNow() + wait;
+        if (_pause is not { } current || clock.GetUtcNow() >= current.Until || until > current.Until)
+        {
+            _pause = new Pause(until, reason);
+        }
+    }
 }
 
 /// <summary>Keeps within the 60 requests a minute that abook.link allows, with some to spare.</summary>

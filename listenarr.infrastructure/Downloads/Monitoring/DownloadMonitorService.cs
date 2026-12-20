@@ -49,12 +49,20 @@ namespace Listenarr.Infrastructure.Downloads.Monitoring
 
             await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
 
-            using var scope = scopeFactory.CreateScope();
-            var configurationService = scope.ServiceProvider.GetRequiredService<IConfigurationService>();
-            var appSettings = await configurationService.GetApplicationSettingsAsync();
-            if (appSettings.PollingIntervalSeconds > 0)
+            // A busy database at startup must not stop downloads being watched for the rest of the run.
+            try
             {
-                _pollingInterval = appSettings.PollingIntervalSeconds;
+                using var scope = scopeFactory.CreateScope();
+                var configurationService = scope.ServiceProvider.GetRequiredService<IConfigurationService>();
+                var appSettings = await configurationService.GetApplicationSettingsAsync();
+                if (appSettings.PollingIntervalSeconds > 0)
+                {
+                    _pollingInterval = appSettings.PollingIntervalSeconds;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Could not read the polling interval at startup; using {Seconds}s", _pollingInterval);
             }
 
             logger.LogInformation("DownloadMonitorService polling interval set to {PollingInterval}s", _pollingInterval);
@@ -377,11 +385,19 @@ namespace Listenarr.Infrastructure.Downloads.Monitoring
             var settings = await configurationService.GetApplicationSettingsAsync();
             var downloadService = scope.ServiceProvider.GetRequiredService<IDownloadService>();
 
-            await downloadHistoryService.RecordDownloadFailedAsync(
-                download.Id,
-                download.DownloadClientId,
-                download.Title ?? "Unknown",
-                errorMessage);
+            // History is a record, not a step: if writing it fails, the blocklist and clean-up below still run.
+            try
+            {
+                await downloadHistoryService.RecordDownloadFailedAsync(
+                    download.Id,
+                    download.DownloadClientId,
+                    download.Title ?? "Unknown",
+                    errorMessage);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
+            {
+                logger.LogWarning(ex, "Could not record the failure of download {DownloadId} in History", download.Id);
+            }
 
             if (!settings.FailedDownloadHandlingEnabled)
             {
@@ -413,7 +429,13 @@ namespace Listenarr.Infrastructure.Downloads.Monitoring
             if (!string.IsNullOrWhiteSpace(clientItemId) &&
                 ShouldRemoveFailedClientItem(client))
             {
-                await downloadClientGateway.RemoveAsync(client, clientItemId, deleteFiles: false, cancellationToken);
+                if (!await downloadClientGateway.RemoveAsync(client, clientItemId, deleteFiles: false, cancellationToken))
+                {
+                    logger.LogWarning(
+                        "Could not remove failed download {DownloadId} from {Client}; it may need removing there by hand",
+                        download.Id,
+                        client.Name ?? client.Id);
+                }
             }
 
             if (settings.FailedDownloadAutoSearch && download.AudiobookId.HasValue)

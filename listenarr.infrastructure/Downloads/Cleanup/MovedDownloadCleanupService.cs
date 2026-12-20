@@ -147,7 +147,7 @@ namespace Listenarr.Infrastructure.Downloads.Cleanup
                         canBeRemoved = canRemoveObj is bool b
                             ? b
                             : canRemoveObj is JsonElement je
-                                ? je.GetBoolean()
+                                ? je.ValueKind == JsonValueKind.True || (je.ValueKind == JsonValueKind.String && bool.TryParse(je.GetString(), out var text) && text)
                                 : bool.TryParse(canRemoveObj?.ToString(), out var parsed) && parsed;
                     }
 

@@ -122,6 +122,12 @@ namespace Listenarr.Application.Common
             // Split into root (e.g. "D:\") and component parts
             var root = Path.GetPathRoot(fullPath) ?? string.Empty;
             var withoutRoot = fullPath.Substring(root.Length);
+            // A share's root ("\\server\share") has no closing separator, unlike "D:\".
+            if (root.Length > 2 && (root[0] is '\\' or '/') && (root[1] is '\\' or '/') && !Path.EndsInDirectorySeparator(root))
+            {
+                root += Path.DirectorySeparatorChar;
+            }
+
             var parts = withoutRoot.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries)
                 .ToList();
 

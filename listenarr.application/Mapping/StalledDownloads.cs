@@ -15,6 +15,8 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
+using System.Globalization;
+
 namespace Listenarr.Application.Mapping;
 
 /// <summary>
@@ -34,14 +36,38 @@ public static class StalledDownloads
     /// <summary>A new download waits a while for its first data before it stops counting as active.</summary>
     public static readonly TimeSpan StartingGrace = TimeSpan.FromMinutes(30);
 
-    /// <summary>Whether a torrent has received nothing since it was grabbed six or more hours ago.</summary>
-    public static bool HasGivenUp(Download download, QueueItem item, DateTime utcNow) =>
-        item.Stalled
+    /// <summary>When the torrent last started sitting stalled with nothing received.</summary>
+    public const string StalledSinceKey = "StalledWithNothingSinceUtc";
+
+    /// <summary>
+    /// Whether a torrent has sat stalled, with nothing received, for six hours in a row. The clock starts when it is
+    /// first seen stalled, not when it was grabbed, so time spent waiting in the client's queue does not count; it
+    /// is noted on the download, and cleared as soon as the torrent is queued, paused or receiving data.
+    /// </summary>
+    public static bool HasGivenUp(Download download, QueueItem item, DateTime utcNow)
+    {
+        var stalledWithNothing = item.Stalled
             && item.Downloaded <= 0
             && item.Progress <= 0
-            && download.Progress <= 0
-            && download.StartedAt != default
-            && utcNow - download.StartedAt >= GiveUpAfter;
+            && download.Progress <= 0;
+        if (!stalledWithNothing)
+        {
+            download.Metadata.Remove(StalledSinceKey);
+            return false;
+        }
+
+        if (!DateTime.TryParse(
+                download.GetMetadataString(StalledSinceKey),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                out var since))
+        {
+            download.SetMetadata(StalledSinceKey, utcNow.ToString("O", CultureInfo.InvariantCulture));
+            return false;
+        }
+
+        return utcNow - since >= GiveUpAfter;
+    }
 
     /// <summary>Whether a download is getting data, or is new enough that it may still start.</summary>
     public static bool IsMoving(Download download, DateTime utcNow) =>

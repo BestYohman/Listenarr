@@ -237,7 +237,8 @@ namespace Listenarr.Application.Downloads.Cleanup
                         try
                         {
                             var queue = await _clientGateway.GetQueueAsync(client);
-                            var stillExists = queue.Any(q => q.Id.Equals(downloadId, StringComparison.OrdinalIgnoreCase));
+                            var stillExists = queue.Any(q => q.Id.Equals(clientItemId, StringComparison.OrdinalIgnoreCase)
+                                || q.Id.Equals(downloadId, StringComparison.OrdinalIgnoreCase));
 
                             if (!stillExists)
                             {
@@ -263,7 +264,8 @@ namespace Listenarr.Application.Downloads.Cleanup
                         try
                         {
                             var queue = await _clientGateway.GetQueueAsync(client);
-                            var stillExists = queue.Any(q => q.Id.Equals(downloadId, StringComparison.OrdinalIgnoreCase));
+                            var stillExists = queue.Any(q => q.Id.Equals(clientItemId, StringComparison.OrdinalIgnoreCase)
+                                || q.Id.Equals(downloadId, StringComparison.OrdinalIgnoreCase));
 
                             if (!stillExists)
                             {

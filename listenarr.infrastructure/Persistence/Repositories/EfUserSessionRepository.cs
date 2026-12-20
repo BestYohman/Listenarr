@@ -35,6 +35,8 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
             return session;
         }
 
+        private static readonly TimeSpan LastAccessedRefresh = TimeSpan.FromMinutes(5);
+
         public async Task<UserSession?> GetByTokenHashAsync(string tokenHash, CancellationToken ct = default)
         {
             var session = await _db.UserSessions.SingleOrDefaultAsync(s => s.TokenHash == tokenHash, ct);
@@ -47,8 +49,15 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
                 return null;
             }
 
-            session.LastAccessed = DateTime.UtcNow;
-            await _db.SaveChangesAsync(ct);
+            // Every request checks the session, covers included; noting the time once every few minutes is plenty
+            // and keeps SQLite's single writer free for the work that matters.
+            var now = DateTime.UtcNow;
+            if (now - session.LastAccessed >= LastAccessedRefresh)
+            {
+                session.LastAccessed = now;
+                await _db.SaveChangesAsync(ct);
+            }
+
             return session;
         }
 

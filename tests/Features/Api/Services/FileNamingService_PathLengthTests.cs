@@ -48,6 +48,17 @@ namespace Listenarr.Tests.Features.Api.Services
         }
 
         [WindowsFact]
+        public void EnsurePathWithinLimits_ShareRootKeepsItsSeparator()
+        {
+            var path = @"\\192.168.2.52\Audiobooks\Author\Book\Book.m4b";
+            var longTitle = new string('T', 200);
+            var longPath = $@"\\192.168.2.52\Audiobooks\Author\{longTitle}\{longTitle}.m4b";
+
+            Assert.Equal(path, _service.EnsurePathWithinLimits(path));
+            Assert.StartsWith(@"\\192.168.2.52\Audiobooks\Author\", _service.EnsurePathWithinLimits(longPath));
+        }
+
+        [WindowsFact]
         public void EnsurePathWithinLimits_PathExceeding260Chars_IsTruncated()
         {
             // Build a path well over 260 characters

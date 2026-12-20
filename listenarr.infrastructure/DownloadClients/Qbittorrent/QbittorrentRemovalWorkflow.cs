@@ -64,7 +64,7 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
 
                 using var deleteData = new FormUrlEncodedContent(new[]
                 {
-                    new KeyValuePair<string, string>("hashes", id),
+                    new KeyValuePair<string, string>("hashes", id.Trim().ToLowerInvariant()),
                     new KeyValuePair<string, string>("deleteFiles", deleteFiles ? "true" : "false")
                 });
 

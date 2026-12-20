@@ -544,40 +544,34 @@ class SignalRService {
   }
 
   private startPingInterval() {
-    this.stopPingInterval()
-    // If the page is hidden, delay starting the ping interval until visible
-    if (typeof document !== 'undefined' && document.hidden) {
-      if (!this.visibilityListener) {
-        this.visibilityListener = () => {
-          if (!document.hidden) {
-            this.startPingInterval()
-          }
-        }
-        document.addEventListener('visibilitychange', this.visibilityListener)
+    this.clearPingTimer()
+    // One listener for as long as the connection is up: pings pause while the page is hidden and
+    // start again when it is shown. (Removing the listener when the page hid left pings off for good.)
+    if (!this.visibilityListener && typeof document !== 'undefined') {
+      this.visibilityListener = () => {
+        if (document.hidden) this.clearPingTimer()
+        else if (!this.pingInterval) this.startPingInterval()
       }
-      return
+      document.addEventListener('visibilitychange', this.visibilityListener)
     }
+    if (typeof document !== 'undefined' && document.hidden) return
 
     // Send ping every 15 seconds to keep connection alive
     this.pingInterval = window.setInterval(() => {
       const ping = { type: 6 }
       this.send(JSON.stringify(ping) + '\x1e')
     }, 15000)
-
-    // Ensure we have a listener to stop pings when the page becomes hidden
-    if (!this.visibilityListener) {
-      this.visibilityListener = () => {
-        if (document.hidden) this.stopPingInterval()
-      }
-      document.addEventListener('visibilitychange', this.visibilityListener)
-    }
   }
 
-  private stopPingInterval() {
+  private clearPingTimer() {
     if (this.pingInterval) {
       clearInterval(this.pingInterval)
       this.pingInterval = null
     }
+  }
+
+  private stopPingInterval() {
+    this.clearPingTimer()
     if (this.visibilityListener) {
       document.removeEventListener('visibilitychange', this.visibilityListener)
       this.visibilityListener = null

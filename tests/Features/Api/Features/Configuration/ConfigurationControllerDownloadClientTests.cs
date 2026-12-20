@@ -115,6 +115,43 @@ namespace Listenarr.Tests.Features.Api.Features.Configuration
             configurationService.VerifyNoOtherCalls();
         }
 
+        [Theory]
+        [InlineData("192.168.1.50", 6789, "saved-pass")]
+        [InlineData("attacker.example", 6789, "")]
+        [InlineData("192.168.1.50", 9999, "")]
+        public async Task TestDownloadClientConfiguration_SavedPasswordOnlyGoesToTheSavedAddress(string host, int port, string expectedPassword)
+        {
+            var configurationService = new Mock<IConfigurationService>();
+            var downloadClientGateway = new Mock<IDownloadClientGateway>();
+            configurationService
+                .Setup(x => x.GetDownloadClientConfigurationAsync("client-1"))
+                .ReturnsAsync(new DownloadClientConfiguration
+                {
+                    Id = "client-1", Type = "qbittorrent", Host = "192.168.1.50", Port = 6789,
+                    Username = "saved-user", Password = "saved-pass", Settings = new Dictionary<string, object>()
+                });
+            downloadClientGateway
+                .Setup(x => x.TestConnectionAsync(It.IsAny<DownloadClientConfiguration>()))
+                .ReturnsAsync((true, "ok"));
+            var controller = new DownloadClientController(
+                configurationService.Object, downloadClientGateway.Object, NullLogger<DownloadClientController>.Instance);
+            var httpContext = new DefaultHttpContext();
+            httpContext.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.20");
+            httpContext.RequestServices = new ServiceCollection()
+                .AddSingleton<IStartupConfigService>(new StartupConfigServiceMock(new StartupConfig { AuthenticationRequired = "false" }))
+                .BuildServiceProvider();
+            controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+            await controller.TestDownloadClientConfiguration(new DownloadClientConfiguration
+            {
+                Id = "client-1", Type = "qbittorrent", Host = host, Port = port, Password = string.Empty
+            });
+
+            downloadClientGateway.Verify(
+                x => x.TestConnectionAsync(It.Is<DownloadClientConfiguration>(c => c.Password == expectedPassword)),
+                Times.Once);
+        }
+
         [Fact]
         public async Task TestDownloadClientConfiguration_PrivateNetworkCaller_DoesNotRedactSecrets()
         {

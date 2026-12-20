@@ -107,7 +107,8 @@ public sealed class AbookLinkClient(IHttpClientFactory clients, AbookLinkPace pa
         CancellationToken cancellationToken)
     {
         var code = await ReadCodeAsync(response, cancellationToken);
-        var wait = response.Headers.RetryAfter?.Delta;
+        var retry = response.Headers.RetryAfter;
+        var wait = retry?.Delta ?? (retry?.Date is { } date && date > DateTimeOffset.UtcNow ? date - DateTimeOffset.UtcNow : null);
         return (response.StatusCode, code) switch
         {
             (HttpStatusCode.TooManyRequests, "unlock_limit") => new(

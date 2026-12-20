@@ -53,6 +53,12 @@ public sealed class AbookLinkSearchProvider(
                 await ShowProblemAsync(indexer.Id, exception.Message);
             }
 
+            // Asked to wait: rest the indexer like any other that says "slow down", rather than asking per book.
+            if (exception.Problem is AbookLinkProblem.TooManyRequests or AbookLinkProblem.UnlockLimit)
+            {
+                throw IndexerProblemException.SlowDown(exception.Message, exception.RetryAfter);
+            }
+
             throw new IndexerProblemException(exception.Message, exception);
         }
     }

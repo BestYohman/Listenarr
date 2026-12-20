@@ -63,6 +63,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Downloads.Cleanup
 
             var download = await AddMovedDownloadAsync(client, canBeRemoved: true);
             download.AudiobookId = audiobook.Id;
+            download.SetMetadata("ClientContentPath", FileService.GetTempDirectory("client-copy"));
             download.SetMetadata(Download.ImportSourceRetentionRequiredMetadataKey, true);
             await _downloadRepository.UpdateAsync(download);
             await AddCompletedImportJobAsync(download, sourceRetained: true);

@@ -87,6 +87,28 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     }
 
     [Fact]
+    public async Task SearchAsync_AskedToSlowDown_RestsTheIndexer()
+    {
+        var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Error(HttpStatusCode.TooManyRequests, "rate_limited", 120));
+
+        var problem = await Assert.ThrowsAsync<IndexerProblemException>(() =>
+            CreateProvider(site).SearchAsync(_indexer, "Jim Ross"));
+
+        Assert.True(problem.AskedToSlowDown);
+        Assert.Equal(TimeSpan.FromSeconds(120), problem.RetryAfter);
+    }
+
+    [Fact]
+    public void Pause_AnOutageDoesNotShortenTheUnlockLimit()
+    {
+        _pause.UnlockLimitReached(TimeSpan.FromHours(3), "The limit is reached");
+
+        _pause.FilesCannotBeFound();
+
+        Assert.Equal("The limit is reached", _pause.Reason);
+    }
+
+    [Fact]
     public async Task SearchAsync_ExpiredKey_IsShownOnTheIndexer()
     {
         _indexers.Setup(repository => repository.GetByIdAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync(_indexer);

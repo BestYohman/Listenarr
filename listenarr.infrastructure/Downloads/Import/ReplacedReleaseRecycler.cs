@@ -231,7 +231,8 @@ namespace Listenarr.Infrastructure.Downloads.Import
         {
             // These names come from a database row, so they are checked before any file is touched.
             var relative = Path.GetRelativePath(root, old.Path);
-            if (Path.IsPathRooted(relative) || relative.StartsWith("..", StringComparison.Ordinal)
+            // "...And Ladies of the Club" is a name inside the folder; only a ".." step leaves it.
+            if (Path.IsPathRooted(relative) || (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
                 || Path.GetFileName(old.Temporary) != old.Temporary
                 || !old.Temporary.StartsWith(UpgradePrefix, StringComparison.Ordinal)
                 || !old.Temporary.EndsWith(".bak", StringComparison.Ordinal))

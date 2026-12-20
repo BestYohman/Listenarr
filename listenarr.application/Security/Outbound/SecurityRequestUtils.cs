@@ -55,7 +55,13 @@ public static class SecurityRequestUtils
 
     public static bool IsPrivateOrLoopback(IPAddress ip)
     {
-        if (IsLoopback(ip))
+        // "::ffff:192.168.1.1" is the same private address, wrapped for IPv6.
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.IPv6None))
         {
             return true;
         }
@@ -63,6 +69,8 @@ public static class SecurityRequestUtils
         if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
         {
             var b = ip.GetAddressBytes();
+            if (b[0] == 0) return true; // 0.0.0.0/8 reaches this machine
+            if (b[0] == 100 && (b[1] & 0xC0) == 64) return true; // 100.64.0.0/10, carrier-grade NAT
             if (b[0] == 10) return true;
             if (b[0] == 127) return true;
             if (b[0] == 169 && b[1] == 254) return true;

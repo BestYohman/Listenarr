@@ -147,22 +147,6 @@
         </template>
 
         <form @submit.prevent="saveWebhook">
-          <!-- Delete Webhook Confirmation Modal (shared) -->
-          <DeleteConfirmationModal
-            :visible="!!webhookToDelete"
-            title="Delete Webhook"
-            @close="webhookToDelete = null"
-            @confirm="executeDeleteWebhook"
-          >
-            <template v-slot>
-              <p>
-                Are you sure you want to delete the webhook
-                <strong>{{ webhookToDelete?.name }}</strong
-                >?
-              </p>
-              <p>This action cannot be undone.</p>
-            </template>
-          </DeleteConfirmationModal>
 
           <!-- Activation -->
           <FormSection title="Activation" :icon="PhToggleRight">
@@ -366,6 +350,23 @@
           </ModalFooter>
         </template>
       </Modal>
+
+      <!-- Delete Webhook Confirmation Modal: outside the form modal, which is closed when a card's delete is pressed -->
+      <DeleteConfirmationModal
+        :visible="!!webhookToDelete"
+        title="Delete Webhook"
+        @close="webhookToDelete = null"
+        @confirm="executeDeleteWebhook"
+      >
+        <template v-slot>
+          <p>
+            Are you sure you want to delete the webhook
+            <strong>{{ webhookToDelete?.name }}</strong
+            >?
+          </p>
+          <p>This action cannot be undone.</p>
+        </template>
+      </DeleteConfirmationModal>
     </div>
   </div>
 </template>

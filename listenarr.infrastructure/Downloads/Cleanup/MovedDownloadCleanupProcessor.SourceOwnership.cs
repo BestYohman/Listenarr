@@ -54,10 +54,18 @@ public partial class MovedDownloadCleanupProcessor
 
         var files = await services.GetRequiredService<IAudiobookFileRepository>()
             .GetByAudiobookIdAsync(audiobookId, cancellationToken);
+        // Without knowing where the client keeps its copy, the book's files cannot be shown to lie outside it.
         var source = download.GetMetadataString("ClientContentPath");
-        return files.Count > 0 && files.All(file => !string.IsNullOrWhiteSpace(file.Path)
-            && File.Exists(file.Path)
-            && (string.IsNullOrWhiteSpace(source) || !RecycleBinPaths.IsSameOrInside(file.Path, source)));
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            source = download.DownloadPath;
+        }
+
+        return !string.IsNullOrWhiteSpace(source)
+            && files.Count > 0
+            && files.All(file => !string.IsNullOrWhiteSpace(file.Path)
+                && File.Exists(file.Path)
+                && !RecycleBinPaths.IsSameOrInside(file.Path, source));
     }
 
     /// <summary>

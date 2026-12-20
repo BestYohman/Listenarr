@@ -212,7 +212,12 @@ namespace Listenarr.Api.Features.DownloadClients
                 if (!string.IsNullOrWhiteSpace(config.Id))
                 {
                     var existing = await _configurationService.GetDownloadClientConfigurationAsync(config.Id);
-                    if (existing != null)
+                    // Saved credentials only go to the client they were saved for, never to another address.
+                    if (existing != null
+                        && string.Equals(existing.Host?.Trim(), config.Host?.Trim(), StringComparison.OrdinalIgnoreCase)
+                        && existing.Port == config.Port
+                        && existing.UseSSL == config.UseSSL
+                        && string.Equals(existing.Type, config.Type, StringComparison.OrdinalIgnoreCase))
                     {
                         if (string.IsNullOrWhiteSpace(config.Username) && !string.IsNullOrWhiteSpace(existing.Username))
                         {

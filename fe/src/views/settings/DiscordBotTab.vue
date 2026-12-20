@@ -264,6 +264,7 @@ import {
   PhEyeSlash,
   PhSpinner,
   PhCircle,
+  PhCheck,
   PhCheckCircle,
   PhXCircle,
   PhWarning,

@@ -1259,11 +1259,157 @@ const refreshAuthPresentationFromStartupConfig = async (force: boolean = false) 
 
 watch(
   () => auth.user.authenticated,
-  () => {
+  (authenticated) => {
     void refreshAuthPresentationFromStartupConfig(true)
     syncScanStatusReconciliation()
+    if (authenticated) {
+      void signalRService
+        .connect()
+        .catch((e) => logger.debug('SignalR connect after sign-in failed (will retry):', e))
+      void startAuthenticatedSession()
+    }
   },
 )
+
+let authenticatedSessionStarted = false
+let unsubscribeToast: (() => void) | null = null
+let unsubscribeNotification: (() => void) | null = null
+let unsubscribeDownloadUpdate: (() => void) | null = null
+
+/**
+ * Load what only a signed-in user may see and start the live updates. It runs once: when the app opens already
+ * signed in, or when the user signs in later, since signing in moves to the next page without reloading the app.
+ */
+async function startAuthenticatedSession() {
+  if (authenticatedSessionStarted) return
+  authenticatedSessionStarted = true
+  // Keep durable move jobs globally visible so the notification dropdown can
+  // show progress even when the Activity page is not mounted.
+  moveJobsStore.start()
+
+  // Hydrate the app once, then keep it current from SignalR updates.
+  await Promise.all([downloadsStore.loadDownloads(), syncLibrarySnapshot()])
+
+  unsubscribeSignalRConnected = signalRService.onConnected(() => {
+    if (auth.user.authenticated) {
+      void syncLibrarySnapshot()
+      void moveJobsStore.loadActiveJobs()
+    }
+  })
+
+  // Subscribe to queue updates via SignalR (real-time, no polling!)
+  unsubscribeQueue = signalRService.onQueueUpdate((queue) => {
+    const queueSnapshot = normalizeQueueSnapshot(queue)
+    logger.debug('Received queue update via SignalR:', queueSnapshot.items.length, 'items')
+    queueItems.value = queueSnapshot.items
+  })
+
+  unsubscribeScanJobs = signalRService.onScanJobUpdate((job) => {
+    scanNotificationsStore.applyUpdate(job)
+  })
+
+  // Prepare toast helper for this mounted scope
+  const toast = useToast()
+
+  // Subscribe to files-removed notifications so we can inform the user
+  unsubscribeFilesRemoved = signalRService.onFilesRemoved((payload) => {
+    try {
+      const removed = Array.isArray(payload?.removed) ? payload.removed.map((r) => r.path) : []
+      const display =
+        removed.length > 0 ? removed.join(', ') : 'Files were removed from a library item.'
+      toast.info('Files removed', display, 6000)
+      // Push into recent notifications
+      pushNotification({
+        id: `files-removed-${Date.now()}`,
+        title: 'Files removed',
+        message: display,
+        icon: 'ph ph-file-remove',
+        timestamp: new Date().toISOString(),
+      })
+    } catch (err) {
+      logger.error('Error handling FilesRemoved payload', err)
+    }
+  })
+
+  // Subscribe to server-sent toast messages and forward to toastService
+  unsubscribeToast = signalRService.onToast((payload) => {
+    try {
+      const lvl = (payload?.level || 'info').toLowerCase()
+      const title = payload?.title || ''
+      const msg = payload?.message || ''
+      const timeout = payload?.timeoutMs
+      if (lvl === 'success') toast.success(title, msg, timeout)
+      else if (lvl === 'warning') toast.warning(title, msg, timeout)
+      else if (lvl === 'error') toast.error(title, msg, timeout)
+      else toast.info(title, msg, timeout)
+    } catch (e) {
+      logger.error('Toast dispatch error', e)
+    }
+  })
+
+  // Subscribe to notifications (for dropdown/bell icon)
+  unsubscribeNotification = signalRService.onNotification((notification) => {
+    try {
+      pushNotification(notification)
+    } catch (e) {
+      logger.error('Notification dispatch error', e)
+    }
+  })
+
+  // Subscribe to download updates for notification purposes.
+  // Only create notifications for meaningful lifecycle events: start (Queued)
+  // and completion (Completed). Do not create notifications for continuous
+  // progress updates to avoid flooding the notification list.
+  unsubscribeDownloadUpdate = signalRService.onDownloadUpdate((downloads) => {
+    try {
+      if (!downloads || downloads.length === 0) return
+      for (const d of downloads) {
+        // Normalize status (some backends may use different casing)
+        const status = (d.status || '').toString().toLowerCase()
+        const title = d.title || 'Unknown'
+
+        if (status === 'queued') {
+          pushNotification({
+            id: `dl-start-${d.id}-${Date.now()}`,
+            title: title || 'Download started',
+            message: `Download started: ${title}`,
+            icon: 'ph ph-download',
+            timestamp: new Date().toISOString(),
+          })
+        } else if (status === 'completed' || status === 'ready') {
+          // Avoid spamming notifications for the same title
+          // Only notify if we haven't notified about this title recently
+          if (!recentDownloadTitles.value.has(title)) {
+            pushNotification({
+              id: `dl-complete-${d.id}-${Date.now()}`,
+              title: title || 'Download complete',
+              message: `Download completed: ${title}`,
+              icon: 'ph ph-check-circle',
+              timestamp: new Date().toISOString(),
+            })
+            // Track this title and clear it after 30 seconds
+            recentDownloadTitles.value.add(title)
+            setTimeout(() => {
+              recentDownloadTitles.value.delete(title)
+            }, 30000)
+          }
+        } else {
+          // Ignore progress/other transient updates
+        }
+      }
+    } catch (err) {
+      logger.error('DownloadUpdate notif error', err)
+    }
+  })
+
+  // Fetch initial queue state
+  try {
+    const initialQueue = await apiService.getQueue()
+    queueItems.value = normalizeQueueSnapshot(initialQueue).items
+  } catch (err) {
+    logger.error('Failed to fetch initial queue:', err)
+  }
+}
 
 // (notificationRef and click-outside handler are declared earlier)
 
@@ -1313,132 +1459,7 @@ onMounted(async () => {
 
   // If authenticated, load protected resources and enable real-time updates
   if (auth.user.authenticated) {
-    // Keep durable move jobs globally visible so the notification dropdown can
-    // show progress even when the Activity page is not mounted.
-    moveJobsStore.start()
-
-    // Hydrate the app once, then keep it current from SignalR updates.
-    await Promise.all([downloadsStore.loadDownloads(), syncLibrarySnapshot()])
-
-    unsubscribeSignalRConnected = signalRService.onConnected(() => {
-      if (auth.user.authenticated) {
-        void syncLibrarySnapshot()
-        void moveJobsStore.loadActiveJobs()
-      }
-    })
-
-    // Subscribe to queue updates via SignalR (real-time, no polling!)
-    unsubscribeQueue = signalRService.onQueueUpdate((queue) => {
-      const queueSnapshot = normalizeQueueSnapshot(queue)
-      logger.debug('Received queue update via SignalR:', queueSnapshot.items.length, 'items')
-      queueItems.value = queueSnapshot.items
-    })
-
-    unsubscribeScanJobs = signalRService.onScanJobUpdate((job) => {
-      scanNotificationsStore.applyUpdate(job)
-    })
-
-    // Prepare toast helper for this mounted scope
-    const toast = useToast()
-
-    // Subscribe to files-removed notifications so we can inform the user
-    unsubscribeFilesRemoved = signalRService.onFilesRemoved((payload) => {
-      try {
-        const removed = Array.isArray(payload?.removed) ? payload.removed.map((r) => r.path) : []
-        const display =
-          removed.length > 0 ? removed.join(', ') : 'Files were removed from a library item.'
-        toast.info('Files removed', display, 6000)
-        // Push into recent notifications
-        pushNotification({
-          id: `files-removed-${Date.now()}`,
-          title: 'Files removed',
-          message: display,
-          icon: 'ph ph-file-remove',
-          timestamp: new Date().toISOString(),
-        })
-      } catch (err) {
-        logger.error('Error handling FilesRemoved payload', err)
-      }
-    })
-
-    // Subscribe to server-sent toast messages and forward to toastService
-    signalRService.onToast((payload) => {
-      try {
-        const lvl = (payload?.level || 'info').toLowerCase()
-        const title = payload?.title || ''
-        const msg = payload?.message || ''
-        const timeout = payload?.timeoutMs
-        if (lvl === 'success') toast.success(title, msg, timeout)
-        else if (lvl === 'warning') toast.warning(title, msg, timeout)
-        else if (lvl === 'error') toast.error(title, msg, timeout)
-        else toast.info(title, msg, timeout)
-      } catch (e) {
-        logger.error('Toast dispatch error', e)
-      }
-    })
-
-    // Subscribe to notifications (for dropdown/bell icon)
-    signalRService.onNotification((notification) => {
-      try {
-        pushNotification(notification)
-      } catch (e) {
-        logger.error('Notification dispatch error', e)
-      }
-    })
-
-    // Subscribe to download updates for notification purposes.
-    // Only create notifications for meaningful lifecycle events: start (Queued)
-    // and completion (Completed). Do not create notifications for continuous
-    // progress updates to avoid flooding the notification list.
-    signalRService.onDownloadUpdate((downloads) => {
-      try {
-        if (!downloads || downloads.length === 0) return
-        for (const d of downloads) {
-          // Normalize status (some backends may use different casing)
-          const status = (d.status || '').toString().toLowerCase()
-          const title = d.title || 'Unknown'
-
-          if (status === 'queued') {
-            pushNotification({
-              id: `dl-start-${d.id}-${Date.now()}`,
-              title: title || 'Download started',
-              message: `Download started: ${title}`,
-              icon: 'ph ph-download',
-              timestamp: new Date().toISOString(),
-            })
-          } else if (status === 'completed' || status === 'ready') {
-            // Avoid spamming notifications for the same title
-            // Only notify if we haven't notified about this title recently
-            if (!recentDownloadTitles.value.has(title)) {
-              pushNotification({
-                id: `dl-complete-${d.id}-${Date.now()}`,
-                title: title || 'Download complete',
-                message: `Download completed: ${title}`,
-                icon: 'ph ph-check-circle',
-                timestamp: new Date().toISOString(),
-              })
-              // Track this title and clear it after 30 seconds
-              recentDownloadTitles.value.add(title)
-              setTimeout(() => {
-                recentDownloadTitles.value.delete(title)
-              }, 30000)
-            }
-          } else {
-            // Ignore progress/other transient updates
-          }
-        }
-      } catch (err) {
-        logger.error('DownloadUpdate notif error', err)
-      }
-    })
-
-    // Fetch initial queue state
-    try {
-      const initialQueue = await apiService.getQueue()
-      queueItems.value = normalizeQueueSnapshot(initialQueue).items
-    } catch (err) {
-      logger.error('Failed to fetch initial queue:', err)
-    }
+    await startAuthenticatedSession()
   } else {
     logger.debug('User not authenticated; skipping protected resource loads')
   }
@@ -1509,6 +1530,9 @@ onUnmounted(() => {
   if (unsubscribeScanJobs) {
     unsubscribeScanJobs()
   }
+  unsubscribeToast?.()
+  unsubscribeNotification?.()
+  unsubscribeDownloadUpdate?.()
   stopScanStatusReconciliation()
   if (unsubscribeSignalRConnected) {
     unsubscribeSignalRConnected()

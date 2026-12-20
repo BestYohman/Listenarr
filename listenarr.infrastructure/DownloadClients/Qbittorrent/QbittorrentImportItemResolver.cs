@@ -83,6 +83,8 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                 hash = queueItem.Id;
             }
 
+            hash = hash?.Trim().ToLowerInvariant();
+
             if (string.IsNullOrEmpty(hash))
             {
                 logger.LogWarning("No torrent hash found in download metadata for download {DownloadId}", download.Id);
@@ -132,7 +134,7 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                     return null;
                 }
 
-                using var filesResp = await httpClient.GetAsync($"{baseUrl}/api/v2/torrents/files?hash={hash}", ct);
+                using var filesResp = await httpClient.GetAsync($"{baseUrl}/api/v2/torrents/files?hash={Uri.EscapeDataString(hash)}", ct);
                 if (!filesResp.IsSuccessStatusCode)
                 {
                     logger.LogWarning("Failed to query torrent files for hash {Hash}", hash);
@@ -148,7 +150,7 @@ namespace Listenarr.Infrastructure.DownloadClients.Qbittorrent
                     return null;
                 }
 
-                using var propsResp = await httpClient.GetAsync($"{baseUrl}/api/v2/torrents/properties?hash={hash}", ct);
+                using var propsResp = await httpClient.GetAsync($"{baseUrl}/api/v2/torrents/properties?hash={Uri.EscapeDataString(hash)}", ct);
                 if (!propsResp.IsSuccessStatusCode)
                 {
                     logger.LogWarning("Failed to query torrent properties for hash {Hash}", hash);

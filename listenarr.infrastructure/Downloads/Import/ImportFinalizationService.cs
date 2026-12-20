@@ -40,7 +40,8 @@ namespace Listenarr.Infrastructure.Downloads.Import
         {
             var relative = Path.GetRelativePath(root, path);
             if (!Path.IsPathFullyQualified(path) || !Path.IsPathFullyQualified(root) ||
-                Path.IsPathRooted(relative) || relative.StartsWith("..", StringComparison.Ordinal) ||
+                // "...And Ladies of the Club" is a name inside the folder; only a ".." step leaves it.
+                Path.IsPathRooted(relative) || (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal)) ||
                 !FileUtils.IsAudioFile(path))
                 throw Review("Replacement audio must be inside the audiobook directory.");
         }

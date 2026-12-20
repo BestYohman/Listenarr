@@ -178,7 +178,10 @@ internal sealed partial class AudiobookUnlockService
                 .ToListAsync(cancellationToken))
             .Where(Path.IsPathFullyQualified)
             .Select(root => Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)))
-            .Where(root => paths.Any(path => path.StartsWith(root, comparison)));
+            // A whole folder must match: "D:\Books" is not where "D:\Books2\..." lives.
+            .Where(root => paths.Any(path => path.Equals(root, comparison)
+                || path.StartsWith(root + Path.DirectorySeparatorChar, comparison)
+                || Path.EndsInDirectorySeparator(root) && path.StartsWith(root, comparison)));
         return libraryFolders
             .Concat(paths.Select(path => Path.GetPathRoot(path)!))
             .FirstOrDefault(folder => !Directory.Exists(folder));

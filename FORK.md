@@ -263,3 +263,25 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
 - Each grab's History entry keeps the release's indexer, quality and size, so History still shows them (and the
   indexer filter still finds the grab) after the finished download has been cleaned up. Grabs from before build 65
   did not keep them.
+
+## Review fixes (Dec 20)
+
+From an outside review, checked against the code before changing anything:
+
+- The download monitor keeps running if the database is busy when it starts.
+- Paths on a network share (`\\server\share\...`) keep the separator after the share name.
+- A torrent's 6-hour clock starts when it is first seen stalled with nothing received, not when it was grabbed,
+  so time waiting in qBittorrent's queue does not count.
+- Removing a torrent with its files needs to know where the client keeps it; without that, the files stay.
+- After a failed manual removal, Listenarr checks for the client's own ID, not its own.
+- Testing a download client sends saved credentials only to the address they were saved for.
+- Private addresses written for IPv6 (`::ffff:192.168.x.x`), `0.0.0.0/8`, `::` and `100.64.0.0/10` count as
+  internal for outgoing requests.
+- The session's last-used time is written at most every 5 minutes, not on every request.
+- Failure handling goes on if History cannot be written, and logs a failed removal from the client.
+- abook.link's "slow down" and unlock limit rest the indexer; a short outage pause never shortens a longer one.
+- A book title starting with "..." is not mistaken for a path leaving its folder; `D:\Books` no longer matches
+  `D:\Books2`.
+- Signing in starts live updates without a page refresh; keepalives resume when the tab is shown again.
+- Deleting a webhook works; the header theme no longer restyles the book and series pages' own bars; the gap
+  under the Settings toolbar is gone; three missing icon/loading imports were added.

@@ -105,44 +105,44 @@ html:not(#_) a:hover {
 
 /* ---------- Header ---------- */
 
-html:not(#_) .top-nav {
+html:not(#_) header.top-nav {
   background-color: var(--sonarr-bar);
   border-bottom: 0;
   padding: 0 20px 0 0;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
-html:not(#_) .nav-brand {
+html:not(#_) header.top-nav .nav-brand {
   width: 200px;
   flex: 0 0 200px;
   padding-left: 20px;
 }
 
-html:not(#_) .nav-brand h1 {
+html:not(#_) header.top-nav .nav-brand h1 {
   font-size: 20px;
   font-weight: 400;
   color: #fff;
 }
 
-html:not(#_) .nav-actions {
+html:not(#_) header.top-nav .nav-actions {
   flex: 1 1 auto;
   justify-content: flex-end;
   gap: 4px;
 }
 
-html:not(#_) .top-nav .nav-btn {
+html:not(#_) header.top-nav .nav-btn {
   color: var(--sonarr-bright);
   border-radius: 0;
 }
 
-html:not(#_) .top-nav .nav-btn:hover {
+html:not(#_) header.top-nav .nav-btn:hover {
   background: transparent;
   color: var(--sonarr-blue);
 }
 
 /* Sonarr keeps its search box open beside the logo: an icon, then a line to type on. */
 @media (min-width: 769px) {
-  html:not(#_) .top-nav .nav-search-inline {
+  html:not(#_) header.top-nav .nav-search-inline {
     margin-right: auto;
     margin-left: 10px;
     flex-direction: row-reverse;
@@ -150,8 +150,8 @@ html:not(#_) .top-nav .nav-btn:hover {
     gap: 0;
   }
 
-  html:not(#_) .top-nav .search-input-inline,
-  html:not(#_) .top-nav .nav-search-inline.open .search-input-inline {
+  html:not(#_) header.top-nav .search-input-inline,
+  html:not(#_) header.top-nav .nav-search-inline.open .search-input-inline {
     position: relative;
     top: auto;
     right: auto;
@@ -171,22 +171,22 @@ html:not(#_) .top-nav .nav-btn:hover {
     box-shadow: none;
   }
 
-  html:not(#_) .top-nav .search-input-inline::placeholder {
+  html:not(#_) header.top-nav .search-input-inline::placeholder {
     color: #fff;
     opacity: 0.6;
   }
 
-  html:not(#_) .top-nav .search-input-inline:focus {
+  html:not(#_) header.top-nav .search-input-inline:focus {
     border-bottom-color: var(--sonarr-blue);
     outline: none;
   }
 
-  html:not(#_) .top-nav .nav-search-inline .nav-btn {
+  html:not(#_) header.top-nav .nav-search-inline .nav-btn {
     width: 30px;
     pointer-events: none;
   }
 
-  html:not(#_) .top-nav .search-results-inline {
+  html:not(#_) header.top-nav .search-results-inline {
     left: 0;
     right: auto;
     top: 44px;
@@ -575,6 +575,11 @@ html:not(#_) .btn-success {
 
   html:not(#_) .settings-page {
     padding: 20px;
+  }
+
+  /* That room was kept for the tab bar, which is hidden here. */
+  html:not(#_) .settings-page .settings-content {
+    margin-top: 0;
   }
 }
 
