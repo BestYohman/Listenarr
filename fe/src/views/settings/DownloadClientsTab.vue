@@ -189,15 +189,7 @@
           </div>
         </div>
         <!-- Sonarr's "+" card, last in the grid -->
-        <button
-          type="button"
-          class="add-card"
-          data-testid="add-card"
-          @click="
-            editingClient = null
-            showClientForm = true
-          "
-        >
+        <button type="button" class="add-card" data-testid="add-card" @click="openAddClient">
           <PhPlus />
           <span>Add Download Client</span>
         </button>
@@ -522,6 +514,11 @@ const loadRemotePathMappings = async () => {
 const openMappingForm = (mapping?: RemotePathMapping) => {
   mappingToEdit.value = mapping || null
   showMappingForm.value = true
+}
+
+const openAddClient = () => {
+  editingClient.value = null
+  showClientForm.value = true
 }
 
 const closeMappingForm = () => {
