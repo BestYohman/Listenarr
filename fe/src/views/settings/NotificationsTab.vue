@@ -147,7 +147,6 @@
         </template>
 
         <form @submit.prevent="saveWebhook">
-
           <!-- Activation -->
           <FormSection title="Activation" :icon="PhToggleRight">
             <CheckboxCard
