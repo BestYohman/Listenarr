@@ -269,14 +269,31 @@ internal static class ReplacementEvaluator
         {
             if (AreDifferent(before, after))
             {
-                throw Stop(ReplacementOutcome.Review, "The new copy appears to have a different narrator.");
+                throw Stop(
+                    ReplacementOutcome.Review,
+                    $"The new copy appears to have a different narrator: it names {Named(candidates.Select(file => file.Narrator))}, the copy you have names {Named(existing.Select(file => file.Narrator))}.");
             }
         }
         else if (People(context?.Narrators ?? []) is { Count: > 0 } listed && AreDifferent(listed, after))
         {
             // Only the catalogue says who reads the copy on disk, so this is worth asking about, no more.
-            throw Stop(ReplacementOutcome.Hold, "The new copy names a different narrator from the one listed for this book.");
+            throw Stop(
+                ReplacementOutcome.Hold,
+                $"The new copy names a different narrator from the one listed for this book: it names {Named(candidates.Select(file => file.Narrator))}, the book lists {Named(context!.Narrators!)}.");
         }
+    }
+
+    /// <summary>The names as they are written, so whoever reads the message can tell a wrong tag from another reading.</summary>
+    private static string Named(IEnumerable<string?> names)
+    {
+        var distinct = names
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(3)
+            .Select(name => name.Length > 80 ? $"{name[..80]}..." : name)
+            .ToList();
+        return distinct.Count == 0 ? "no narrator" : string.Join(" and ", distinct.Select(name => $"\"{name}\""));
     }
 
     private static bool AreDifferent(List<string[]> before, List<string[]> after)

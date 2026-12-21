@@ -165,6 +165,20 @@ namespace Listenarr.Tests.Features.Application.Downloads.Import
         }
 
         [Fact]
+        public void AHeldReplacementSaysWhichNarratorsDiffer()
+        {
+            var next = Audio("mp3", 128);
+            next.Narrator = "Simon & Schuster Audio";
+            ReplacementContext book = new(Authors: ["Anthony Doerr"], Narrators: ["Zach Appelman"]);
+
+            var stop = Assert.IsType<ApplicationConflictException>(
+                Record.Exception(() => Evaluate([Audio("mp3", 64)], [next], null, book)));
+
+            Assert.Contains("\"Simon & Schuster Audio\"", stop.Message);
+            Assert.Contains("\"Zach Appelman\"", stop.Message);
+        }
+
+        [Fact]
         public void AShortIntroDoesNotDecideForTheWholeBook()
         {
             var profile = Profile(GroupedByCodec);
