@@ -112,6 +112,11 @@ const days = ref<number | ''>(0)
 const maxActive = ref<number | ''>(5)
 const maxMissing = ref<number | ''>(10)
 const stored = ref({ days: 0, maxActive: 5, maxMissing: 10 })
+// Settings kept in the same file but edited elsewhere (stalled torrents, on the Clients tab) go back unchanged
+const others = ref<Pick<UpgradeSettings, 'stalledGiveUpHours' | 'stalledPartialGiveUpHours'>>({
+  stalledGiveUpHours: 6,
+  stalledPartialGiveUpHours: 24,
+})
 const saved = ref('')
 const loaded = ref(false)
 const saving = ref(false)
@@ -119,6 +124,7 @@ const failed = ref(false)
 const message = ref('')
 
 const entered = computed<UpgradeSettings>(() => ({
+  ...others.value,
   recycleBinPaths: paths.value
     .split(/\r?\n/)
     .map((path) => path.trim())
@@ -134,6 +140,10 @@ const entered = computed<UpgradeSettings>(() => ({
 const isChanged = computed(() => loaded.value && JSON.stringify(entered.value) !== saved.value)
 
 const show = (settings: UpgradeSettings) => {
+  others.value = {
+    stalledGiveUpHours: settings.stalledGiveUpHours,
+    stalledPartialGiveUpHours: settings.stalledPartialGiveUpHours,
+  }
   paths.value = settings.recycleBinPaths.join('\n')
   days.value = settings.recycleBinCleanupDays
   maxActive.value = settings.maxActiveDownloads
@@ -179,6 +189,12 @@ const save = async (announce = true): Promise<string | null> => {
   saving.value = true
   report('')
   try {
+    // The Clients tab may have saved the stalled torrent limits since this page loaded
+    const latest = await apiService.getUpgradeSettings()
+    others.value = {
+      stalledGiveUpHours: latest.stalledGiveUpHours,
+      stalledPartialGiveUpHours: latest.stalledPartialGiveUpHours,
+    }
     show(await apiService.saveUpgradeSettings(entered.value))
     if (announce) report('Saved.')
     return null

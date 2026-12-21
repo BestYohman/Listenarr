@@ -189,6 +189,8 @@ export interface UpgradeSettings {
   recycleBinCleanupDays: number
   maxActiveDownloads: number
   maxActiveMissingDownloads: number
+  stalledGiveUpHours: number
+  stalledPartialGiveUpHours: number
 }
 
 export interface QueueItem {

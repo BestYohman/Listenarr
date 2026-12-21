@@ -51,5 +51,20 @@ namespace Listenarr.Domain.Configuration
         /// of them at once. Zero means no limit.
         /// </summary>
         public int MaxActiveMissingDownloads { get; init; } = 10;
+
+        /// <summary>The most hours that can be entered for either stalled torrent limit (30 days).</summary>
+        public const int MaxStalledHours = 720;
+
+        /// <summary>
+        /// Hours a torrent may sit stalled having received nothing at all before Listenarr gives up on it,
+        /// blocklists the release and looks for another. Zero never gives up.
+        /// </summary>
+        public int StalledGiveUpHours { get; init; } = 6;
+
+        /// <summary>
+        /// Hours a partly downloaded torrent may sit stalled, with no seeders connected and no new data, before
+        /// Listenarr gives up on it the same way. Zero never gives up.
+        /// </summary>
+        public int StalledPartialGiveUpHours { get; init; } = 24;
     }
 }

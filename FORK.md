@@ -259,7 +259,10 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
 - A torrent that is getting no data (no one sharing it, or still waiting for its details) does not count towards
   the limit of active downloads once it is 30 minutes old, so dead torrents cannot stop the searches. One that has
   received nothing at all in 6 hours fails: its release is blocklisted, it is removed from qBittorrent, and the
-  next search looks for another release. A torrent that got part of the way is left alone.
+  next search looks for another release. A torrent stuck partway with no seeders connected and no new data fails
+  the same way after 24 hours; new data starts its clock again. Both times are set under Settings → Clients →
+  Stalled Torrents (0 never gives up), and are kept in `config/upgrades.json`. What a failed torrent downloaded
+  stays in the client's download folder.
 - Each grab's History entry keeps the release's indexer, quality and size, so History still shows them (and the
   indexer filter still finds the grab) after the finished download has been cleaned up. Grabs from before build 65
   did not keep them.

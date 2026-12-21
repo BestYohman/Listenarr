@@ -57,6 +57,37 @@ describe('ReplacedCopiesSection', () => {
     })
   })
 
+  it('keeps stalled torrent limits saved on the Clients tab since the page loaded', async () => {
+    getUpgradeSettings.mockResolvedValueOnce({
+      recycleBinPaths: [],
+      recycleBinCleanupDays: 0,
+      maxActiveDownloads: 5,
+      maxActiveMissingDownloads: 10,
+      stalledGiveUpHours: 6,
+      stalledPartialGiveUpHours: 24,
+    })
+    const wrapper = await mountSection()
+    getUpgradeSettings.mockResolvedValueOnce({
+      recycleBinPaths: [],
+      recycleBinCleanupDays: 0,
+      maxActiveDownloads: 5,
+      maxActiveMissingDownloads: 10,
+      stalledGiveUpHours: 0,
+      stalledPartialGiveUpHours: 48,
+    })
+    const { saveChanges } = wrapper.vm as unknown as { saveChanges: () => Promise<string | null> }
+
+    await wrapper.find('#recycle-bin-days').setValue('30')
+    expect(await saveChanges()).toBeNull()
+    expect(saveUpgradeSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recycleBinCleanupDays: 30,
+        stalledGiveUpHours: 0,
+        stalledPartialGiveUpHours: 48,
+      }),
+    )
+  })
+
   it('passes on why a folder was refused', async () => {
     saveUpgradeSettings.mockRejectedValue({
       body: JSON.stringify({ message: 'That folder overlaps a library folder.' }),

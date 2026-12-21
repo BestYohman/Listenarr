@@ -57,6 +57,8 @@ namespace Listenarr.Tests.Features.Infrastructure.Configuration.Upgrades
             Assert.Single(await store.ValidateAsync(new UpgradeSettings { RecycleBinPaths = [Path.Join(outside, "missing")] }));
             Assert.Single(await store.ValidateAsync(new UpgradeSettings { RecycleBinCleanupDays = -1 }));
             Assert.Single(await store.ValidateAsync(new UpgradeSettings { MaxActiveMissingDownloads = -1 }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { StalledGiveUpHours = -1 }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { StalledPartialGiveUpHours = UpgradeSettings.MaxStalledHours + 1 }));
         }
 
         [Fact]
@@ -70,6 +72,24 @@ namespace Listenarr.Tests.Features.Infrastructure.Configuration.Upgrades
 
             Assert.Equal(3, settings.MaxActiveDownloads);
             Assert.Equal(10, settings.MaxActiveMissingDownloads);
+            Assert.Equal(6, settings.StalledGiveUpHours);
+            Assert.Equal(24, settings.StalledPartialGiveUpHours);
+        }
+
+        [Fact]
+        public async Task SaveAsync_KeepsTheStalledTorrentLimits()
+        {
+            var store = Store();
+
+            await store.SaveAsync(new UpgradeSettings
+            {
+                StalledGiveUpHours = 0,
+                StalledPartialGiveUpHours = 48,
+            });
+
+            var saved = await store.GetAsync();
+            Assert.Equal(0, saved.StalledGiveUpHours);
+            Assert.Equal(48, saved.StalledPartialGiveUpHours);
         }
 
         private JsonUpgradeSettingsStore Store() => new(

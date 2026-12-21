@@ -3,7 +3,11 @@ namespace Listenarr.Application.Mapping
 {
     public class QueueItemConverter
     {
-        public static Download UpdateFromQueueItem(Download download, QueueItem item)
+        /// <summary>Updates a download from the client's live view of it.</summary>
+        /// <param name="download">The download to update.</param>
+        /// <param name="item">What the download client reports now.</param>
+        /// <param name="stalledLimits">How long a stuck torrent is kept; the defaults when not given.</param>
+        public static Download UpdateFromQueueItem(Download download, QueueItem item, StalledLimits? stalledLimits = null)
         {
             // Import-owned states are deliberately shielded from live client telemetry.
             // The monitor still polls them so cleanup can learn whether the client item
@@ -57,9 +61,9 @@ namespace Listenarr.Application.Mapping
                 hasReliableSize);
 
             var normalizedState = (item.Status ?? string.Empty).ToLowerInvariant();
-            if (StalledDownloads.HasGivenUp(download, item, DateTime.UtcNow))
+            if (StalledDownloads.GiveUpReason(download, item, DateTime.UtcNow, stalledLimits ?? StalledLimits.Default) is { } gaveUp)
             {
-                download.Failed(StalledDownloads.GaveUpMessage);
+                download.Failed(gaveUp);
                 return download;
             }
 

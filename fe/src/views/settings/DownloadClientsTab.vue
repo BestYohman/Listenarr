@@ -195,6 +195,9 @@
         </button>
       </div>
 
+      <!-- What happens to torrents nobody is sharing, like Sonarr's failed download handling -->
+      <StalledTorrentsSection class="stalled-section" />
+
       <!-- Remote Path Mappings Section -->
       <div class="section-header" style="margin-top: 2rem">
         <h3>Remote Path Mappings</h3>
@@ -304,6 +307,7 @@ import DownloadClientFormModal from '@/components/domain/download/DownloadClient
 import DeleteConfirmationModal from '@/components/feedback/DeleteConfirmationModal.vue'
 import RemotePathMappingModal from '@/components/feedback/RemotePathMappingModal.vue'
 import { Pill, LoadingState } from '@/components/base'
+import StalledTorrentsSection from '@/components/settings/StalledTorrentsSection.vue'
 import {
   PhDownloadSimple,
   PhToggleRight,
@@ -624,6 +628,10 @@ defineExpose({
 </script>
 
 <style scoped>
+.stalled-section {
+  margin-top: 2rem;
+}
+
 .tab-content {
   animation: fadeIn 0.2s ease;
 }

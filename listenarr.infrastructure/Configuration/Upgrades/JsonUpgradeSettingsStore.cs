@@ -69,6 +69,12 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
                 problems.Add($"Downloads at once must be between 0 and {UpgradeSettings.MaxActiveDownloadsLimit}.");
             }
 
+            if (settings.StalledGiveUpHours is < 0 or > UpgradeSettings.MaxStalledHours
+                || settings.StalledPartialGiveUpHours is < 0 or > UpgradeSettings.MaxStalledHours)
+            {
+                problems.Add($"Hours before giving up on a stalled torrent must be between 0 and {UpgradeSettings.MaxStalledHours}.");
+            }
+
             using var scope = scopeFactory.CreateScope();
             var roots = await scope.ServiceProvider.GetRequiredService<IRootFolderRepository>().GetAllAsync();
             // A folder that is already saved may be on a drive that is unplugged just now. That must not
@@ -125,7 +131,9 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
                 ? settings.RecycleBinCleanupDays
                 : 0,
             MaxActiveDownloads = Math.Clamp(settings.MaxActiveDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit),
-            MaxActiveMissingDownloads = Math.Clamp(settings.MaxActiveMissingDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit)
+            MaxActiveMissingDownloads = Math.Clamp(settings.MaxActiveMissingDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit),
+            StalledGiveUpHours = Math.Clamp(settings.StalledGiveUpHours, 0, UpgradeSettings.MaxStalledHours),
+            StalledPartialGiveUpHours = Math.Clamp(settings.StalledPartialGiveUpHours, 0, UpgradeSettings.MaxStalledHours)
         };
     }
 }

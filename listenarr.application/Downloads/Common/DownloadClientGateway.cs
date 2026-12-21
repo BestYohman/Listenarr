@@ -34,7 +34,8 @@ namespace Listenarr.Application.Downloads.Common
         IDownloadClientAdapterFactory factory,
         IFileSystem fileSystem,
         IFileSystemSemanticsResolver semanticsResolver,
-        ILogger<DownloadClientGateway> logger) : IDownloadClientGateway
+        ILogger<DownloadClientGateway> logger,
+        IUpgradeSettingsStore? upgradeSettings = null) : IDownloadClientGateway
     {
         internal IDownloadClientAdapter ResolveAdapter(DownloadClientConfiguration client)
         {
@@ -214,6 +215,9 @@ namespace Listenarr.Application.Downloads.Common
             var tasks = items.Select(item => TranslateForListingAsync(client, item));
             items = [.. await Task.WhenAll(tasks)];
 
+            var stalledLimits = upgradeSettings is null
+                ? StalledLimits.Default
+                : StalledLimits.From(await upgradeSettings.GetAsync(ct));
             var updatedIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (QueueItem item in items)
             {
@@ -250,7 +254,7 @@ namespace Listenarr.Application.Downloads.Common
                     isExplicitCompletedState,
                     item.Status);
 
-                QueueItemConverter.UpdateFromQueueItem(download, item);
+                QueueItemConverter.UpdateFromQueueItem(download, item, stalledLimits);
                 updatedIds.Add(download.Id);
             }
 
