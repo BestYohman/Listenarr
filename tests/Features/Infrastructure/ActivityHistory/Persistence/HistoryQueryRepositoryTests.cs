@@ -102,6 +102,29 @@ namespace Listenarr.Tests.Features.Infrastructure.ActivityHistory.Persistence
             Assert.Equal(["The Pirate Bay (Prowlarr)"], await _repository.GetDownloadIndexersAsync());
         }
 
+        [Fact]
+        public async Task GetByAudiobookIdAsync_FindsFailuresSavedWithoutTheirBook()
+        {
+            // Given: a failure and an import for book 7, and a failure for another book
+            _db.Downloads.AddRange(
+                new Download { Id = "dddd4444", Title = "One Shot", AudiobookId = 7 },
+                new Download { Id = "eeee5555", Title = "The Chase", AudiobookId = 8 });
+            _db.History.AddRange(
+                new History { DownloadId = "DDDD4444", EventType = HistoryEvents.DownloadFailed, Outcome = HistoryOutcome.Failed },
+                new History { DownloadId = "EEEE5555", EventType = HistoryEvents.DownloadFailed, Outcome = HistoryOutcome.Failed },
+                new History { AudiobookId = 7, EventType = HistoryEvents.Imported, Outcome = HistoryOutcome.Succeeded },
+                new History { EventType = HistoryEvents.ScanQueued, Outcome = HistoryOutcome.Requested });
+            await _db.SaveChangesAsync();
+
+            // When
+            var history = await _repository.GetByAudiobookIdAsync(7);
+
+            // Then
+            Assert.Equal(
+                [HistoryEvents.DownloadFailed, HistoryEvents.Imported],
+                history.Select(entry => entry.EventType).Order());
+        }
+
         private static History Grab(string downloadId, string title) => new()
         {
             DownloadId = downloadId,

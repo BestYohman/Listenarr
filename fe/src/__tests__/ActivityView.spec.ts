@@ -63,10 +63,13 @@ const mockApi = (overrides: Record<string, unknown> = {}) => {
   return apiService
 }
 
-const mockConfigurationStore = (showCompletedExternalDownloads = false) => {
+const mockConfigurationStore = (
+  showCompletedExternalDownloads = false,
+  settings: { failedDownloadHandlingEnabled?: boolean } = {},
+) => {
   vi.doMock('@/stores/configuration', () => ({
     useConfigurationStore: () => ({
-      applicationSettings: { showCompletedExternalDownloads },
+      applicationSettings: { showCompletedExternalDownloads, ...settings },
       loadApplicationSettings: vi.fn(async () => undefined),
     }),
   }))
@@ -379,6 +382,39 @@ describe('ActivityView', () => {
     expect(vm.allActivityItems.filter((item) => item.id === 'q1')).toHaveLength(1)
     expect(vm.allActivityItems.some((item) => item.id === 'd1')).toBe(true)
   })
+
+  it.each([
+    [undefined, ['blocked', 'ddl-failed']],
+    [true, ['blocked', 'ddl-failed']],
+    [false, ['blocked', 'ddl-failed', 'torrent-failed']],
+  ])(
+    'leaves failed downloads to History unless handling is off (handling: %s)',
+    async (failedDownloadHandlingEnabled, shown) => {
+      mockSignalR()
+      mockApi()
+      mockConfigurationStore(false, { failedDownloadHandlingEnabled })
+      mockLibraryStore()
+      const failed = (id: string, downloadClientId: string, status = 'Failed') => ({
+        id,
+        status,
+        progress: 0,
+        downloadClientId,
+        title: id,
+      })
+      mockDownloadsStore({
+        failedDownloads: [
+          failed('torrent-failed', 'qbittorrent'),
+          failed('ddl-failed', 'DDL'),
+          failed('blocked', 'qbittorrent', 'ImportBlocked'),
+        ],
+      })
+
+      const wrapper = await mountActivityView()
+      const vm = wrapper.vm as unknown as ActivityViewVm
+
+      expect(vm.allActivityItems.map((item) => item.id).sort()).toEqual(shown)
+    },
+  )
 
   it('removes a failed DDL download through Listenarr cancellation', async () => {
     mockSignalR()

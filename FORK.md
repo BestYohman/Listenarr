@@ -263,6 +263,9 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
   the same way after 24 hours; new data starts its clock again. Both times are set under Settings → Clients →
   Stalled Torrents (0 never gives up), and are kept in `config/upgrades.json`. What a failed torrent downloaded
   stays in the client's download folder.
+- **Failed downloads live in History.** As in Sonarr, a failed download leaves Activity → Queue once it has been
+  handled. The queue still shows it when failed download handling is off, and for direct downloads, whose failures
+  History does not record. Grabs and failures are now linked to their book, so the book's own History tab lists them.
 - Each grab's History entry keeps the release's indexer, quality and size, so History still shows them (and the
   indexer filter still finds the grab) after the finished download has been cleaned up. Grabs from before build 65
   did not keep them.

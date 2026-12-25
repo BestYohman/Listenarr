@@ -59,6 +59,24 @@ namespace Listenarr.Tests.Features.Infrastructure.ActivityHistory.Services
         }
 
         [Fact]
+        public async Task RecordDownloadFailedAsync_IsLinkedToTheBookTheDownloadWasFor()
+        {
+            _context.Audiobooks.Add(new Audiobook { Id = 7, Title = "Edge of Darkness" });
+            _context.Downloads.Add(new Download { Id = "abc123", Title = "Edge of Darkness [MP3]", AudiobookId = 7 });
+            await _context.SaveChangesAsync();
+
+            await _service.RecordDownloadFailedAsync("abc123", "client-1", "Edge of Darkness [MP3]", "Nobody shared it");
+            await _service.RecordDownloadFailedAsync("unknown", "client-1", "Another Release", "Nobody shared it");
+
+            var entries = await _context.History.OrderBy(entry => entry.Id).ToListAsync();
+            Assert.Equal(7, entries[0].AudiobookId);
+            Assert.Equal("Edge of Darkness", entries[0].AudiobookTitle);
+            Assert.Equal("Edge of Darkness [MP3]", entries[0].SourceTitle);
+            Assert.Null(entries[1].AudiobookId);
+            Assert.Equal("Another Release", entries[1].AudiobookTitle);
+        }
+
+        [Fact]
         public async Task RecordImportedAsync_IsAppendOnlyAndDrivesIdempotency()
         {
             await _service.RecordGrabbedAsync("abc123", "client-1", "Test Book", DownloadProtocol.Torrent);

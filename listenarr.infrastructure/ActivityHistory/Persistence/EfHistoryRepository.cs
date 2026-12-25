@@ -141,9 +141,17 @@ namespace Listenarr.Infrastructure.ActivityHistory.Persistence
 
         public async Task<List<History>> GetByAudiobookIdAsync(int audiobookId, CancellationToken ct = default)
         {
+            // Older grabs and failures were saved without their book, so they are found through the download.
+            var downloadIds = await _db.Downloads
+                .AsNoTracking()
+                .Where(download => download.AudiobookId == audiobookId)
+                .Select(download => download.Id.ToUpper())
+                .ToListAsync(ct);
+
             return await _db.History
                 .AsNoTracking()
-                .Where(h => h.AudiobookId == audiobookId)
+                .Where(h => h.AudiobookId == audiobookId
+                    || (h.AudiobookId == null && h.DownloadId != null && downloadIds.Contains(h.DownloadId)))
                 .OrderByDescending(h => h.Timestamp)
                 .ToListAsync(ct);
         }

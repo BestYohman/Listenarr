@@ -567,6 +567,14 @@ const showCompletedExternalDownloads = computed(
 const isDirectDownload = (downloadClientId?: string): boolean =>
   (downloadClientId || '').toString().toUpperCase() === 'DDL'
 
+// Like Sonarr, a failed download leaves the queue once it has been dealt with: it is blocklisted, taken out of
+// the client and kept in History. It stays here when failed download handling is off, because then it waits for
+// someone to remove it. Direct downloads stay too, because their failures are not written to History.
+const isOnlyInHistory = (download: Download): boolean =>
+  (download.status || '').toString().toLowerCase() === 'failed' &&
+  !isDirectDownload(download.downloadClientId) &&
+  configStore.applicationSettings?.failedDownloadHandlingEnabled !== false
+
 const allActivityItems = computed(() => {
   const queueItems = [...queue.value]
   const trackedQueueIds = new Set(queueItems.map((item) => item.id))
@@ -624,7 +632,9 @@ const allActivityItems = computed(() => {
     )
     .map(convertDownloadToQueueItem)
 
-  const failedFromDownloads = (downloadsStore.failedDownloads || []).map(convertDownloadToQueueItem)
+  const failedFromDownloads = (downloadsStore.failedDownloads || [])
+    .filter((d) => !isOnlyInHistory(d))
+    .map(convertDownloadToQueueItem)
 
   const finalMap = new Map<string, QueueItem>()
   for (const job of moveJobsStore.trackedJobs) {

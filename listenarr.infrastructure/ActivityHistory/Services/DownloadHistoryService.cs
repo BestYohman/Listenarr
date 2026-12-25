@@ -330,13 +330,15 @@ namespace Listenarr.Infrastructure.ActivityHistory.Services
         private async Task AddUnifiedAsync(DownloadHistory history)
         {
             var normalizedId = history.DownloadId.ToUpperInvariant();
+            var (bookId, bookTitle) = await FindBookAsync(normalizedId);
             _context.History.Add(new History
             {
+                AudiobookId = bookId,
                 DownloadId = normalizedId,
                 DownloadClientId = history.DownloadClientId,
                 AudiobookExternalId = history.AudiobookId?.ToString(),
                 SourceTitle = history.Title,
-                AudiobookTitle = history.Title,
+                AudiobookTitle = bookTitle ?? history.Title,
                 EventType = HistoryEvents.FromDownloadEvent(history.EventType),
                 Outcome = history.EventType is DownloadHistoryEventType.DownloadFailed or DownloadHistoryEventType.ImportFailed
                     ? HistoryOutcome.Failed
@@ -349,6 +351,29 @@ namespace Listenarr.Infrastructure.ActivityHistory.Services
                 CorrelationId = normalizedId
             });
             await _context.SaveChangesAsync();
+        }
+
+        /// <summary>The book a download is for, so its entries also show on that book's own page.</summary>
+        private async Task<(int? Id, string? Title)> FindBookAsync(string downloadId)
+        {
+            // Download records keep the ID in small letters.
+            var recordId = downloadId.ToLowerInvariant();
+            var bookId = await _context.Downloads
+                .AsNoTracking()
+                .Where(download => download.Id == recordId)
+                .Select(download => download.AudiobookId)
+                .FirstOrDefaultAsync();
+            if (bookId == null)
+            {
+                return (null, null);
+            }
+
+            var title = await _context.Audiobooks
+                .AsNoTracking()
+                .Where(book => book.Id == bookId)
+                .Select(book => book.Title)
+                .FirstOrDefaultAsync();
+            return (bookId, string.IsNullOrWhiteSpace(title) ? null : title);
         }
 
         private static DownloadHistory ToLegacy(History history) => new()

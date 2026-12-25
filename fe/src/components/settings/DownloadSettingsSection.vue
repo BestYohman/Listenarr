@@ -137,7 +137,7 @@
         :modelValue="settings.failedDownloadHandlingEnabled"
         @update:modelValue="updateFailedDownloadHandlingEnabled"
         title="Enable Failed Download Handling"
-        description="When a download fails, mark it as failed, remove it from the client, and record history."
+        description="When a download fails, remove it from the client, blocklist the release and move it from the queue to History."
       />
 
       <CheckboxCard
