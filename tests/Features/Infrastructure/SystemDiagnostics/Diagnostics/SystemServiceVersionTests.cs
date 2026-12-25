@@ -52,6 +52,22 @@ namespace Listenarr.Tests.Features.Infrastructure.SystemDiagnostics.Diagnostics
             Assert.NotEqual("1.0.0.0", serviceHealth.Version);
         }
 
+        [Fact]
+        [Trait("Method", "GetSystemInfo")]
+        [Trait("Scenario", "UptimeCountsFromProcessStart")]
+        public void GetSystemInfo_UptimeCountsFromWhenTheProcessStarted()
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+
+            // A new service is made for every request, so each must report the same start.
+            var first = CreateSystemService().GetSystemInfo().StartTime;
+            var second = CreateSystemService().GetSystemInfo().StartTime;
+
+            Assert.Equal(first, second);
+            Assert.Equal(DateTimeKind.Utc, first.Kind);
+            Assert.True((first - process.StartTime.ToUniversalTime()).Duration() < TimeSpan.FromSeconds(1));
+        }
+
         private static SystemService CreateSystemService()
         {
             var configurationService = new Mock<IConfigurationService>();
