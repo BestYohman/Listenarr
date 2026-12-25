@@ -36,11 +36,14 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
                             (a.LastSearchTime == null || a.LastSearchTime < cutoff))
                 .Select(a => a.Id);
 
-            return await _db.Audiobooks
+            var eligible = await _db.Audiobooks
                 .Include(a => a.QualityProfile)
                 .Include(a => a.SeriesMemberships)
                 .Where(a => eligibleIds.Contains(a.Id))
                 .ToListAsync(ct);
+
+            // Never searched first, then the longest wait. Sorted here to leave the statement on its index.
+            return [.. eligible.OrderBy(a => a.LastSearchTime).ThenBy(a => a.Id)];
         }
     }
 }

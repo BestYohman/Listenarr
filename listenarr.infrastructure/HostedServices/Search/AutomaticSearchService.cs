@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+using Listenarr.Application.Search.Scoring;
 using Listenarr.Application.Search.Upgrades;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -138,8 +139,17 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                     }
                     isFirstBook = false;
 
-                    var downloadsQueuedForBook = await ProcessAudiobookAsync(
-                        audiobook, searchService, downloadService, automaticScoring, audiobookRepository, downloadRepository, fileRepository, stoppingToken);
+                    // A pass over a large library takes hours. A book or quality profile changed since it began
+                    // would have every find dropped as out of date, so each is read again when its turn comes.
+                    var current = await audiobookRepository.GetByIdSnapshotAsync(audiobook.Id, stoppingToken);
+                    if (current is not { Monitored: true }) continue;
+
+                    if (await ProcessAudiobookAsync(
+                        current, searchService, downloadService, automaticScoring, audiobookRepository, downloadRepository, fileRepository, stoppingToken) is not { } downloadsQueuedForBook)
+                    {
+                        _logger.LogInformation("Audiobook '{Title}' or its quality profile changed during the search; it stays due", audiobook.Title);
+                        continue;
+                    }
 
                     downloadsQueued += downloadsQueuedForBook;
                     processedCount++;
@@ -206,7 +216,8 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                 && Listenarr.Application.Mapping.StalledDownloads.IsMoving(download, now)) >= limit;
         }
 
-        private async Task<int> ProcessAudiobookAsync(
+        /// <returns>How many downloads were queued, or null when the search was overtaken by a change.</returns>
+        private async Task<int?> ProcessAudiobookAsync(
             Audiobook audiobook,
             ISearchService searchService,
             IDownloadService downloadService,
@@ -374,7 +385,7 @@ namespace Listenarr.Infrastructure.HostedServices.Search
             }
             foreach (var scoredResult in scoredResults.OrderByDescending(s => s.TotalScore))
             {
-                var status = scoredResult.IsRejected ? "REJECTED" : (scoredResult.TotalScore > 0 ? "ACCEPTABLE" : "LOW SCORE");
+                var status = AutomaticSearchScoringService.Describe(scoredResult);
                 _logger.LogInformation("  [{Status}] Score: {Score} | Title: {Title} | Source: {Source} | Size: {Size}MB | Seeders: {Seeders} | Quality: {Quality}",
                     status, scoredResult.TotalScore, scoredResult.SearchResult.Title, scoredResult.SearchResult.Source,
                     scoredResult.SearchResult.Size / 1024 / 1024, scoredResult.SearchResult.Seeders, scoredResult.SearchResult.Quality);
@@ -436,7 +447,7 @@ namespace Listenarr.Infrastructure.HostedServices.Search
                     return 0;
                 }
 
-                if (!await automaticScoring.IsCurrentAsync(assessment, audiobook.Id, stoppingToken)) return 0;
+                if (!await automaticScoring.IsCurrentAsync(assessment, audiobook.Id, stoppingToken)) return null;
                 await downloadService.StartDownloadAsync(topResult.SearchResult, downloadClientId, audiobook.Id);
                 downloadsQueued++;
 

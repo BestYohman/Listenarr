@@ -147,7 +147,11 @@ namespace Listenarr.Application.Audiobooks.Quality
             profile.UpdatedAt = DateTime.UtcNow;
             var updated = await _repository.UpdateAsync(profile);
 
-            _logger.LogInformation("Updated quality profile: {Name} (ID: {Id})", updated.Name, updated.Id);
+            // What was turned down before may be allowed now, so its books need not wait out the search cooldown.
+            var due = await _repository.MarkAudiobooksDueForSearchAsync(updated.Id);
+
+            _logger.LogInformation("Updated quality profile: {Name} (ID: {Id}). {Count} audiobooks will be searched again",
+                updated.Name, updated.Id, due);
             return updated;
         }
 

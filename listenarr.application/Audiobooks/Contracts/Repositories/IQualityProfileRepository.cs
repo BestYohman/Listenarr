@@ -27,5 +27,8 @@ namespace Listenarr.Application.Audiobooks.Contracts.Repositories
         Task<QualityProfile> UpdateAsync(QualityProfile profile);
         Task<bool> DeleteAsync(int id);
         Task<int> CountAudiobooksUsingProfileAsync(int profileId);
+
+        /// <summary>Makes every book with this profile due for the automatic search, whenever it was last searched.</summary>
+        Task<int> MarkAudiobooksDueForSearchAsync(int profileId);
     }
 }

@@ -263,6 +263,9 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
   the same way after 24 hours; new data starts its clock again. Both times are set under Settings → Clients →
   Stalled Torrents (0 never gives up), and are kept in `config/upgrades.json`. What a failed torrent downloaded
   stays in the client's download folder.
+- **Quality profile changes count at once.** Each book and its profile are read again when its turn comes in an
+  automatic search pass, so a change made while a pass runs no longer throws away what the rest of it finds. Saving a
+  profile makes all its books due for a search again. Books never searched come first, then those waiting longest.
 - **Failed downloads live in History.** As in Sonarr, a failed download leaves Activity → Queue once it has been
   handled. The queue still shows it when failed download handling is off, and for direct downloads, whose failures
   History does not record. Grabs and failures are now linked to their book, so the book's own History tab lists them.

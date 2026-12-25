@@ -76,6 +76,12 @@ public sealed class AutomaticSearchScoringService(
         ?? Best(assessment.Candidates.Where(s =>
             s.Quality.RejectionReasons.Contains(SearchResultScorer.NoScoreLeft) && UpgradeCandidatePolicy.IsEligible(s)));
 
+    /// <summary>How the log names a candidate. One with a low score is still taken when nothing scores better.</summary>
+    public static string Describe(AutomaticCandidateScore candidate) =>
+        !candidate.IsRejected ? "ACCEPTABLE"
+        : UpgradeCandidatePolicy.IsEligible(candidate) ? "LOW SCORE"
+        : "REJECTED";
+
     private static AutomaticCandidateScore? Best(IEnumerable<AutomaticCandidateScore> candidates) =>
         candidates.OrderByDescending(s => s.TotalScore)
             .ThenBy(s => s.SearchResult.IndexerId)

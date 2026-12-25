@@ -142,5 +142,20 @@ namespace Listenarr.Infrastructure.Persistence.Repositories
         {
             return await _db.Audiobooks.CountAsync(a => a.QualityProfileId == profileId);
         }
+
+        public async Task<int> MarkAudiobooksDueForSearchAsync(int profileId)
+        {
+            var searched = _db.Audiobooks.Where(a => a.QualityProfileId == profileId && a.LastSearchTime != null);
+            if (_db.Database.IsRelational())
+            {
+                return await searched.ExecuteUpdateAsync(
+                    updates => updates.SetProperty(a => a.LastSearchTime, (DateTime?)null));
+            }
+
+            var books = await searched.ToListAsync();
+            books.ForEach(book => book.LastSearchTime = null);
+            await _db.SaveChangesAsync();
+            return books.Count;
+        }
     }
 }
