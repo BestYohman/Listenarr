@@ -113,6 +113,53 @@ public sealed class WatchedFolderProcessorTests : BaseTests
         Assert.Contains("Does not match", Assert.Single(processor.Report.Items).Message);
     }
 
+    [Theory]
+    [InlineData("Allison Brennan - [Lucy Kincaid 10] - No Good Deed (u457~39-64.44-js-chap)", true)]
+    [InlineData("Allison Brennan ~ [Lucy Kincaid 10] - No Good Deed (2015)", true)]
+    [InlineData("Allison Brennan - LK10 No Good Deed", true)]
+    [InlineData("Allison Brennan - [Lucy Kincaid 11] - No Good Deed", false)]
+    [InlineData("Allison Brennan - No Good Deed (Abridged)", false)]
+    [InlineData("Allison Brennan - No Good Deed Either", false)]
+    [InlineData("Another Author - No Good Deed", false)]
+    [InlineData("No Good Deed", false)]
+    public void IsExactly_WantsTheAuthorAndTheWholeTitle(string name, bool expected)
+    {
+        var book = new AudiobookBuilder().WithTitle("No Good Deed").WithAuthor("Allison Brennan").WithSeriesNumber("10").Build();
+
+        Assert.Equal(expected, WatchedFolderName.IsExactly(name, book));
+    }
+
+    [Theory]
+    [InlineData("The Preditorial Page: Avery Shaw Mystery Book 5", true)]
+    [InlineData("The Preditorial Page: The Sequel", false)]
+    public void IsExactly_KnowsASeriesBehindTheTitle(string title, bool expected)
+    {
+        var book = new AudiobookBuilder().WithTitle(title).WithAuthor("Amanda M. Lee").Build();
+
+        Assert.Equal(expected, WatchedFolderName.IsExactly("Amanda M Lee - Avery Shaw 05 - The Preditorial Page (2015)", book));
+    }
+
+    [Theory]
+    [InlineData("Allison Brennan - No Good Deed - 001", "Allison Brennan - No Good Deed - 039", "Allison Brennan - No Good Deed")]
+    [InlineData("Allison Brennan - LK06 Stolen Part01 of 02", "Allison Brennan - LK06 Stolen Part02 of 02", "Allison Brennan - LK06 Stolen")]
+    [InlineData("Joseph Heller - Catch 22 - 01", "Joseph Heller - Catch 22 - 02", "Joseph Heller - Catch 22")]
+    [InlineData("Chapter 01", "Chapter 02", null)]
+    public void SharedBy_LeavesOutTheTrackNumber(string first, string second, string? expected) =>
+        Assert.Equal(expected, WatchedFolderName.SharedBy([$"{first}.mp3", $"{second}.mp3"]));
+
+    [Fact]
+    public async Task RunCycleAsync_ReadsTheNameThatTheFilesShare()
+    {
+        var book = await AddBookAsync("Stolen", "Allison Brennan");
+        var processor = await StartAsync();
+        AddFile(_folder, "57d5705a202b4d6fa0e68727", "Allison Brennan - LK06 Stolen Part01 of 02.mp3");
+        AddFile(_folder, "57d5705a202b4d6fa0e68727", "Allison Brennan - LK06 Stolen Part02 of 02.mp3");
+
+        await RunUntilSettledAsync(processor);
+
+        Assert.Equal(book.Id, Assert.Single(await _downloadRepository.GetAllAsync()).AudiobookId);
+    }
+
     [Fact]
     public async Task RunCycleAsync_LeavesABookThatHasFiles()
     {

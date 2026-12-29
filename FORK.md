@@ -271,7 +271,7 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
   History does not record. Grabs and failures are now linked to their book, so the book's own History tab lists them.
 - **Watched folder.** Settings → Clients → Watched Folder names a folder where books downloaded by hand arrive. It is
   checked every 2 minutes. A folder with audio in it counts as one book (CD1, Disc 2 and the like belong to the folder
-  above them). Once nothing in it has changed for 4 minutes, its name, the audio file's name, the name of the folder
+  above them). Once nothing in it has changed for 4 minutes, its name, the audio files' name, the name of the folder
   around it and last the file's tags are compared with the monitored books that have no files, with the same title and
   author check as an automatic search. If exactly one book fits, the folder goes through the normal import, with the
   usual move or copy setting. Everything else is left alone, listed under the setting with the reason, and tried again

@@ -67,6 +67,12 @@ internal sealed class WatchedFolderMatcher(
                 continue;
             }
 
+            if (WatchedFolderName.IsExactly(name, book))
+            {
+                found.Add(book);
+                continue;
+            }
+
             var assessment = await scoring.ScoreAsync(
                 book,
                 [new SearchResult { Id = "watched-folder", Title = name }],

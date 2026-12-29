@@ -91,6 +91,11 @@ internal sealed partial record WatchedBookFolder(
             names.Add(System.IO.Path.GetFileNameWithoutExtension(audio[0]));
         }
 
+        if (WatchedFolderName.SharedBy(audio) is { } shared)
+        {
+            names.Add(shared);
+        }
+
         if (System.IO.Path.GetDirectoryName(folder) is { } parent && !string.Equals(parent, root, StringComparison.Ordinal))
         {
             names.Add(System.IO.Path.GetFileName(parent));
