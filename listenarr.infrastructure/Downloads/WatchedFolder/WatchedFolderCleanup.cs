@@ -18,7 +18,6 @@
 
 using Listenarr.Domain.Common;
 using Listenarr.Infrastructure.Configuration.Upgrades;
-using Listenarr.Infrastructure.Downloads.Cleanup;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
