@@ -22,6 +22,7 @@ import type {
   DownloadClientConfiguration,
   ApplicationSettings,
   UpgradeSettings,
+  WatchedFolderReport,
   ApplicationUpdateStatus,
   ProwlarrImportConnectionSettings,
   Audiobook,
@@ -902,6 +903,11 @@ class ApiService {
   // Application Settings
   async getUpgradeSettings(): Promise<UpgradeSettings> {
     return this.request<UpgradeSettings>('/upgrades/settings')
+  }
+
+  /** What Listenarr found in the folder it watches for downloads made by hand. */
+  async getWatchedFolderReport(): Promise<WatchedFolderReport> {
+    return this.request<WatchedFolderReport>('/watched-folder')
   }
 
   async saveUpgradeSettings(settings: UpgradeSettings): Promise<UpgradeSettings> {

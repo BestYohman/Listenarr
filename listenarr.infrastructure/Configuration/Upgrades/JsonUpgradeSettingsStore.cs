@@ -79,7 +79,8 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
             var roots = await scope.ServiceProvider.GetRequiredService<IRootFolderRepository>().GetAllAsync();
             // A folder that is already saved may be on a drive that is unplugged just now. That must not
             // stop anything else from being changed.
-            var saved = (await GetAsync(ct)).RecycleBinPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var current = await GetAsync(ct);
+            var saved = current.RecycleBinPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var path in Clean(settings).RecycleBinPaths)
             {
                 if (!Path.IsPathFullyQualified(path))
@@ -96,8 +97,24 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
                 }
             }
 
+            var watched = Clean(settings).WatchedFolder;
+            if (watched.Length > 0 && !string.Equals(watched, current.WatchedFolder, StringComparison.OrdinalIgnoreCase)
+                && WatchedFolderProblem(watched, roots) is { } problem)
+            {
+                problems.Add(problem);
+            }
+
             return problems;
         }
+
+        private static string? WatchedFolderProblem(string path, IEnumerable<RootFolder> roots) =>
+            !Path.IsPathFullyQualified(path) ? $"'{path}' is not a full folder path."
+            : !Directory.Exists(path) ? $"'{path}' does not exist or cannot be reached."
+            : Path.GetPathRoot(path) is { } drive && RecycleBinPaths.IsSameOrInside(drive, path)
+                ? $"'{path}' is a whole drive. Choose the folder your downloads arrive in."
+            : roots.Any(root => RecycleBinPaths.IsSameOrInside(path, root.Path) || RecycleBinPaths.IsSameOrInside(root.Path, path))
+                ? $"'{path}' overlaps a library folder. Choose a folder outside your library."
+            : null;
 
         public async Task<string?> FindOverlappingBinAsync(string libraryPath, CancellationToken ct = default) =>
             (await GetAsync(ct)).RecycleBinPaths.FirstOrDefault(bin => RecycleBinPaths.Overlap(bin, libraryPath));
@@ -133,7 +150,8 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
             MaxActiveDownloads = Math.Clamp(settings.MaxActiveDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit),
             MaxActiveMissingDownloads = Math.Clamp(settings.MaxActiveMissingDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit),
             StalledGiveUpHours = Math.Clamp(settings.StalledGiveUpHours, 0, UpgradeSettings.MaxStalledHours),
-            StalledPartialGiveUpHours = Math.Clamp(settings.StalledPartialGiveUpHours, 0, UpgradeSettings.MaxStalledHours)
+            StalledPartialGiveUpHours = Math.Clamp(settings.StalledPartialGiveUpHours, 0, UpgradeSettings.MaxStalledHours),
+            WatchedFolder = settings.WatchedFolder?.Trim() ?? string.Empty
         };
     }
 }

@@ -198,6 +198,8 @@
       <!-- What happens to torrents nobody is sharing, like Sonarr's failed download handling -->
       <StalledTorrentsSection class="stalled-section" />
 
+      <WatchedFolderSection class="stalled-section" />
+
       <!-- Remote Path Mappings Section -->
       <div class="section-header" style="margin-top: 2rem">
         <h3>Remote Path Mappings</h3>
@@ -308,6 +310,7 @@ import DeleteConfirmationModal from '@/components/feedback/DeleteConfirmationMod
 import RemotePathMappingModal from '@/components/feedback/RemotePathMappingModal.vue'
 import { Pill, LoadingState } from '@/components/base'
 import StalledTorrentsSection from '@/components/settings/StalledTorrentsSection.vue'
+import WatchedFolderSection from '@/components/settings/WatchedFolderSection.vue'
 import {
   PhDownloadSimple,
   PhToggleRight,

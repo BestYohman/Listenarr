@@ -62,6 +62,26 @@ namespace Listenarr.Tests.Features.Infrastructure.Configuration.Upgrades
         }
 
         [Fact]
+        public async Task WatchedFolder_IsKeptAndMustBeAFolderOutsideTheLibrary()
+        {
+            var library = FileService.GetTempDirectory("library");
+            var inside = Directory.CreateDirectory(Path.Join(library, "Incoming")).FullName;
+            var downloads = FileService.GetTempDirectory("downloads");
+            await _rootFolderRepository.AddAsync(new RootFolderBuilder().WithName("Books").WithPath(library).Build());
+            var store = Store();
+
+            Assert.Empty(await store.ValidateAsync(new UpgradeSettings { WatchedFolder = $" {downloads} " }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { WatchedFolder = inside }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { WatchedFolder = library }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { WatchedFolder = "downloads" }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { WatchedFolder = Path.Join(downloads, "missing") }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { WatchedFolder = Path.GetPathRoot(downloads)! }));
+
+            await store.SaveAsync(new UpgradeSettings { WatchedFolder = $" {downloads} " });
+            Assert.Equal(downloads, (await store.GetAsync()).WatchedFolder);
+        }
+
+        [Fact]
         public async Task GetAsync_FileFromAnEarlierBuild_LimitsNewBooksToo()
         {
             var file = _applicationPathService.ResolveFromConfig("upgrades.json");

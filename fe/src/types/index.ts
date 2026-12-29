@@ -191,6 +191,13 @@ export interface UpgradeSettings {
   maxActiveMissingDownloads: number
   stalledGiveUpHours: number
   stalledPartialGiveUpHours: number
+  watchedFolder: string
+}
+
+export interface WatchedFolderReport {
+  checkedAt?: string | null
+  problem?: string | null
+  items: { name: string; message: string }[]
 }
 
 export interface QueueItem {

@@ -7,6 +7,7 @@
  * by the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  */
+using Listenarr.Infrastructure.Downloads.WatchedFolder;
 using Listenarr.Infrastructure.HostedServices;
 using Listenarr.Infrastructure.SystemDiagnostics.Updates;
 using Microsoft.Extensions.Configuration;
@@ -61,6 +62,7 @@ internal static class WorkerRegistrationExtensions
             IDownloadProcessingJobCleanupProcessor,
             DownloadProcessingJobCleanupService>(services);
 
+        AddHostedProcessor<WatchedFolderProcessor, IWatchedFolderProcessor, WatchedFolderService>(services);
         AddHostedProcessor<ReplacedReleaseRecycler, IReplacedReleaseRecycler, ReplacedReleaseRecyclerService>(services);
 
         services.AddUnmatchedScanWorker();

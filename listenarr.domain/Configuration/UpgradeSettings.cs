@@ -66,5 +66,11 @@ namespace Listenarr.Domain.Configuration
         /// Listenarr gives up on it the same way. Zero never gives up.
         /// </summary>
         public int StalledPartialGiveUpHours { get; init; } = 24;
+
+        /// <summary>
+        /// A folder where books downloaded by hand arrive. Listenarr imports those that match a missing book.
+        /// Empty watches nothing.
+        /// </summary>
+        public string WatchedFolder { get; init; } = string.Empty;
     }
 }
