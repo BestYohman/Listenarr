@@ -17,6 +17,7 @@
  */
 
 using System.Text.RegularExpressions;
+using Listenarr.Domain.Common;
 
 namespace Listenarr.Infrastructure.Downloads.WatchedFolder;
 
