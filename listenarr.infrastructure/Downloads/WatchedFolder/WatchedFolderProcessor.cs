@@ -67,6 +67,17 @@ public sealed class WatchedFolderProcessor(
 
         var now = clock.GetUtcNow();
         IReadOnlyList<WatchedBookFolder> folders;
+        var imported = await new WatchedFolderCleanup(scope.ServiceProvider, settings, logger).RunAsync(cancellationToken);
+        foreach (var done in imported)
+        {
+            _sent.RemoveAll(item => item.Name == done.Item.Name);
+        }
+
+        foreach (var done in imported.Where(done => done.Deleted))
+        {
+            AddSent(done.Item);
+        }
+
         try
         {
             folders = WatchedBookFolder.Find(settings.WatchedFolder);
@@ -88,6 +99,12 @@ public sealed class WatchedFolderProcessor(
         foreach (var folder in folders)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (imported.FirstOrDefault(done => done.Path == folder.Path && !done.Deleted) is { } kept)
+            {
+                items.Add(kept.Item);
+                continue;
+            }
+
             if (!_seen.TryGetValue(folder.Path, out var seen) || seen.Signature != folder.Signature)
             {
                 seen = _seen[folder.Path] = new Seen(folder.Signature, now);
@@ -112,8 +129,7 @@ public sealed class WatchedFolderProcessor(
             _seen[folder.Path] = seen with { TriedAt = sent ? DateTimeOffset.MaxValue : now, Message = message };
             if (sent)
             {
-                _sent.Insert(0, new WatchedFolderItem(folder.Names[0], message));
-                _sent.RemoveRange(Math.Min(_sent.Count, MostSentShown), Math.Max(0, _sent.Count - MostSentShown));
+                AddSent(new WatchedFolderItem(folder.Names[0], message));
             }
             else
             {
@@ -122,6 +138,15 @@ public sealed class WatchedFolderProcessor(
         }
 
         _report = new WatchedFolderReport(now, null, [.. items.Where(item => !_sent.Contains(item)), .. _sent]);
+    }
+
+    private void AddSent(WatchedFolderItem item)
+    {
+        _sent.Insert(0, item);
+        if (_sent.Count > MostSentShown)
+        {
+            _sent.RemoveAt(MostSentShown);
+        }
     }
 
     private static async Task<WatchedFolderMatcher> LoadMatcherAsync(IServiceProvider services, CancellationToken cancellationToken)
@@ -179,7 +204,7 @@ public sealed class WatchedFolderProcessor(
             DownloadClientId = DirectDownloadMetadataKeys.ClientId,
             Metadata = new Dictionary<string, object>
             {
-                ["Source"] = "Watched folder",
+                ["Source"] = WatchedFolderCleanup.Source,
                 [DirectDownloadMetadataKeys.DownloadType] = DirectDownloadMetadataKeys.ClientId
             }
         };

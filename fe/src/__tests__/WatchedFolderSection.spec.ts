@@ -29,7 +29,12 @@ vi.mock('@/services/api', () => ({
 
 import WatchedFolderSection from '@/components/settings/WatchedFolderSection.vue'
 
-const saved = { recycleBinPaths: [], stalledGiveUpHours: 6, watchedFolder: '' }
+const saved = {
+  recycleBinPaths: [],
+  stalledGiveUpHours: 6,
+  watchedFolder: '',
+  deleteImportedFromWatchedFolder: false,
+}
 
 describe('WatchedFolderSection', () => {
   beforeEach(() => {
@@ -44,10 +49,15 @@ describe('WatchedFolderSection', () => {
     expect(getWatchedFolderReport).not.toHaveBeenCalled()
 
     await wrapper.find('#watched-folder').setValue(' H:\\Downloads ')
+    await wrapper.find('#watched-folder-delete').setValue(true)
     await wrapper.find('[data-testid="save-watched-folder"]').trigger('click')
     await flushPromises()
 
-    expect(saveUpgradeSettings).toHaveBeenCalledWith({ ...saved, watchedFolder: 'H:\\Downloads' })
+    expect(saveUpgradeSettings).toHaveBeenCalledWith({
+      ...saved,
+      watchedFolder: 'H:\\Downloads',
+      deleteImportedFromWatchedFolder: true,
+    })
     expect(wrapper.find('[role="status"]').text()).toBe('Saved.')
     expect(wrapper.find('[data-testid="watched-folder-summary"]').text()).toContain('Not checked')
   })

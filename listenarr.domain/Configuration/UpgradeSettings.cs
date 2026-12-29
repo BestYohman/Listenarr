@@ -72,5 +72,8 @@ namespace Listenarr.Domain.Configuration
         /// Empty watches nothing.
         /// </summary>
         public string WatchedFolder { get; init; } = string.Empty;
+
+        /// <summary>Whether a download in the watched folder is deleted once its book is in the library.</summary>
+        public bool DeleteImportedFromWatchedFolder { get; init; }
     }
 }

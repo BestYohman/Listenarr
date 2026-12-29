@@ -192,6 +192,7 @@ export interface UpgradeSettings {
   stalledGiveUpHours: number
   stalledPartialGiveUpHours: number
   watchedFolder: string
+  deleteImportedFromWatchedFolder: boolean
 }
 
 export interface WatchedFolderReport {

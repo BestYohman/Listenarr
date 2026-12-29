@@ -165,6 +165,81 @@ public sealed class WatchedFolderProcessorTests : BaseTests
     }
 
     [Fact]
+    public async Task RunCycleAsync_DeletesAnImportedDownloadAndTheFolderAroundIt()
+    {
+        var processor = await StartImportedAsync();
+        AddFile(_folder, "6615e45d", "release.sfv");
+        AddFile(_folder, "6615e45d", "Book", "cover.jpg");
+        AddFile(_folder, "Another - Download", "01.mp3");
+
+        await processor.RunCycleAsync(CancellationToken.None);
+
+        Assert.False(Directory.Exists(Path.Join(_folder, "6615e45d")));
+        Assert.True(File.Exists(Path.Join(_folder, "Another - Download", "01.mp3")));
+        Assert.True(File.Exists(LibraryFile));
+        Assert.Contains(processor.Report.Items, item => item.Message.Contains("was deleted", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunCycleAsync_KeepsTheFolderAroundWhenAnotherBookIsInIt()
+    {
+        var processor = await StartImportedAsync();
+        AddFile(_folder, "6615e45d", "Another Book", "01.mp3");
+
+        await processor.RunCycleAsync(CancellationToken.None);
+
+        Assert.False(Directory.Exists(Path.Join(_folder, "6615e45d", "Book")));
+        Assert.True(File.Exists(Path.Join(_folder, "6615e45d", "Another Book", "01.mp3")));
+    }
+
+    [Theory]
+    [InlineData("02.mp3")]
+    [InlineData("companion.epub")]
+    public async Task RunCycleAsync_KeepsADownloadWithFilesTheLibraryDoesNotHave(string extra)
+    {
+        var processor = await StartImportedAsync();
+        AddFile(_folder, "6615e45d", "Book", extra);
+
+        await processor.RunCycleAsync(CancellationToken.None);
+
+        Assert.True(File.Exists(Path.Join(_folder, "6615e45d", "Book", "01.mp3")));
+        Assert.Contains("was kept", Assert.Single(processor.Report.Items).Message);
+    }
+
+    [Fact]
+    public async Task RunCycleAsync_KeepsADownloadWhenTheLibraryCopyIsGoneOrDiffers()
+    {
+        var processor = await StartImportedAsync();
+        File.WriteAllText(LibraryFile, "cut");
+        await processor.RunCycleAsync(CancellationToken.None);
+        File.Delete(LibraryFile);
+        await processor.RunCycleAsync(CancellationToken.None);
+
+        Assert.True(File.Exists(Path.Join(_folder, "6615e45d", "Book", "01.mp3")));
+    }
+
+    [Fact]
+    public async Task RunCycleAsync_KeepsImportedDownloadsUnlessAsked()
+    {
+        var processor = await StartImportedAsync(delete: false);
+
+        await processor.RunCycleAsync(CancellationToken.None);
+
+        Assert.True(File.Exists(Path.Join(_folder, "6615e45d", "Book", "01.mp3")));
+        Assert.Equal("Imported.", Assert.Single(processor.Report.Items).Message);
+    }
+
+    [Fact]
+    public async Task RunCycleAsync_KeepsADownloadThatIsNotImportedYet()
+    {
+        var processor = await StartImportedAsync(status: DownloadStatus.ImportBlocked);
+
+        await processor.RunCycleAsync(CancellationToken.None);
+
+        Assert.True(File.Exists(Path.Join(_folder, "6615e45d", "Book", "01.mp3")));
+    }
+
+    [Fact]
     public async Task RunCycleAsync_DoesNothingWithoutAFolder()
     {
         var processor = await StartAsync(watch: false);
@@ -206,11 +281,42 @@ public sealed class WatchedFolderProcessorTests : BaseTests
             .Build());
     }
 
-    private async Task<WatchedFolderProcessor> StartAsync(bool watch = true)
+    private string LibraryFile => Path.Join(FileService.GetTempPath(), "library", "Daughter of Mine.mp3");
+
+    private async Task<WatchedFolderProcessor> StartImportedAsync(
+        bool delete = true,
+        DownloadStatus status = DownloadStatus.Moved)
+    {
+        var book = await AddBookAsync("Daughter of Mine", "Megan Miranda");
+        var processor = await StartAsync(delete: delete);
+        AddFile(LibraryFile);
+        AddFile(_folder, "6615e45d", "Book", "01.mp3");
+        await _audiobookFileRepository.AddAsync(new AudiobookFile
+        {
+            AudiobookId = book.Id,
+            Path = LibraryFile
+        });
+        await _downloadRepository.AddAsync(new Download
+        {
+            AudiobookId = book.Id,
+            Title = "Daughter of Mine",
+            Status = status,
+            DownloadClientId = "DDL",
+            DownloadPath = Path.Join(_folder, "6615e45d", "Book"),
+            Metadata = new Dictionary<string, object> { ["Source"] = "Watched folder" }
+        });
+        return processor;
+    }
+
+    private async Task<WatchedFolderProcessor> StartAsync(bool watch = true, bool delete = false)
     {
         _folder = FileService.GetTempDirectory("downloads");
         await _provider.GetRequiredService<IUpgradeSettingsStore>()
-            .SaveAsync(new UpgradeSettings { WatchedFolder = watch ? _folder : string.Empty });
+            .SaveAsync(new UpgradeSettings
+            {
+                WatchedFolder = watch ? _folder : string.Empty,
+                DeleteImportedFromWatchedFolder = delete
+            });
         return new WatchedFolderProcessor(
             _provider.GetRequiredService<IServiceScopeFactory>(),
             _clock,

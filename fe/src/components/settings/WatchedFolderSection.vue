@@ -40,6 +40,19 @@
         />
       </FormRow>
 
+      <FormRow
+        label="Delete downloads after import"
+        label-for="watched-folder-delete"
+        help="Deletes a book from this folder once every audio file in it is in your library. Leave this off if torrents you added yourself seed from here."
+      >
+        <input
+          id="watched-folder-delete"
+          v-model="deleteImported"
+          :disabled="!loaded"
+          type="checkbox"
+        />
+      </FormRow>
+
       <div class="save-row">
         <button
           type="button"
@@ -74,9 +87,10 @@ import { computed, onMounted, ref } from 'vue'
 import { PhFolderOpen } from '@phosphor-icons/vue'
 import FormRow from '@/components/settings/FormRow.vue'
 import { apiService } from '@/services/api'
-import type { WatchedFolderReport } from '@/types'
+import type { UpgradeSettings, WatchedFolderReport } from '@/types'
 
 const folder = ref('')
+const deleteImported = ref(false)
 const watching = ref(false)
 const found = ref<WatchedFolderReport | null>(null)
 const loaded = ref(false)
@@ -98,8 +112,9 @@ const report = (text: string, isError = false) => {
   failed.value = isError
 }
 
-const show = (watchedFolder: string | undefined) => {
-  folder.value = watchedFolder ?? ''
+const show = (settings: UpgradeSettings) => {
+  folder.value = settings.watchedFolder ?? ''
+  deleteImported.value = settings.deleteImportedFromWatchedFolder ?? false
   watching.value = folder.value !== ''
 }
 
@@ -113,7 +128,7 @@ const loadFound = async () => {
 
 onMounted(async () => {
   try {
-    show((await apiService.getUpgradeSettings()).watchedFolder)
+    show(await apiService.getUpgradeSettings())
     loaded.value = true
   } catch {
     report('This setting could not be loaded. Refresh the page to try again.', true)
@@ -143,9 +158,10 @@ const save = async () => {
     const saved = await apiService.saveUpgradeSettings({
       ...latest,
       watchedFolder: folder.value.trim(),
+      deleteImportedFromWatchedFolder: deleteImported.value,
     })
     if (saved.watchedFolder !== latest.watchedFolder) found.value = null
-    show(saved.watchedFolder)
+    show(saved)
     report('Saved.')
   } catch (error) {
     report(errorText(error), true)
@@ -189,7 +205,13 @@ h3 svg {
   color: #adb5bd;
 }
 
-input {
+input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--brand-500);
+}
+
+input[type='text'] {
   width: 100%;
   padding: 0.9rem 0.85rem;
   border: 1px solid #444;
@@ -200,7 +222,7 @@ input {
   font-family: inherit;
 }
 
-input:focus {
+input[type='text']:focus {
   outline: none;
   border-color: var(--brand-500);
   box-shadow: 0 0 0 3px rgba(77, 171, 247, 0.1);
@@ -221,6 +243,7 @@ input:focus {
 .save-message.error {
   color: #ff8787;
 }
+
 .found {
   margin: 0;
   padding: 0;

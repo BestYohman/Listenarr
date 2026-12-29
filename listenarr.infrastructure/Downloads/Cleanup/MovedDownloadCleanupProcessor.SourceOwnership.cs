@@ -143,6 +143,9 @@ internal static class UsenetSourceGuard
         ".jpg", ".jpeg", ".png", ".webp", ".json", ".xml", ".html", ".db", ".ini"
     };
 
+    /// <summary>Whether a file only came along with a release and is not worth keeping once the book is imported.</summary>
+    public static bool IsLeftover(string path) => Leftovers.Contains(Path.GetExtension(path));
+
     /// <summary>
     /// A category can be set to have no folder per job, and a sorter can put several jobs in one. Such a
     /// folder is not named after the job, and deleting it would take other downloads along.
@@ -165,7 +168,7 @@ internal static class UsenetSourceGuard
 
         var imported = importedFiles.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var files = Directory.Exists(path) ? Directory.GetFiles(path, "*", SearchOption.AllDirectories) : [path];
-        return files.Any(file => !imported.Contains(file) && !Leftovers.Contains(Path.GetExtension(file)))
+        return files.Any(file => !imported.Contains(file) && !IsLeftover(file))
             ? "it holds files that were not imported"
             : null;
     }

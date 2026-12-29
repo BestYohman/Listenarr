@@ -276,7 +276,10 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
   author check as an automatic search. If exactly one book fits, the folder goes through the normal import, with the
   usual move or copy setting. Everything else is left alone, listed under the setting with the reason, and tried again
   every 30 minutes. SABnzbd's unfinished folders and loose files are ignored. The folder cannot be a whole drive or
-  overlap the library.
+  overlap the library. With "Delete downloads after import" on (off by default), an imported download is deleted from
+  the folder, permanently, once every audio file in it has a copy of the same size among the book's files on disk. It
+  is kept, with the reason shown, when it holds anything else than audio and a release's usual small files (.nfo,
+  .sfv, .par2, covers). The folder around it goes too when only such small files are left in it.
 - Each grab's History entry keeps the release's indexer, quality and size, so History still shows them (and the
   indexer filter still finds the grab) after the finished download has been cleaned up. Grabs from before build 65
   did not keep them.
