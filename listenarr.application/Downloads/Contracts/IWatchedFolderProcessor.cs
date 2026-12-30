@@ -27,7 +27,22 @@ public interface IWatchedFolderProcessor
     Task RunCycleAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>What a check of the watched folder found.</summary>
+/// <summary>Adds the books put into the automatic import folder to the library, and imports them.</summary>
+public interface IAutoImportProcessor
+{
+    /// <summary>What the last check found, for the settings page.</summary>
+    WatchedFolderReport Report { get; }
+
+    Task RunCycleAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Says which book a folder is, for one that could not be told by itself. It is imported at the next check.
+    /// </summary>
+    /// <returns>False when that folder is not waiting for a choice.</returns>
+    bool Choose(string chooseId, string asin, string region);
+}
+
+/// <summary>What a check of the folder found.</summary>
 /// <param name="CheckedAt">When it was checked, or null when that has not happened yet.</param>
 /// <param name="Problem">Why the folder could not be checked, or null.</param>
 /// <param name="Items">The books found there, and the last ones sent for import.</param>
@@ -39,5 +54,15 @@ public sealed record WatchedFolderReport(
     public static WatchedFolderReport Empty { get; } = new(null, null, []);
 }
 
-/// <summary>One book in the watched folder.</summary>
-public sealed record WatchedFolderItem(string Name, string Message);
+/// <summary>One book in the folder.</summary>
+/// <param name="Name">Its name on disk.</param>
+/// <param name="Message">What happened to it.</param>
+/// <param name="ChooseId">Set when the owner can say which book it is.</param>
+/// <param name="Title">The title it seems to have, to search for.</param>
+/// <param name="Author">The author it seems to have, to search for.</param>
+public sealed record WatchedFolderItem(
+    string Name,
+    string Message,
+    string? ChooseId = null,
+    string? Title = null,
+    string? Author = null);

@@ -77,6 +77,12 @@ namespace Listenarr.Tests.Features.Infrastructure.Configuration.Upgrades
             Assert.Single(await store.ValidateAsync(new UpgradeSettings { WatchedFolder = Path.Join(downloads, "missing") }));
             Assert.Single(await store.ValidateAsync(new UpgradeSettings { WatchedFolder = Path.GetPathRoot(downloads)! }));
 
+            var dropped = Directory.CreateDirectory(Path.Join(downloads, "Add")).FullName;
+            Assert.Empty(await store.ValidateAsync(new UpgradeSettings { AutoImportFolder = dropped, AutoImportLibrary = library }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { AutoImportFolder = inside }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { AutoImportFolder = dropped, WatchedFolder = downloads }));
+            Assert.Single(await store.ValidateAsync(new UpgradeSettings { AutoImportFolder = dropped, AutoImportLibrary = downloads }));
+
             await store.SaveAsync(new UpgradeSettings { WatchedFolder = $" {downloads} " });
             Assert.Equal(downloads, (await store.GetAsync()).WatchedFolder);
         }

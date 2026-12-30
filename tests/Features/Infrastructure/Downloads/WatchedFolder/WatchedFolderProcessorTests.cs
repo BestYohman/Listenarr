@@ -57,6 +57,21 @@ public sealed class WatchedFolderProcessorTests : BaseTests
     }
 
     [Fact]
+    public void Find_TakesLooseFilesOnlyWhenAsked()
+    {
+        var root = FileService.GetTempDirectory("loose");
+        AddFile(root, "Megan Miranda - Daughter of Mine.m4b");
+        AddFile(root, "Megan Miranda", "The Last House Guest", "01.mp3");
+
+        Assert.Single(WatchedBookFolder.Find(root));
+        var found = WatchedBookFolder.Find(root, looseFiles: true);
+
+        Assert.Equal(2, found.Count);
+        Assert.Contains(found, book => book.Names[0] == "Megan Miranda - Daughter of Mine");
+        Assert.Contains(found, book => book.Names.Contains("Megan Miranda - The Last House Guest"));
+    }
+
+    [Fact]
     public async Task RunCycleAsync_SendsAFinishedBookForImportOnce()
     {
         var book = await AddBookAsync("Daughter of Mine", "Megan Miranda");
@@ -122,6 +137,11 @@ public sealed class WatchedFolderProcessorTests : BaseTests
     [InlineData("Allison Brennan - No Good Deed Either", false)]
     [InlineData("Another Author - No Good Deed", false)]
     [InlineData("No Good Deed", false)]
+    [InlineData("No Good Deed - Allison Brennan", true)]
+    [InlineData("No Good Deed by Allison Brennan (Unabridged)", true)]
+    [InlineData("Allison J. Brennan & Someone Else - No Good Deed [MP3]", true)]
+    [InlineData("A. Brennan - No Good Deed", false)]
+    [InlineData("Allison Brennan - Lucy Kincaid - 10 - No Good Deed", true)]
     public void IsExactly_WantsTheAuthorAndTheWholeTitle(string name, bool expected)
     {
         var book = new AudiobookBuilder().WithTitle("No Good Deed").WithAuthor("Allison Brennan").WithSeriesNumber("10").Build();

@@ -75,5 +75,17 @@ namespace Listenarr.Domain.Configuration
 
         /// <summary>Whether a download in the watched folder is deleted once its book is in the library.</summary>
         public bool DeleteImportedFromWatchedFolder { get; init; }
+
+        /// <summary>
+        /// A folder whose books are added to the library and imported, also when Listenarr does not know them yet.
+        /// Empty turns this off.
+        /// </summary>
+        public string AutoImportFolder { get; init; } = string.Empty;
+
+        /// <summary>The library folder new books from there go to. Empty is the default one.</summary>
+        public string AutoImportLibrary { get; init; } = string.Empty;
+
+        /// <summary>Whether a book in the automatic import folder is deleted once it is in the library.</summary>
+        public bool DeleteImportedFromAutoImportFolder { get; init; } = true;
     }
 }

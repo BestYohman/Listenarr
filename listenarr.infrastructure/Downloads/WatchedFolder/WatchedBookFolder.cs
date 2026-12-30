@@ -21,8 +21,8 @@ using Listenarr.Domain.Common;
 
 namespace Listenarr.Infrastructure.Downloads.WatchedFolder;
 
-/// <summary>A folder with the audio of one book, somewhere below the watched folder.</summary>
-/// <param name="Path">The folder to import.</param>
+/// <summary>The audio of one book somewhere below the watched folder: a folder, or a file on its own.</summary>
+/// <param name="Path">The folder or file to import.</param>
 /// <param name="AudioFiles">Its audio files, in order.</param>
 /// <param name="Size">The size of everything in it.</param>
 /// <param name="Signature">Changes whenever a file is added, removed or written to.</param>
@@ -44,13 +44,17 @@ internal sealed partial record WatchedBookFolder(
         AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
     };
 
-    public static IReadOnlyList<WatchedBookFolder> Find(string root)
+    /// <summary>
+    /// The books below a folder. Files lying in <paramref name="root"/> itself could belong to anything, so they
+    /// only count, each as a book, with <paramref name="looseFiles"/>.
+    /// </summary>
+    public static IReadOnlyList<WatchedBookFolder> Find(string root, bool looseFiles = false)
     {
         root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(root));
         var folders = Directory.EnumerateFiles(root, "*", EveryFile)
             .Where(FileUtils.IsAudioFile)
             .Where(file => !IsUnfinished(System.IO.Path.GetRelativePath(root, file)))
-            .Select(file => BookFolderOf(file, root))
+            .Select(file => BookFolderOf(file, root) ?? (looseFiles ? file : null))
             .OfType<string>()
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -77,7 +81,8 @@ internal sealed partial record WatchedBookFolder(
 
     private static WatchedBookFolder Read(string folder, string root)
     {
-        var files = new DirectoryInfo(folder).EnumerateFiles("*", EveryFile)
+        var isFile = File.Exists(folder);
+        var files = (isFile ? [new FileInfo(folder)] : new DirectoryInfo(folder).EnumerateFiles("*", EveryFile))
             .OrderBy(file => file.FullName, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var audio = files.Where(file => FileUtils.IsAudioFile(file.FullName)).Select(file => file.FullName).ToList();
@@ -85,7 +90,7 @@ internal sealed partial record WatchedBookFolder(
         var newest = files.Count == 0 ? 0 : files.Max(file => file.LastWriteTimeUtc.Ticks);
 
         // The download's own folder is often a scrambled name, with the real one inside it.
-        List<string> names = [System.IO.Path.GetFileName(folder)];
+        List<string> names = [isFile ? System.IO.Path.GetFileNameWithoutExtension(folder) : System.IO.Path.GetFileName(folder)];
         if (audio.Count == 1)
         {
             names.Add(System.IO.Path.GetFileNameWithoutExtension(audio[0]));
@@ -99,6 +104,12 @@ internal sealed partial record WatchedBookFolder(
         if (System.IO.Path.GetDirectoryName(folder) is { } parent && !string.Equals(parent, root, StringComparison.Ordinal))
         {
             names.Add(System.IO.Path.GetFileName(parent));
+
+            // Kept as in a library: Author/Title, or Author/Series/Title.
+            for (var above = parent; above != null && above.Length > root.Length; above = System.IO.Path.GetDirectoryName(above))
+            {
+                names.Add($"{System.IO.Path.GetFileName(above)} - {names[0]}");
+            }
         }
 
         return new WatchedBookFolder(
@@ -117,7 +128,6 @@ internal sealed partial record WatchedBookFolder(
             folder = System.IO.Path.GetDirectoryName(folder);
         }
 
-        // Loose files in the watched folder itself could belong to anything.
         return folder == null || folder.Length <= root.Length ? null : folder;
     }
 

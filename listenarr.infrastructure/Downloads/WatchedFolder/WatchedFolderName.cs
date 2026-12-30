@@ -27,7 +27,17 @@ namespace Listenarr.Infrastructure.Downloads.WatchedFolder;
 /// </summary>
 internal static partial class WatchedFolderName
 {
-    public static bool IsExactly(string name, Audiobook book)
+    /// <summary>A way to read a name: who wrote it, what it is called, and its place in a series.</summary>
+    internal sealed record Reading(string Author, string Title, string? Series);
+
+    public static bool IsExactly(string name, Audiobook book) => Readings(name).Any(reading =>
+        IsAuthorOf(reading.Author, book)
+        && Letters(reading.Title) is { Length: > 0 } title
+        && Titles(book).Any(candidate => Letters(candidate) == title)
+        && (reading.Series == null || !IsAnotherPosition(reading.Series, book.SeriesNumber)));
+
+    /// <summary>Every way to read a name, the usual one first. A name without an author gives none.</summary>
+    public static IReadOnlyList<Reading> Readings(string name)
     {
         var text = name.Replace(" ~ ", " - ", StringComparison.Ordinal);
         for (var shorter = TrailingMark().Replace(text, string.Empty); shorter != text;
@@ -37,17 +47,16 @@ internal static partial class WatchedFolderName
         }
 
         var parts = text.Split(" - ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length is < 2 or > 3)
+        var last = parts.Length == 0 ? string.Empty : SeriesCode().Replace(parts[^1], string.Empty);
+        var written = parts.Length == 1 ? TitleByAuthor().Match(parts[0]) : Match.Empty;
+        return parts.Length switch
         {
-            return false;
-        }
-
-        var author = Letters(parts[0]);
-        var title = Letters(SeriesCode().Replace(parts[^1], string.Empty));
-        return title.Length > 0
-            && (book.Authors ?? []).Any(name => Letters(name) == author)
-            && Titles(book.Title).Any(candidate => Letters(candidate) == title)
-            && (parts.Length == 2 || !IsAnotherPosition(parts[1], book.SeriesNumber));
+            1 when written.Success => [new(written.Groups["author"].Value, written.Groups["title"].Value, null)],
+            2 => [new(parts[0], last, null), new(parts[1], parts[0], null)],
+            3 => [new(parts[0], last, parts[1]), new(parts[0], $"{parts[1]} {parts[2]}", null)],
+            4 => [new(parts[0], last, $"{parts[1]} {parts[2]}")],
+            _ => []
+        };
     }
 
     /// <summary>What the names of a book's files have in common, without the track or part number.</summary>
@@ -71,15 +80,32 @@ internal static partial class WatchedFolderName
     }
 
     // Some stores put the series behind the title: "The Preditorial Page: Avery Shaw Mystery Book 5".
-    private static IEnumerable<string> Titles(string? title)
+    private static IEnumerable<string> Titles(Audiobook book)
     {
-        var text = title ?? string.Empty;
+        var text = book.Title ?? string.Empty;
         yield return text;
+        yield return $"{text} {book.Subtitle}";
         var colon = text.IndexOf(':', StringComparison.Ordinal);
         if (colon > 0 && BookNumber().IsMatch(text[colon..]))
         {
             yield return text[..colon];
         }
+    }
+
+    /// <summary>The same name, or for one of several authors the same first and last name.</summary>
+    private static bool IsAuthorOf(string name, Audiobook book) =>
+        new[] { name }.Concat(BetweenAuthors().Split(name)).Any(written => (book.Authors ?? []).Any(author =>
+            Letters(written) is { Length: > 0 } letters && letters == Letters(author)
+            || FirstAndLast(written) is { } person && person == FirstAndLast(author)));
+
+    private static (string First, string Last)? FirstAndLast(string? name)
+    {
+        var words = (name ?? string.Empty).Split([' ', '.', ','], StringSplitOptions.RemoveEmptyEntries)
+            .Select(Letters)
+            .Where(word => word.Length > 0 && word is not ("JR" or "SR" or "PHD" or "MD"))
+            .ToList();
+        // A lone initial is not enough to tell one person from another.
+        return words.Count > 1 && words[0].Length > 1 ? (words[0], words[^1]) : null;
     }
 
     private static bool IsAnotherPosition(string series, string? expected)
@@ -93,9 +119,16 @@ internal static partial class WatchedFolderName
     private static string Letters(string? text) =>
         string.Concat((text ?? string.Empty).Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
-    // A year, or a ripper's own code such as (u457~39-64.44-js-chap). Anything else may matter, such as (Abridged).
-    [GeneratedRegex(@"\s*\((?:(?:19|20)\d{2}|[^()]*~[^()]*)\)\s*$")]
+    // A year, the format, or a ripper's own code such as (u457~39-64.44-js-chap). Anything else may matter, such as
+    // (Abridged).
+    [GeneratedRegex(@"\s*(?:[(\[](?:(?:19|20)\d{2}|unabridged|audiobook|mp3|m4b|\d+\s*kbps|[^()\[\]]*~[^()\[\]]*)[)\]]|\bunabridged)\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex TrailingMark();
+
+    [GeneratedRegex(@"^(?<title>.+)\s+by\s+(?<author>\S.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex TitleByAuthor();
+
+    [GeneratedRegex(@"\s*[,;&]\s*|\s+and\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex BetweenAuthors();
 
     // The series' initials and number: "LK06 Stolen".
     [GeneratedRegex(@"^[A-Z]{1,4}\d{1,3}\s+(?=\S)")]

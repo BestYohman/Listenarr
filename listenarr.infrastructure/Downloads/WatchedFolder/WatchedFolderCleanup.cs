@@ -24,14 +24,11 @@ using Microsoft.Extensions.Logging;
 namespace Listenarr.Infrastructure.Downloads.WatchedFolder;
 
 /// <summary>
-/// Deletes downloads from the watched folder once their book is in the library. A folder goes only when every
-/// audio file in it has a copy of the same size among the book's files, and nothing unknown is with them.
+/// Deletes books from a folder that Listenarr imports from, once they are in the library. A book goes only when every
+/// audio file of it has a copy of the same size among the book's files, and nothing unknown is with them.
 /// </summary>
-internal sealed class WatchedFolderCleanup(IServiceProvider services, UpgradeSettings settings, ILogger logger)
+internal sealed class WatchedFolderCleanup(IServiceProvider services, FolderWatchOptions options, ILogger logger)
 {
-    /// <summary>What Listenarr's own records call a download that came from here.</summary>
-    internal const string Source = "Watched folder";
-
     private static readonly EnumerationOptions EveryFile = new()
     {
         RecurseSubdirectories = true,
@@ -47,9 +44,9 @@ internal sealed class WatchedFolderCleanup(IServiceProvider services, UpgradeSet
         var imported = downloads
             .Where(download => download.Status == DownloadStatus.Moved
                 && download.AudiobookId != null
-                && download.GetMetadataString("Source") == Source
-                && RecycleBinPaths.IsSameOrInside(download.DownloadPath, settings.WatchedFolder)
-                && Directory.Exists(download.DownloadPath))
+                && download.GetMetadataString("Source") == options.Source
+                && RecycleBinPaths.IsSameOrInside(download.DownloadPath, options.Folder)
+                && (Directory.Exists(download.DownloadPath) || File.Exists(download.DownloadPath)))
             .GroupBy(download => download.DownloadPath, StringComparer.Ordinal)
             .Select(group => group.MaxBy(download => download.StartedAt)!)
             .ToList();
@@ -69,7 +66,7 @@ internal sealed class WatchedFolderCleanup(IServiceProvider services, UpgradeSet
         foreach (var download in imported)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (deleted, message) = settings.DeleteImportedFromWatchedFolder
+            var (deleted, message) = options.DeleteImported
                 ? await DeleteAsync(download, libraries, inUse, cancellationToken)
                 : (false, "Imported.");
             results.Add(new Imported(download.DownloadPath, deleted, new WatchedFolderItem(download.Title, message)));
@@ -91,30 +88,38 @@ internal sealed class WatchedFolderCleanup(IServiceProvider services, UpgradeSet
                     .GetByAudiobookIdAsync(download.AudiobookId!.Value, cancellationToken))
                 .Select(file => file.Path)
                 .ToList();
-            var reason = RecycleBinPaths.IsSameOrInside(settings.WatchedFolder, folder)
+            var reason = RecycleBinPaths.IsSameOrInside(options.Folder, folder)
                 ? "it is the watched folder itself"
                 : UsenetSourceGuard.ReasonToKeep(folder, libraries, inUse, book) ?? ReasonNotAllImported(folder, book);
             if (reason != null)
             {
-                return (false, $"Imported. The download was kept, because {reason}.");
+                return (false, $"Imported. The original was kept, because {reason}.");
             }
 
-            Directory.Delete(folder, recursive: true);
+            if (File.Exists(folder))
+            {
+                File.Delete(folder);
+            }
+            else
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+
             DeleteEmptiedParents(folder);
-            logger.LogInformation("Deleted '{Name}' from the watched folder, now that it is imported", download.Title);
-            return (true, "Imported, and the download was deleted.");
+            logger.LogInformation("{Source}: deleted '{Name}', now that it is imported", options.Source, download.Title);
+            return (true, "Imported, and the original was deleted.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             logger.LogDebug(exception, "Could not delete {Path}", LogRedaction.SanitizeFilePath(folder));
-            return (false, "Imported. The download could not be deleted yet, so Listenarr will try again.");
+            return (false, "Imported. The original could not be deleted yet, so Listenarr will try again.");
         }
     }
 
     private static string? ReasonNotAllImported(string folder, IEnumerable<string?> bookFiles)
     {
         var copies = bookFiles.Select(file => new FileInfo(file!).Length).ToList();
-        foreach (var file in Directory.EnumerateFiles(folder, "*", EveryFile))
+        foreach (var file in File.Exists(folder) ? [folder] : Directory.EnumerateFiles(folder, "*", EveryFile))
         {
             if (UsenetSourceGuard.IsLeftover(file))
             {
@@ -143,8 +148,8 @@ internal sealed class WatchedFolderCleanup(IServiceProvider services, UpgradeSet
     private void DeleteEmptiedParents(string folder)
     {
         for (var parent = Path.GetDirectoryName(folder);
-            parent != null && !RecycleBinPaths.IsSameOrInside(settings.WatchedFolder, parent)
-                && RecycleBinPaths.IsSameOrInside(parent, settings.WatchedFolder);
+            parent != null && !RecycleBinPaths.IsSameOrInside(options.Folder, parent)
+                && RecycleBinPaths.IsSameOrInside(parent, options.Folder);
             parent = Path.GetDirectoryName(parent))
         {
             if (Directory.EnumerateDirectories(parent).Any()

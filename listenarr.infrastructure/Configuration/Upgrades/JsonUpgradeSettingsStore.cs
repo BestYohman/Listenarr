@@ -97,11 +97,32 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
                 }
             }
 
-            var watched = Clean(settings).WatchedFolder;
-            if (watched.Length > 0 && !string.Equals(watched, current.WatchedFolder, StringComparison.OrdinalIgnoreCase)
-                && WatchedFolderProblem(watched, roots) is { } problem)
+            var cleaned = Clean(settings);
+            foreach (var (path, savedPath) in new[]
             {
-                problems.Add(problem);
+                (cleaned.WatchedFolder, current.WatchedFolder),
+                (cleaned.AutoImportFolder, current.AutoImportFolder)
+            })
+            {
+                if (path.Length > 0 && !string.Equals(path, savedPath, StringComparison.OrdinalIgnoreCase)
+                    && WatchedFolderProblem(path, roots) is { } problem)
+                {
+                    problems.Add(problem);
+                }
+            }
+
+            if (cleaned.WatchedFolder.Length > 0 && cleaned.AutoImportFolder.Length > 0
+                && Path.IsPathFullyQualified(cleaned.WatchedFolder) && Path.IsPathFullyQualified(cleaned.AutoImportFolder)
+                && RecycleBinPaths.Overlap(cleaned.WatchedFolder, cleaned.AutoImportFolder))
+            {
+                problems.Add("The watched folder and the automatic import folder must be two separate folders, not one inside the other.");
+            }
+
+            if (cleaned.AutoImportLibrary.Length > 0
+                && !string.Equals(cleaned.AutoImportLibrary, current.AutoImportLibrary, StringComparison.OrdinalIgnoreCase)
+                && !roots.Any(root => string.Equals(root.Path, cleaned.AutoImportLibrary, StringComparison.OrdinalIgnoreCase)))
+            {
+                problems.Add($"'{cleaned.AutoImportLibrary}' is not one of your library folders.");
             }
 
             return problems;
@@ -111,7 +132,7 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
             !Path.IsPathFullyQualified(path) ? $"'{path}' is not a full folder path."
             : !Directory.Exists(path) ? $"'{path}' does not exist or cannot be reached."
             : Path.GetPathRoot(path) is { } drive && RecycleBinPaths.IsSameOrInside(drive, path)
-                ? $"'{path}' is a whole drive. Choose the folder your downloads arrive in."
+                ? $"'{path}' is a whole drive. Choose a folder on it."
             : roots.Any(root => RecycleBinPaths.IsSameOrInside(path, root.Path) || RecycleBinPaths.IsSameOrInside(root.Path, path))
                 ? $"'{path}' overlaps a library folder. Choose a folder outside your library."
             : null;
@@ -151,7 +172,9 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
             MaxActiveMissingDownloads = Math.Clamp(settings.MaxActiveMissingDownloads, 0, UpgradeSettings.MaxActiveDownloadsLimit),
             StalledGiveUpHours = Math.Clamp(settings.StalledGiveUpHours, 0, UpgradeSettings.MaxStalledHours),
             StalledPartialGiveUpHours = Math.Clamp(settings.StalledPartialGiveUpHours, 0, UpgradeSettings.MaxStalledHours),
-            WatchedFolder = settings.WatchedFolder?.Trim() ?? string.Empty
+            WatchedFolder = settings.WatchedFolder?.Trim() ?? string.Empty,
+            AutoImportFolder = settings.AutoImportFolder?.Trim() ?? string.Empty,
+            AutoImportLibrary = settings.AutoImportLibrary?.Trim() ?? string.Empty
         };
     }
 }
