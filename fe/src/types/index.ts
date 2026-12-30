@@ -193,12 +193,24 @@ export interface UpgradeSettings {
   stalledPartialGiveUpHours: number
   watchedFolder: string
   deleteImportedFromWatchedFolder: boolean
+  autoImportFolder: string
+  autoImportLibrary: string
+  deleteImportedFromAutoImportFolder: boolean
+}
+
+export interface WatchedFolderItem {
+  name: string
+  message: string
+  // Set when it is not sure which book this is, so that it can be chosen
+  chooseId?: string | null
+  title?: string | null
+  author?: string | null
 }
 
 export interface WatchedFolderReport {
   checkedAt?: string | null
   problem?: string | null
-  items: { name: string; message: string }[]
+  items: WatchedFolderItem[]
 }
 
 export interface QueueItem {

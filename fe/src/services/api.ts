@@ -910,6 +910,19 @@ class ApiService {
     return this.request<WatchedFolderReport>('/watched-folder')
   }
 
+  /** What Listenarr found in the folder whose books it adds by itself. */
+  async getAutoImportReport(): Promise<WatchedFolderReport> {
+    return this.request<WatchedFolderReport>('/auto-import-folder')
+  }
+
+  /** Says which book a folder is, for one Listenarr could not tell by itself. */
+  async chooseAutoImportBook(chooseId: string, asin: string, region?: string): Promise<void> {
+    await this.request<void>('/auto-import-folder/choose', {
+      method: 'POST',
+      body: JSON.stringify({ chooseId, asin, region }),
+    })
+  }
+
   async saveUpgradeSettings(settings: UpgradeSettings): Promise<UpgradeSettings> {
     return this.request<UpgradeSettings>('/upgrades/settings', {
       method: 'PUT',

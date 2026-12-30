@@ -269,7 +269,17 @@ starts with `html:not(#_)` so it wins over the styles a page keeps for itself.
 - **Failed downloads live in History.** As in Sonarr, a failed download leaves Activity → Queue once it has been
   handled. The queue still shows it when failed download handling is off, and for direct downloads, whose failures
   History does not record. Grabs and failures are now linked to their book, so the book's own History tab lists them.
-- **Watched folder.** Settings → Clients → Watched Folder names a folder where books downloaded by hand arrive. It is
+- **Automatic import folder.** Settings → Clients → Automatic Import Folder names a folder whose books are taken in
+  whole: put a folder, or a single file, in it and Listenarr finds the book at Audible, adds it to the library
+  (unmonitored) and runs the normal import. It is checked every minute, and a book counts as complete when nothing
+  about it has changed for 2 minutes and no program has its files open. The title and author from the names, the
+  folders around it (Author/Title, Author/Series/Title) or the tags must both agree with Audible's, and the length
+  must be within 80 to 125 percent of Audible's, so that half a book is not taken for the whole. Of several
+  recordings the one of the same length is taken. When it is not sure, the settings page lists the book with a "Choose
+  the book" button. A book already in the library without files gets them; one that has files is left alone. New books
+  go to the default library folder or the one chosen there. Originals are deleted once imported, under the same checks
+  as for the watched folder; that can be turned off. It must be apart from the library and the watched folder.
+- **Watched folder.** Settings → Clients → Watched Downloads Folder names a folder where books downloaded by hand arrive. It is
   checked every 2 minutes. A folder with audio in it counts as one book (CD1, Disc 2 and the like belong to the folder
   above them). Once nothing in it has changed for 4 minutes, its name, the audio files' name, the name of the folder
   around it and last the file's tags are compared with the monitored books that have no files, with the same title and

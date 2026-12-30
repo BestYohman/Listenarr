@@ -111,9 +111,8 @@ namespace Listenarr.Infrastructure.Configuration.Upgrades
                 }
             }
 
-            if (cleaned.WatchedFolder.Length > 0 && cleaned.AutoImportFolder.Length > 0
-                && Path.IsPathFullyQualified(cleaned.WatchedFolder) && Path.IsPathFullyQualified(cleaned.AutoImportFolder)
-                && RecycleBinPaths.Overlap(cleaned.WatchedFolder, cleaned.AutoImportFolder))
+            if (RecycleBinPaths.IsSameOrInside(cleaned.WatchedFolder, cleaned.AutoImportFolder)
+                || RecycleBinPaths.IsSameOrInside(cleaned.AutoImportFolder, cleaned.WatchedFolder))
             {
                 problems.Add("The watched folder and the automatic import folder must be two separate folders, not one inside the other.");
             }
