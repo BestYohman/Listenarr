@@ -158,9 +158,16 @@ Members of abook.link can add it in Settings > Indexers. Choose **abook.link** a
 enter an API key of the kind **Look up and unlock**, which you make on your Security page there, under API
 keys. Use **Test** to check the key. Keys expire after a while; the list of indexers then says so.
 
-- Automatic searches leave abook.link out. Instead Listenarr looks up one missing book about every 10 minutes: a
-  monitored book without files that the other indexers were asked for first, the newest first, and each at most once in
-  30 days. A search by hand includes abook.link.
+- Automatic searches leave abook.link out. Instead Listenarr looks up one missing book at a time: a monitored book
+  without files that the other indexers were asked for first, the newest first, and each at most once in 30 days. A
+  search by hand includes abook.link.
+- The books are 25 to 90 minutes apart, at other times every day, and none starts in the first 45 minutes to 3 hours
+  after midnight, here or in UTC, when the sites start to count a new day. For one book there is a pause of up to 4
+  minutes before each step: the page, the unlock, the search for the files and the download. By hand the pauses are 4 to
+  12 seconds. Listenarr gives its own name with every request.
+- **Get one book now** in the settings fetches the next book right away, within the same limits.
+- Books can be put first with `PUT /api/v1/abook-link/first`, a list of `audiobookId` and `title`, the title as on the
+  blocklist. Such a release comes off the blocklist when it is its turn, and is looked for on NZBKing before the others.
 - Whatever the reason, Listenarr makes at most 10 requests in 5 minutes and 200 a day, and unlocks at most 10 books a
   day. What was used is kept in `config/abook-link.json`, so a restart does not start the count again.
 - When the site asks to slow down, Listenarr waits as long as it says, and at least an hour. The second time within a day
@@ -169,7 +176,7 @@ keys. Use **Test** to check the key. Keys expire after a while; the list of inde
 - A book is unlocked when Listenarr is about to download it. That thanks the poster in your name.
 - The search string is cleaned before it is used: `_ABOOK` at the end, and `abook.link - ` or `abook.ws-` in front, are
   not part of the names of the files.
-- The files are looked up on NZBIndex, then Binsearch, then NZBKing. The NZB goes to SABnzbd or NZBGet with its password.
+- The files are looked up on NZBIndex, then Binsearch, then NZBKing, but NZBKing first for the books put first. The NZB goes to SABnzbd or NZBGet with its password.
 - NZBKing needs your own free account: the key of its RSS feed for searching, and your name and password for the NZB.
   Enter them in Settings > Indexers > Books from abook.link. The key loses one search each time, and gets one back every
   hour; Listenarr leaves the last 20 alone, because NZBKing deletes a key that runs out. It gets at most 20 NZB files a

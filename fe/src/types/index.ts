@@ -218,6 +218,13 @@ export interface AbookLinkOverview {
     pausedUntil?: string | null
     problem?: string | null
   }
+  plan: {
+    // When the next book is looked up
+    next?: string | null
+    // How many books of the user's own list go before all others
+    first: number
+    latest: { at: string; title: string; result: string }[]
+  }
   nzbKing: NzbKingStatus
   // How many releases are on the list of those whose files were not found
   notFound: number

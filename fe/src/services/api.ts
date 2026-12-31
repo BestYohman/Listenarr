@@ -917,6 +917,11 @@ class ApiService {
     return this.request<AbookLinkOverview>('/abook-link')
   }
 
+  /** Fetches the next book within a minute or so, if abook.link is on. */
+  async getOneAbookLinkBook(): Promise<AbookLinkOverview> {
+    return this.request<AbookLinkOverview>('/abook-link/next', { method: 'POST' })
+  }
+
   /** An empty key or password keeps the saved one. */
   async saveNzbKing(settings: {
     feedKey: string

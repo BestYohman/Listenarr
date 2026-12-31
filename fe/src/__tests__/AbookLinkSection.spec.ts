@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
   getAbookLinkOverview: vi.fn(),
+  getOneAbookLinkBook: vi.fn(),
   saveNzbKing: vi.fn(),
   testNzbKing: vi.fn(),
   getAbookLinkNotFound: vi.fn(),
@@ -29,7 +30,8 @@ vi.mock('@/services/api', () => ({ apiService: api }))
 
 import AbookLinkSection from '@/components/settings/AbookLinkSection.vue'
 
-const overview = (nzbKing = {}, notFound = 0, usage = {}) => ({
+const overview = (nzbKing = {}, notFound = 0, usage = {}, plan = {}) => ({
+  plan: { next: null, first: 0, latest: [], ...plan },
   usage: {
     requestsToday: 3,
     mostRequestsADay: 200,
@@ -75,6 +77,28 @@ describe('AbookLinkSection', () => {
     expect(wrapper.find('.problem').text()).toContain('Slow down. Waiting until')
   })
 
+  it('gets one book when asked, and only when abook.link is on', async () => {
+    const plan = {
+      first: 303,
+      latest: [{ at: '2026-12-31T17:00:00Z', title: 'A Book', result: 'Sent to SABnzbd.' }],
+    }
+    api.getOneAbookLinkBook.mockResolvedValue(overview({}, 0, {}, plan))
+    const off = await open()
+    expect(off.find('[data-testid="get-one-book"]').attributes('disabled')).toBeDefined()
+
+    const wrapper = await open(true)
+    await wrapper.find('[data-testid="get-one-book"]').trigger('click')
+    await flushPromises()
+
+    expect(api.getOneAbookLinkBook).toHaveBeenCalledOnce()
+    expect(wrapper.findAll('[role="status"]').map((status) => status.text())).toEqual([
+      expect.stringContaining('It starts within a minute'),
+      '',
+    ])
+    expect(wrapper.find('[data-testid="abook-link-first"]').text()).toContain('303 books')
+    expect(wrapper.find('[data-testid="abook-link-latest"]').text()).toContain('Sent to SABnzbd.')
+  })
+
   it('saves the account and forgets the secrets on the page', async () => {
     api.saveNzbKing.mockResolvedValue(overview(setUp))
     const wrapper = await open()
@@ -93,7 +117,7 @@ describe('AbookLinkSection', () => {
     })
     expect((wrapper.find('#nzbking-password').element as HTMLInputElement).value).toBe('')
     expect((wrapper.find('#nzbking-key').element as HTMLInputElement).value).toBe('')
-    expect(wrapper.find('[role="status"]').text()).toBe('Saved.')
+    expect(wrapper.findAll('[role="status"]')[1]!.text()).toBe('Saved.')
   })
 
   it('says what is wrong when the test fails', async () => {
@@ -104,8 +128,9 @@ describe('AbookLinkSection', () => {
     await wrapper.find('[data-testid="test-nzbking"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('[role="status"]').text()).toBe('Wrong password.')
-    expect(wrapper.find('[role="status"]').classes()).toContain('error')
+    const status = wrapper.findAll('[role="status"]')[1]!
+    expect(status.text()).toBe('Wrong password.')
+    expect(status.classes()).toContain('error')
   })
 
   it('shows search strings only when asked, and removes one', async () => {

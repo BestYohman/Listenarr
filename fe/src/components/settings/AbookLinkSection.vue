@@ -20,20 +20,49 @@
     <h3><PhBookOpen aria-hidden="true" /> Books from abook.link</h3>
     <div class="form-body">
       <p class="section-help">
-        Listenarr looks up one missing book about every 10 minutes, and each book at most once in 30
-        days. When abook.link asks it to slow down it waits, and the second time within a day it
-        turns abook.link off. So it does after 3 books in a row whose files can't be found. Only you
-        can turn it on again.
+        Listenarr looks up one missing book at a time, 25 to 90 minutes apart, with pauses between
+        searching, unlocking and downloading. The times are different every day, and never soon
+        after midnight. Each book is looked up at most once in 30 days. When abook.link asks to slow
+        down, Listenarr waits, and the second time within a day it turns abook.link off. So it does
+        after 3 books in a row whose files can't be found. Only you can turn it on again.
       </p>
       <p data-testid="abook-link-usage">
         <strong>{{ enabled ? 'On.' : 'Off.' }}</strong> {{ usage }}
       </p>
       <p v-if="overview?.usage.problem" class="problem">{{ paused }}</p>
+      <p v-if="overview?.plan.first" data-testid="abook-link-first">
+        {{ overview.plan.first }} books of your own list go first. For those, NZBKing is searched
+        before the other sites.
+      </p>
+      <div class="save-row">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          data-testid="get-one-book"
+          :disabled="!enabled || !overview"
+          :aria-disabled="busy"
+          @click="getOne"
+        >
+          Get one book now
+        </button>
+        <span role="status" aria-live="polite" :class="['save-message', { error: failed }]">{{
+          about === 'book' ? message : ''
+        }}</span>
+      </div>
+      <template v-if="overview?.plan.latest.length">
+        <h4>Latest books</h4>
+        <ul class="found" data-testid="abook-link-latest">
+          <li v-for="item in overview.plan.latest" :key="item.at">
+            <strong>{{ item.title }}</strong>
+            <div>{{ item.result }} ({{ new Date(item.at).toLocaleString() }})</div>
+          </li>
+        </ul>
+      </template>
 
       <h4>NZBKing</h4>
       <p class="section-help">
-        Listenarr looks for the files on NZBIndex and Binsearch first, then on NZBKing with your own
-        free account. {{ nzbKing }}
+        Listenarr looks for the files on NZBIndex, Binsearch and, with your own free account,
+        NZBKing. {{ nzbKing }}
       </p>
       <FormRow
         label="Feed key"
@@ -93,7 +122,7 @@
           Test
         </button>
         <span role="status" aria-live="polite" :class="['save-message', { error: failed }]">{{
-          message
+          about === 'nzbking' ? message : ''
         }}</span>
       </div>
 
@@ -152,7 +181,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { PhBookOpen } from '@phosphor-icons/vue'
 import PasswordInput from '@/components/form/PasswordInput.vue'
 import FormRow from '@/components/settings/FormRow.vue'
@@ -160,7 +189,7 @@ import { serverMessage } from '@/composables/useImportFolder'
 import { apiService } from '@/services/api'
 import type { AbookLinkNotFound, AbookLinkOverview } from '@/types'
 
-defineProps<{ enabled: boolean }>()
+const props = defineProps<{ enabled: boolean }>()
 
 const overview = ref<AbookLinkOverview | null>(null)
 const notFound = ref<AbookLinkNotFound[] | null>(null)
@@ -170,14 +199,18 @@ const password = ref('')
 const busy = ref(false)
 const failed = ref(false)
 const message = ref('')
+// Which part of the page the message is about
+const about = ref<'book' | 'nzbking'>('nzbking')
 
 const usage = computed(() => {
   if (!overview.value) return ''
   const used = overview.value.usage
+  const next = overview.value.plan.next
   return (
     `In the last 24 hours: ${used.requestsToday} of ${used.mostRequestsADay} requests and ` +
     `${used.unlocksToday} of ${used.mostUnlocksADay} unlocks. ` +
-    `Books looked up in the last 30 days: ${used.booksLookedUp}.`
+    `Books looked up in the last 30 days: ${used.booksLookedUp}.` +
+    (props.enabled && next ? ` Next one: ${new Date(next).toLocaleString()}.` : '')
   )
 })
 
@@ -218,9 +251,25 @@ onMounted(async () => {
   }
 })
 
-const run = async (action: () => Promise<void>, otherwise: string) => {
+// A book takes some minutes, so that its result shows up by itself
+const refresh = setInterval(async () => {
+  if (!props.enabled || busy.value) return
+  try {
+    overview.value = await apiService.getAbookLinkOverview()
+  } catch {
+    // The next time will do
+  }
+}, 30000)
+onUnmounted(() => clearInterval(refresh))
+
+const run = async (
+  action: () => Promise<void>,
+  otherwise: string,
+  part: 'book' | 'nzbking' = 'nzbking',
+) => {
   if (busy.value) return
   busy.value = true
+  about.value = part
   report('')
   try {
     await action()
@@ -230,6 +279,16 @@ const run = async (action: () => Promise<void>, otherwise: string) => {
     busy.value = false
   }
 }
+
+const getOne = () =>
+  run(
+    async () => {
+      overview.value = await apiService.getOneAbookLinkBook()
+      report('It starts within a minute. With the pauses it can take up to 10 minutes.')
+    },
+    'It did not work. Try again.',
+    'book',
+  )
 
 const save = () =>
   run(async () => {
