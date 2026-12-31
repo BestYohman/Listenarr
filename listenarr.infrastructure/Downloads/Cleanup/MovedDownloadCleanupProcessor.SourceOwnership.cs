@@ -94,6 +94,7 @@ public partial class MovedDownloadCleanupProcessor
             return;
         }
 
+        path = UsenetSourceGuard.JobFolderOf(path, download.Title) ?? path;
         try
         {
             var libraries = await services.GetRequiredService<IRootFolderRepository>().GetAllAsync();
@@ -136,6 +137,8 @@ public partial class MovedDownloadCleanupProcessor
 /// <summary>Decides whether a finished download's folder can be deleted without touching anything else.</summary>
 internal static class UsenetSourceGuard
 {
+    private const int DeepestBook = 5;
+
     // Left behind by unpacking and repairing, or sitting beside the audio in the release.
     private static readonly HashSet<string> Leftovers = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -156,7 +159,37 @@ internal static class UsenetSourceGuard
         var names = (path ?? string.Empty).Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).TakeLast(2).ToList();
         var wanted = Letters(title);
         return names.Count > 0 && FileUtils.IsAudioFile(names[^1])
-            || wanted.Length > 0 && names.Any(name => Letters(name).StartsWith(wanted, StringComparison.Ordinal));
+            || wanted.Length > 0 && names.Any(name => Letters(name).StartsWith(wanted, StringComparison.Ordinal))
+            || JobFolderOf(path, title) != null;
+    }
+
+    /// <summary>
+    /// The folder of the job itself, when what it unpacked lies deeper: a release can hold a folder for the series with
+    /// one for the book inside. The client puts at most a number behind the name of the job.
+    /// </summary>
+    public static string? JobFolderOf(string? path, string? title)
+    {
+        var wanted = Letters(title);
+        if (wanted.Length == 0 || string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var folder = path.TrimEnd('/', '\\');
+        for (var level = 0; level < DeepestBook && folder.Length > 0; level++)
+        {
+            // The client may run on another system, with the other kind of slash.
+            var slash = folder.LastIndexOfAny(['/', '\\']);
+            var name = Letters(folder[(slash + 1)..]);
+            if (name.StartsWith(wanted, StringComparison.Ordinal) && name[wanted.Length..].All(char.IsAsciiDigit))
+            {
+                return folder;
+            }
+
+            folder = slash > 0 ? folder[..slash] : string.Empty;
+        }
+
+        return null;
     }
 
     public static string? ReasonNotItsOwn(string path, string? title, IReadOnlyCollection<string> importedFiles)

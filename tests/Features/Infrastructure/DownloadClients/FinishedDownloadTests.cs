@@ -152,6 +152,21 @@ namespace Listenarr.Tests.Features.Infrastructure.DownloadClients
             Assert.True(UsenetSourceGuard.IsNamedAfter("/done/Artemis 2017/Artemis (Unabridged)", "Artemis.2017"));
         }
 
+        [Theory]
+        [InlineData("/done/Artemis (2017)/The Series/10. Artemis (64)", "/done/Artemis (2017)")]
+        [InlineData("/done/Artemis (2017)/01.mp3", "/done/Artemis (2017)")]
+        [InlineData("/done/Artemis (2017)/", "/done/Artemis (2017)")]
+        [InlineData("/done/Artemis.2017.1/CD 1", "/done/Artemis.2017.1")]
+        [InlineData("D:\\Done\\Artemis 2017\\Series\\Book", "D:\\Done\\Artemis 2017")]
+        [InlineData("/done/Artemis 2017 and more/Series/Book", null)]
+        [InlineData("/done/audiobooks/Book", null)]
+        [InlineData(null, null)]
+        public void ABookUnpackedDeeperBelongsToTheFolderOfItsJob(string? path, string? expected)
+        {
+            Assert.Equal(expected, UsenetSourceGuard.JobFolderOf(path, "Artemis (2017)"));
+            Assert.Null(UsenetSourceGuard.JobFolderOf(path, " - "));
+        }
+
         private static Download Poll(QueueItem item) =>
             QueueItemConverter.UpdateFromQueueItem(new Download { Id = "d", Status = DownloadStatus.Downloading }, item);
 
