@@ -1,13 +1,14 @@
 using System.Net;
 using System.Text;
 using Listenarr.Infrastructure.Search.Providers.NzbKing;
+using Listenarr.Tests.Common;
 using Listenarr.Tests.Features.Infrastructure.Search.Providers.AbookLink;
 
 namespace Listenarr.Tests.Features.Infrastructure.Search.Providers.NzbKing;
 
 [Trait("Name", nameof(NzbKingClientTests))]
 [Trait("Category", "NzbKing")]
-public sealed class NzbKingClientTests
+public sealed class NzbKingClientTests : BaseTests
 {
     private const string Key = "feed-key";
     private const string Password = "a pass word";

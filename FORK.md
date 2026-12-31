@@ -158,14 +158,26 @@ Members of abook.link can add it in Settings > Indexers. Choose **abook.link** a
 enter an API key of the kind **Look up and unlock**, which you make on your Security page there, under API
 keys. Use **Test** to check the key. Keys expire after a while; the list of indexers then says so.
 
-- A search only looks books up. A book is unlocked when Listenarr is about to download it. That thanks the
-  poster in your name, and counts toward the site's daily limit. When the limit is reached, abook.link is
-  left out of searches until you can unlock again.
-- The files are looked up on NZBIndex and then Binsearch, and the NZB goes to SABnzbd or NZBGet with its
-  password. The search string and password are never written to the log.
-- A release whose files are on neither site, or are no longer complete, goes on the blocklist for that book,
-  so the next search picks another one. When a site does not answer, nothing is blocked, and abook.link is
-  left alone for half an hour so that no unlock is wasted.
+- Automatic searches leave abook.link out. Instead Listenarr looks up one missing book about every 10 minutes: a
+  monitored book without files that the other indexers were asked for first, the newest first, and each at most once in
+  30 days. A search by hand includes abook.link.
+- Whatever the reason, Listenarr makes at most 10 requests in 5 minutes and 200 a day, and unlocks at most 10 books a
+  day. What was used is kept in `config/abook-link.json`, so a restart does not start the count again.
+- When the site asks to slow down, Listenarr waits as long as it says, and at least an hour. The second time within a day
+  it turns the indexer off. So it does after 5 errors in a row, whether of abook.link or of the sites with the files, when
+  the key is refused, and after 3 unlocked books in a row whose files were not found. The list of indexers says why. Only you can turn it on again.
+- A book is unlocked when Listenarr is about to download it. That thanks the poster in your name.
+- The search string is cleaned before it is used: `_ABOOK` at the end, and `abook.link - ` or `abook.ws-` in front, are
+  not part of the names of the files.
+- The files are looked up on NZBIndex, then Binsearch, then NZBKing. The NZB goes to SABnzbd or NZBGet with its password.
+- NZBKing needs your own free account: the key of its RSS feed for searching, and your name and password for the NZB.
+  Enter them in Settings > Indexers > Books from abook.link. The key loses one search each time, and gets one back every
+  hour; Listenarr leaves the last 20 alone, because NZBKing deletes a key that runs out. It gets at most 20 NZB files a
+  day. When NZBKing shows a page that Listenarr does not know, such as a check for robots, it stops and tells you.
+- A release whose files are nowhere, or are no longer complete, goes on the blocklist for that book, and on the list
+  **Files not found** under the same setting, with the search string, what was searched for, the password and what each
+  site answered. That list is encrypted on disk. The search string and password are never written to the log. When a
+  site does not answer, nothing is blocked, and the release is not unlocked a second time.
 - The site shows the size and length of a book only for some releases. Those can be compared with the copy
   you have. The others have an unknown quality, so they are not used as upgrades.
 

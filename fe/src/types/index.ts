@@ -198,6 +198,41 @@ export interface UpgradeSettings {
   deleteImportedFromAutoImportFolder: boolean
 }
 
+export interface NzbKingStatus {
+  hasFeedKey: boolean
+  userName: string
+  hasPassword: boolean
+  searchesLeft: number
+  downloadsToday: number
+  mostDownloadsADay: number
+  problem?: string | null
+}
+
+export interface AbookLinkOverview {
+  usage: {
+    requestsToday: number
+    mostRequestsADay: number
+    unlocksToday: number
+    mostUnlocksADay: number
+    booksLookedUp: number
+    pausedUntil?: string | null
+    problem?: string | null
+  }
+  nzbKing: NzbKingStatus
+  // How many releases are on the list of those whose files were not found
+  notFound: number
+}
+
+export interface AbookLinkNotFound {
+  id: number
+  title: string
+  at: string
+  searchString: string
+  searchedFor: string
+  password?: string | null
+  report: string
+}
+
 export interface WatchedFolderItem {
   name: string
   message: string

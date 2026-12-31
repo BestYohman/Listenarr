@@ -339,7 +339,8 @@ const iaCollection = ref('librivoxaudio')
 const abookLinkHelp =
   'On abook.link, open your Security page, go to API keys and make a key of the kind "Look up and unlock". ' +
   'Listenarr unlocks a book, which thanks the poster for you, only when it is about to download it. ' +
-  'It then looks for the files on NZBIndex and Binsearch, and sends them to SABnzbd or NZBGet.'
+  'It looks up one missing book at a time and stays far below the limits of the site. ' +
+  'The files come from NZBIndex, Binsearch or NZBKing, and go to SABnzbd or NZBGet.'
 
 const defaultFormData = {
   name: '',

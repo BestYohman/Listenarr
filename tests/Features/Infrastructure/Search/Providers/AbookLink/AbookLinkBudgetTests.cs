@@ -134,6 +134,27 @@ public sealed class AbookLinkBudgetTests : BaseTests
         Assert.Equal("The limit", budget.Reason);
     }
 
+    [Fact]
+    public void FilesCannotBeFound_WaitsLongerEachTimeAndThenStops()
+    {
+        var budget = Budget();
+        Assert.Null(budget.FilesCannotBeFound("An outage"));
+        _clock.Pass(TimeSpan.FromMinutes(30));
+        Assert.Null(budget.Reason);
+        Assert.Null(budget.FilesCannotBeFound("An outage"));
+        _clock.Pass(TimeSpan.FromMinutes(30));
+        Assert.Equal("An outage", budget.Reason);
+
+        // A site that answers starts the count again, whether it had the files or not.
+        Assert.Null(budget.FilesLookedFor(found: false));
+        for (var outage = 1; outage < 5; outage++)
+        {
+            Assert.Null(budget.FilesCannotBeFound("An outage"));
+        }
+
+        Assert.Contains("5 times in a row", budget.FilesCannotBeFound("An outage"), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Example Name_ABOOK", "Example Name")]
     [InlineData("abook.link - Example123", "Example123")]

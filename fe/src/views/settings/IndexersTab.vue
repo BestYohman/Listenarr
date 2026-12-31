@@ -166,6 +166,8 @@
         </button>
       </div>
 
+      <AbookLinkSection v-if="abookLink" :enabled="abookLink.isEnabled" />
+
       <!-- Indexer Form Modal -->
       <IndexerFormModal
         :visible="showIndexerForm"
@@ -296,7 +298,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { computed, ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
 import {
   PhListMagnifyingGlass,
   PhToggleRight,
@@ -315,6 +317,7 @@ import {
   PhPlus,
 } from '@phosphor-icons/vue'
 import DeleteConfirmationModal from '@/components/feedback/DeleteConfirmationModal.vue'
+import AbookLinkSection from '@/components/settings/AbookLinkSection.vue'
 import IndexerFormModal from '@/components/settings/IndexerFormModal.vue'
 import FormSection from '@/components/settings/FormSection.vue'
 import FormRow from '@/components/settings/FormRow.vue'
@@ -337,6 +340,9 @@ import { signalRService } from '@/services/signalr'
 // State
 const toast = useToast()
 const indexers = ref<Indexer[]>([])
+const abookLink = computed(() =>
+  indexers.value.find((indexer) => indexer.implementation === 'AbookLink'),
+)
 const loading = ref(false)
 const showIndexerForm = ref(false)
 const editingIndexer = ref<Indexer | null>(null)

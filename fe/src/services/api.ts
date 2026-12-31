@@ -23,6 +23,8 @@ import type {
   ApplicationSettings,
   UpgradeSettings,
   WatchedFolderReport,
+  AbookLinkNotFound,
+  AbookLinkOverview,
   ApplicationUpdateStatus,
   ProwlarrImportConnectionSettings,
   Audiobook,
@@ -908,6 +910,39 @@ class ApiService {
   /** What Listenarr found in the folder it watches for downloads made by hand. */
   async getWatchedFolderReport(): Promise<WatchedFolderReport> {
     return this.request<WatchedFolderReport>('/watched-folder')
+  }
+
+  /** What Listenarr used of its limits for abook.link, and the NZBKing account. */
+  async getAbookLinkOverview(): Promise<AbookLinkOverview> {
+    return this.request<AbookLinkOverview>('/abook-link')
+  }
+
+  /** An empty key or password keeps the saved one. */
+  async saveNzbKing(settings: {
+    feedKey: string
+    userName: string
+    password: string
+  }): Promise<AbookLinkOverview> {
+    return this.request<AbookLinkOverview>('/abook-link/nzbking', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    })
+  }
+
+  async testNzbKing(): Promise<{ success: boolean; message: string }> {
+    return this.request('/abook-link/nzbking/test', { method: 'POST' })
+  }
+
+  /** The unlocked releases whose files were on none of the search sites. */
+  async getAbookLinkNotFound(): Promise<AbookLinkNotFound[]> {
+    return this.request<AbookLinkNotFound[]>('/abook-link/not-found')
+  }
+
+  /** Takes one release off that list, or all of them. */
+  async forgetAbookLinkNotFound(id?: number): Promise<void> {
+    await this.request<void>(`/abook-link/not-found${id === undefined ? '' : `?id=${id}`}`, {
+      method: 'DELETE',
+    })
   }
 
   /** What Listenarr found in the folder whose books it adds by itself. */

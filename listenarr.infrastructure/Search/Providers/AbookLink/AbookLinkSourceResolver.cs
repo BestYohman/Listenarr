@@ -91,19 +91,19 @@ public sealed class AbookLinkSourceResolver(
         if (outcome.Unanswered is { } sites)
         {
             var reason = $"The release was unlocked, but {sites} could not be searched for its files. Try again later.";
-            budget.FilesCannotBeFound(reason);
+            await TurnOffIfAsync(budget.FilesCannotBeFound(reason));
             throw new DownloadSourceException(reason);
         }
 
-        await CountMissAsync();
+        await TurnOffIfAsync(budget.FilesLookedFor(found: false));
         throw new ReleaseUnavailableException(
             "The files of this release were not found, or are no longer complete. "
             + $"{outcome.Report} Listenarr leaves it out of later searches for this book.");
     }
 
-    private async Task CountMissAsync()
+    private async Task TurnOffIfAsync(string? reason)
     {
-        if (budget.FilesLookedFor(found: false) is { } reason)
+        if (reason != null)
         {
             await power.TurnOffAsync(reason);
         }
@@ -136,7 +136,7 @@ public sealed class AbookLinkSourceResolver(
                 throw new DownloadSourceException(exception.Message, exception);
             }
 
-            await CountMissAsync();
+            await TurnOffIfAsync(budget.FilesLookedFor(found: false));
             throw new ReleaseUnavailableException(exception.Message);
         }
     }

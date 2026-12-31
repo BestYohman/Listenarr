@@ -43,6 +43,7 @@ public sealed class AbookLinkBudget(TimeProvider clock, string? file, ILogger<Ab
         public List<DateTimeOffset> SlowDowns { get; set; } = [];
         public int Errors { get; set; }
         public int Misses { get; set; }
+        public int Outages { get; set; }
         public DateTimeOffset? PausedUntil { get; set; }
         public string? PausedBecause { get; set; }
         public Dictionary<int, DateTimeOffset> LookedUp { get; set; } = [];
@@ -205,6 +206,7 @@ public sealed class AbookLinkBudget(TimeProvider clock, string? file, ILogger<Ab
         lock (_gate)
         {
             var ledger = Current();
+            ledger.Outages = 0;
             ledger.Misses = found ? 0 : ledger.Misses + 1;
             var stop = ledger.Misses >= MostMisses;
             if (stop)
@@ -221,13 +223,24 @@ public sealed class AbookLinkBudget(TimeProvider clock, string? file, ILogger<Ab
     }
 
     /// <summary>The sites with the files do not answer, so an unlock now would be wasted.</summary>
-    public void FilesCannotBeFound(string reason)
+    /// <returns>Why abook.link must be turned off, or null when waiting is enough.</returns>
+    public string? FilesCannotBeFound(string reason)
     {
         lock (_gate)
         {
             var ledger = Current();
-            Pause(ledger, OutageWait, reason);
+            ledger.Outages++;
+            Pause(ledger, OutageWait * Math.Pow(2, ledger.Outages - 1), reason);
+            var stop = ledger.Outages >= MostErrors;
+            if (stop)
+            {
+                ledger.Outages = 0;
+            }
+
             Save(ledger);
+            return stop
+                ? $"The sites with the files could not be searched {MostErrors} times in a row, so Listenarr turned abook.link off."
+                : null;
         }
     }
 

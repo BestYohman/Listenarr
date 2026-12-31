@@ -41,7 +41,7 @@ public sealed class AbookLinkLookupProcessorTests : BaseTests
     {
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json("""{"items":[]}"""));
         var processor = await StartAsync(site);
-        await AddBookAsync("Artemis", "Andy Weir");
+        await AddBookAsync("The Martian", "Andy Weir");
 
         await processor.RunCycleAsync(CancellationToken.None);
         await processor.RunCycleAsync(CancellationToken.None);
