@@ -3,7 +3,10 @@ using Microsoft.Extensions.Logging;
 namespace Listenarr.Infrastructure.Search.Providers.AbookLink;
 
 /// <summary>Finds releases in the catalogue of abook.link with as few requests as possible.</summary>
-public sealed class AbookLinkCatalogue(AbookLinkClient client, ILogger<AbookLinkCatalogue> logger)
+public sealed class AbookLinkCatalogue(
+    AbookLinkClient client,
+    AbookLinkErrand errand,
+    ILogger<AbookLinkCatalogue> logger)
 {
     public async Task<IReadOnlyList<AbookLinkRelease>> FindAsync(
         Indexer indexer,
@@ -28,6 +31,7 @@ public sealed class AbookLinkCatalogue(AbookLinkClient client, ILogger<AbookLink
             return found;
         }
 
+        await PauseAsync(AbookLinkStep.SearchAgain, cancellationToken);
         return await client.SearchAsync(indexer.ApiKey, string.Join(' ', reliable), cancellationToken);
     }
 
@@ -45,6 +49,7 @@ public sealed class AbookLinkCatalogue(AbookLinkClient client, ILogger<AbookLink
             return release;
         }
 
+        await PauseAsync(AbookLinkStep.OpenPage, cancellationToken);
         try
         {
             var page = await client.GetAsync(indexer.ApiKey, id, cancellationToken);
@@ -56,6 +61,10 @@ public sealed class AbookLinkCatalogue(AbookLinkClient client, ILogger<AbookLink
             return release;
         }
     }
+
+    // Somebody who searches by hand is waiting for the list, and has to choose from it anyway.
+    private Task PauseAsync(AbookLinkStep step, CancellationToken cancellationToken) =>
+        errand.IsAutomatic ? errand.PauseAsync(step, cancellationToken) : Task.CompletedTask;
 
     internal static string Letters(string? text) => string.Concat((text ?? string.Empty).Where(char.IsLetterOrDigit));
 }

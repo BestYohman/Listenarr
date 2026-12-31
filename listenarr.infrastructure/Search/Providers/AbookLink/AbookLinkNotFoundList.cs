@@ -104,13 +104,3 @@ public sealed class AbookLinkNotFoundList(
         }
     }
 }
-
-/// <summary>What the settings page shows about abook.link.</summary>
-public sealed class AbookLinkStatus(AbookLinkBudget budget, AbookLinkNotFoundList notFound) : IAbookLinkStatus
-{
-    public AbookLinkUsage Usage => budget.Usage;
-
-    public IReadOnlyList<AbookLinkNotFound> NotFound => notFound.Items;
-
-    public void Forget(long? id) => notFound.Remove(id);
-}

@@ -21,6 +21,11 @@ internal static class AbookLinkRegistrationExtensions
             provider.GetRequiredService<ISecretProtector>(),
             InConfig(provider, "abook-link-not-found.dat"),
             provider.GetRequiredService<ILogger<AbookLinkNotFoundList>>()));
+        services.AddSingleton(provider => new AbookLinkFirstList(
+            InConfig(provider, "abook-link-first.json"),
+            provider.GetRequiredService<ILogger<AbookLinkFirstList>>()));
+        services.AddSingleton<AbookLinkSchedule>();
+        services.AddSingleton(new AbookLinkPace(Task.Delay));
         services.AddSingleton<IAbookLinkStatus, AbookLinkStatus>();
         services.AddSingleton(provider => new NzbKingStore(
             provider.GetRequiredService<ISecretProtector>(),
@@ -28,6 +33,7 @@ internal static class AbookLinkRegistrationExtensions
             provider.GetRequiredService<ILogger<NzbKingStore>>()));
         services.AddSingleton<NzbKingClient>();
         services.AddSingleton<INzbKingAccount>(provider => provider.GetRequiredService<NzbKingClient>());
+        services.AddScoped<AbookLinkErrand>();
         services.AddScoped<AbookLinkSwitch>();
         services.AddScoped<AbookLinkClient>();
         services.AddScoped<AbookLinkCatalogue>();

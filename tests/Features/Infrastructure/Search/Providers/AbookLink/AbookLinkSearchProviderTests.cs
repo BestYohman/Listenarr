@@ -13,6 +13,7 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
 {
     private readonly Mock<IIndexerRepository> _indexers = new();
     private readonly AbookLinkBudget _budget = AbookLinkTestSite.Budget();
+    private readonly List<TimeSpan> _pauses = [];
     private readonly Indexer _indexer = new IndexerBuilder()
         .WithId(7)
         .WithName("abook.link")
@@ -159,7 +160,7 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     }
 
     private AbookLinkSearchProvider CreateProvider(AbookLinkTestSite site) => new(
-        new AbookLinkCatalogue(site.Client(_budget, _indexers.Object), NullLogger<AbookLinkCatalogue>.Instance),
+        new AbookLinkCatalogue(site.Client(_budget, _indexers.Object), AbookLinkTestSite.Errand(_pauses), NullLogger<AbookLinkCatalogue>.Instance),
         _budget,
         NullLogger<AbookLinkSearchProvider>.Instance);
 }

@@ -34,6 +34,13 @@ internal sealed class AbookLinkTestSite(Func<string, HttpResponseMessage> respon
         budget ?? Budget(),
         new AbookLinkSwitch(indexers ?? NoIndexers(), NullLogger<AbookLinkSwitch>.Instance));
 
+    /// <summary>Does not wait, but remembers how long it would have.</summary>
+    public static AbookLinkErrand Errand(List<TimeSpan>? pauses = null) => new(new AbookLinkPace((pause, _) =>
+    {
+        pauses?.Add(pause);
+        return Task.CompletedTask;
+    }));
+
     public static IIndexerRepository NoIndexers()
     {
         var indexers = new Mock<IIndexerRepository>();

@@ -32,6 +32,7 @@ public interface IUsenetPostFinder
 public sealed partial class UsenetPostFinder(
     IHttpClientFactory clients,
     NzbKingClient nzbKing,
+    AbookLinkErrand errand,
     ILogger<UsenetPostFinder> logger) : IUsenetPostFinder
 {
     public const string HttpClientName = "usenet-search";
@@ -75,6 +76,7 @@ public sealed partial class UsenetPostFinder(
                 var problems = new List<string>();
                 foreach (var post in posts.Take(site.MostDownloads))
                 {
+                    await errand.PauseAsync(AbookLinkStep.DownloadFiles, cancellationToken);
                     var nzb = NzbDocument.TryRead(await site.Download(post.Url, cancellationToken));
                     var problem = nzb == null ? "no list of files" : nzb.FindProblem(wanted, expectedSize);
                     // Not the subject: it holds the search string.
@@ -125,21 +127,30 @@ public sealed partial class UsenetPostFinder(
             best != null || answered && !mayAnswerLater ? null : string.Join(" and ", unanswered));
     }
 
-    /// <summary>The ones that anyone may ask come first. NZBKing only lends out a few searches a day.</summary>
+    /// <summary>
+    /// The ones that anyone may ask come first, since NZBKing only lends out a few searches a day. A release that they did
+    /// not have before is the other way round.
+    /// </summary>
     private IEnumerable<Site> Sites(HttpClient client)
     {
         Task<byte[]> Download(string url, CancellationToken token) => client.GetByteArrayAsync(url, token);
-        yield return new Site("NZBIndex", MostDownloads, (words, token) => SearchNzbIndexAsync(client, words, token), Download);
-        yield return new Site("Binsearch", MostDownloads, (words, token) => SearchBinsearchAsync(client, words, token), Download);
-        if (nzbKing.IsSetUp)
+        Site[] open =
+        [
+            new("NZBIndex", MostDownloads, (words, token) => SearchNzbIndexAsync(client, words, token), Download),
+            new("Binsearch", MostDownloads, (words, token) => SearchBinsearchAsync(client, words, token), Download)
+        ];
+        if (!nzbKing.IsSetUp)
         {
-            yield return new Site(
-                "NZBKing",
-                NzbKingClient.MostDownloadsForARelease,
-                async (words, token) => [.. (await nzbKing.SearchAsync(words, token))
-                    .Select(post => new Post(post.Id, post.Size, Complete: false))],
-                nzbKing.DownloadAsync);
+            return open;
         }
+
+        var own = new Site(
+            "NZBKing",
+            NzbKingClient.MostDownloadsForARelease,
+            async (words, token) => [.. (await nzbKing.SearchAsync(words, token))
+                .Select(post => new Post(post.Id, post.Size, Complete: false))],
+            nzbKing.DownloadAsync);
+        return errand.NzbKingFirst ? open.Prepend(own) : open.Append(own);
     }
 
     private static async Task<List<Post>> SearchNzbIndexAsync(

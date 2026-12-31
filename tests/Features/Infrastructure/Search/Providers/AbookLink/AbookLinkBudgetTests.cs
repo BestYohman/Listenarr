@@ -188,6 +188,9 @@ public sealed class AbookLinkBudgetTests : BaseTests
 
         public void Pass(TimeSpan time) => _now += time;
 
+        public override TimeZoneInfo LocalTimeZone { get; } =
+            TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(-5), "Test", "Test");
+
         public override DateTimeOffset GetUtcNow() => _now;
     }
 }

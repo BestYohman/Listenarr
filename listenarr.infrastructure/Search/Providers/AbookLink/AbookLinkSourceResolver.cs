@@ -13,6 +13,7 @@ public sealed class AbookLinkSourceResolver(
     AbookLinkSwitch power,
     AbookLinkNotFoundList notFound,
     IUsenetPostFinder finder,
+    AbookLinkErrand errand,
     IIndexerRepository indexers,
     ILogger<AbookLinkSourceResolver> logger) : IDownloadSourceResolver
 {
@@ -51,6 +52,7 @@ public sealed class AbookLinkSourceResolver(
         }
 
         var unlocked = await UnlockAsync(indexer, id, cancellationToken);
+        await errand.PauseAsync(AbookLinkStep.LookForFiles, cancellationToken);
         var nzb = await FindFilesAsync(unlocked, id, candidate, cancellationToken);
         logger.LogInformation("Found the files of abook.link release {Release}", id);
         return new PreparedUsenetSubmission(

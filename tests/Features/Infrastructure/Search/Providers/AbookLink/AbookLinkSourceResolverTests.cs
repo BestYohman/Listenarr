@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Listenarr.Infrastructure.Search.Providers.AbookLink;
+using Listenarr.Infrastructure.Search.Providers.NzbKing;
 using Listenarr.Tests.Builders;
 using Listenarr.Tests.Common;
 
@@ -19,9 +20,14 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
     private readonly List<string> _log = [];
     private readonly AbookLinkBudget _budget = AbookLinkTestSite.Budget();
     private readonly AbookLinkNotFoundList _notFound = AbookLinkTestSite.NotFound();
+    private readonly List<TimeSpan> _pauses = [];
+    private readonly AbookLinkErrand _errand;
+    private NzbKingClient? _nzbKing;
     private readonly Mock<IIndexerRepository> _indexers = new();
     private readonly Indexer _indexer = new IndexerBuilder()
         .WithId(7).WithImplementation("AbookLink").WithApiKey(AbookLinkTestSite.Key).Build();
+
+    public AbookLinkSourceResolverTests() => _errand = AbookLinkTestSite.Errand(_pauses);
 
     [Fact]
     public async Task ResolveAsync_UnlocksFindsTheFilesAndPassesThePasswordOn()
@@ -63,6 +69,35 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
         Assert.IsType<PreparedUsenetSubmission>(prepared);
         Assert.Equal(
             "GET https://binsearch.info/nzb?mode=files&YWJjZGVmZ2hpag=on&name=release.nzb", site.Requests[^1]);
+    }
+
+    [Theory]
+    [InlineData(false, 4, 12)]
+    [InlineData(true, 20, 150)]
+    public async Task ResolveAsync_WaitsBeforeSearchingAndBeforeDownloading(bool isAutomatic, int shortest, int longest)
+    {
+        _errand.IsAutomatic = isAutomatic;
+        var site = CreateSite(nzbIndex: NzbIndexAnswer(), download: Nzb(SearchString));
+
+        await CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None);
+
+        Assert.Equal(2, _pauses.Count);
+        Assert.All(_pauses, pause => Assert.InRange(pause.TotalSeconds, shortest, longest));
+    }
+
+    [Theory]
+    [InlineData(true, "https://www.nzbking.com/rss/search/")]
+    [InlineData(false, NzbIndexSearch)]
+    public async Task ResolveAsync_ReleaseTheOthersDidNotHave_IsLookedUpOnNzbKingFirst(bool nzbKingFirst, string expected)
+    {
+        _errand.NzbKingFirst = nzbKingFirst;
+        var site = CreateSite(nzbIndex: NzbIndexAnswer(), download: Nzb(SearchString));
+        _nzbKing = site.NzbKing();
+        _nzbKing.Save(new NzbKingSettings("feed-key", "me", "word"));
+
+        await CreateResolver(site).ResolveAsync(Candidate(), null, CancellationToken.None);
+
+        Assert.StartsWith($"GET {expected}", site.Requests[1], StringComparison.Ordinal);
     }
 
     [Theory]
@@ -294,7 +329,8 @@ public sealed class AbookLinkSourceResolverTests : BaseTests
             _budget,
             new AbookLinkSwitch(_indexers.Object, new ListLogger<AbookLinkSwitch>(_log)),
             _notFound,
-            new UsenetPostFinder(site.Clients, site.NzbKing(), new ListLogger<UsenetPostFinder>(_log)),
+            new UsenetPostFinder(site.Clients, _nzbKing ?? site.NzbKing(), _errand, new ListLogger<UsenetPostFinder>(_log)),
+            _errand,
             _indexers.Object,
             new ListLogger<AbookLinkSourceResolver>(_log));
     }
