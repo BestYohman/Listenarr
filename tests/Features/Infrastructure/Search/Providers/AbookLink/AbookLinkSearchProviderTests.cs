@@ -12,7 +12,7 @@ namespace Listenarr.Tests.Features.Infrastructure.Search.Providers.AbookLink;
 public sealed class AbookLinkSearchProviderTests : BaseTests
 {
     private readonly Mock<IIndexerRepository> _indexers = new();
-    private readonly AbookLinkPause _pause = new(TimeProvider.System);
+    private readonly AbookLinkBudget _budget = AbookLinkTestSite.Budget();
     private readonly Indexer _indexer = new IndexerBuilder()
         .WithId(7)
         .WithName("abook.link")
@@ -82,7 +82,8 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
         var results = await CreateProvider(site).SearchAsync(_indexer, "Jim Ross");
 
         Assert.Equal(12, results.Count);
-        Assert.Equal(6, site.Requests.Count);
+        // Asked to slow down on the first page, it does not open the second.
+        Assert.Equal(2, site.Requests.Count);
         Assert.All(results, result => Assert.True(string.IsNullOrEmpty(result.Quality)));
     }
 
@@ -99,35 +100,26 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     }
 
     [Fact]
-    public void Pause_AnOutageDoesNotShortenTheUnlockLimit()
+    public async Task SearchAsync_ExpiredKey_TurnsTheIndexerOff()
     {
-        _pause.UnlockLimitReached(TimeSpan.FromHours(3), "The limit is reached");
-
-        _pause.FilesCannotBeFound();
-
-        Assert.Equal("The limit is reached", _pause.Reason);
-    }
-
-    [Fact]
-    public async Task SearchAsync_ExpiredKey_IsShownOnTheIndexer()
-    {
-        _indexers.Setup(repository => repository.GetByIdAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync(_indexer);
+        _indexers.Setup(repository => repository.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([_indexer]);
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Error(HttpStatusCode.Unauthorized, "invalid_key"));
 
         var problem = await Assert.ThrowsAsync<IndexerProblemException>(() =>
             CreateProvider(site).SearchAsync(_indexer, "Jim Ross"));
 
         Assert.Contains("expired", problem.Message, StringComparison.Ordinal);
+        Assert.False(_indexer.IsEnabled);
         Assert.False(_indexer.LastTestSuccessful);
         Assert.Contains("expired", _indexer.LastTestError, StringComparison.Ordinal);
         _indexers.Verify(repository => repository.UpdateAsync(_indexer, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task SearchAsync_NoUnlocksLeft_AsksNothing()
+    public async Task SearchAsync_WhilePaused_AsksNothing()
     {
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json("""{"items":[]}"""));
-        _pause.UnlockLimitReached(TimeSpan.FromHours(3), "The limit is reached");
+        _budget.FilesCannotBeFound("The limit is reached");
 
         var problem = await Assert.ThrowsAsync<IndexerProblemException>(() =>
             CreateProvider(site).SearchAsync(_indexer, "Jim Ross"));
@@ -143,7 +135,7 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     {
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json(answer));
 
-        var problem = await new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)).FindProblemAsync(AbookLinkTestSite.Key);
+        var problem = await site.Client().FindProblemAsync(AbookLinkTestSite.Key);
 
         Assert.Equal("GET https://abook.link/api/abook/v1/capabilities", Assert.Single(site.Requests));
         if (expected == null)
@@ -161,11 +153,13 @@ public sealed class AbookLinkSearchProviderTests : BaseTests
     {
         var site = new AbookLinkTestSite(_ => AbookLinkTestSite.Json("{}"));
 
-        Assert.NotNull(await new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)).FindProblemAsync(" "));
-        Assert.NotNull(await new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)).FindProblemAsync("two words"));
+        Assert.NotNull(await site.Client().FindProblemAsync(" "));
+        Assert.NotNull(await site.Client().FindProblemAsync("two words"));
         Assert.Empty(site.Requests);
     }
 
-    private AbookLinkSearchProvider CreateProvider(AbookLinkTestSite site) =>
-        new(new AbookLinkClient(site.Clients, new AbookLinkPace(TimeProvider.System)), _pause, _indexers.Object, NullLogger<AbookLinkSearchProvider>.Instance);
+    private AbookLinkSearchProvider CreateProvider(AbookLinkTestSite site) => new(
+        new AbookLinkCatalogue(site.Client(_budget, _indexers.Object), NullLogger<AbookLinkCatalogue>.Instance),
+        _budget,
+        NullLogger<AbookLinkSearchProvider>.Instance);
 }

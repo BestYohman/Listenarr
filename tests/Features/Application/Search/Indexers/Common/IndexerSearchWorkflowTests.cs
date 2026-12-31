@@ -94,6 +94,18 @@ namespace Listenarr.Tests.Features.Application.Search.Indexers.Common
             Assert.Empty(await workflow.SearchIndexersAsync("some query"));
         }
 
+        [Fact]
+        public async Task SearchIndexersAsync_AutomaticSearch_LeavesAbookLinkToItsOwnSchedule()
+        {
+            var indexer = new IndexerBuilder().WithName("abook.link").WithImplementation("AbookLink").Build();
+            var workflow = CreateWorkflow(
+                new[] { indexer },
+                [new FakeSearchProvider("AbookLink", () => [new IndexerSearchResult { Id = "1", Title = "A book" }])]);
+
+            Assert.Empty(await workflow.SearchIndexersAsync("some query", isAutomaticSearch: true));
+            Assert.Single(await workflow.SearchIndexersAsync("some query"));
+        }
+
         private sealed class FakeSearchProvider : IIndexerSearchProvider
         {
             private readonly Func<List<IndexerSearchResult>> _behavior;

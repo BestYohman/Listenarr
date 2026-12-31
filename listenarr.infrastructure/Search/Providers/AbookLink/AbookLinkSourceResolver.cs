@@ -4,12 +4,14 @@ using Microsoft.Extensions.Logging;
 namespace Listenarr.Infrastructure.Search.Providers.AbookLink;
 
 /// <summary>
-/// Gets the download of a chosen abook.link release: unlocks it, looks its search string up on the public
+/// Gets the download of a chosen abook.link release: unlocks it, looks its search string up on the
 /// Usenet search sites, and puts the password into the NZB, where SABnzbd and NZBGet both look for it.
 /// </summary>
 public sealed class AbookLinkSourceResolver(
     AbookLinkClient client,
-    AbookLinkPause pause,
+    AbookLinkBudget budget,
+    AbookLinkSwitch power,
+    AbookLinkNotFoundList notFound,
     IUsenetPostFinder finder,
     IIndexerRepository indexers,
     ILogger<AbookLinkSourceResolver> logger) : IDownloadSourceResolver
@@ -37,17 +39,19 @@ public sealed class AbookLinkSourceResolver(
             throw new DownloadSourceException("This release no longer belongs to an abook.link indexer.");
         }
 
-        if (pause.Reason is { } reason)
+        if (!indexer.IsEnabled)
         {
-            // An unlock is used up and thanks someone, so not for a book that cannot be downloaded now.
+            throw new DownloadSourceException("abook.link is turned off in Listenarr.");
+        }
+
+        // An unlock is used up and thanks someone, so not for a book that cannot be downloaded now.
+        if (finder.ReasonToWait is { } reason)
+        {
             throw new DownloadSourceException(reason);
         }
 
         var unlocked = await UnlockAsync(indexer, id, cancellationToken);
-        var nzb = await FindFilesAsync(unlocked.SearchString!.Trim(), candidate.Size, cancellationToken)
-            ?? throw new ReleaseUnavailableException(
-                "The files of this release were not found on NZBIndex or Binsearch, or are no longer complete. "
-                + "Listenarr leaves it out of later searches for this book.");
+        var nzb = await FindFilesAsync(unlocked, id, candidate, cancellationToken);
         logger.LogInformation("Found the files of abook.link release {Release}", id);
         return new PreparedUsenetSubmission(
             candidate.Title,
@@ -62,21 +66,62 @@ public sealed class AbookLinkSourceResolver(
             ToFileName(candidate.Title));
     }
 
-    private async Task<NzbDocument?> FindFilesAsync(string searchString, long size, CancellationToken cancellationToken)
+    private async Task<NzbDocument> FindFilesAsync(
+        AbookLinkUnlock unlocked,
+        long id,
+        TrustedDownloadCandidate candidate,
+        CancellationToken cancellationToken)
     {
-        try
+        var outcome = await finder.FindAsync(unlocked.SearchString!, candidate.Size, cancellationToken);
+        if (outcome.Nzb is { } nzb)
         {
-            return await finder.FindAsync(searchString, size, cancellationToken);
+            budget.FilesLookedFor(found: true);
+            notFound.Remove(id);
+            return nzb;
         }
-        catch (DownloadSourceException)
+
+        notFound.Add(new AbookLinkNotFound(
+            id,
+            candidate.Title,
+            DateTimeOffset.UtcNow,
+            unlocked.SearchString!,
+            outcome.SearchedFor,
+            unlocked.Password,
+            outcome.Report));
+        if (outcome.Unanswered is { } sites)
         {
-            pause.FilesCannotBeFound();
-            throw;
+            var reason = $"The release was unlocked, but {sites} could not be searched for its files. Try again later.";
+            budget.FilesCannotBeFound(reason);
+            throw new DownloadSourceException(reason);
+        }
+
+        await CountMissAsync();
+        throw new ReleaseUnavailableException(
+            "The files of this release were not found, or are no longer complete. "
+            + $"{outcome.Report} Listenarr leaves it out of later searches for this book.");
+    }
+
+    private async Task CountMissAsync()
+    {
+        if (budget.FilesLookedFor(found: false) is { } reason)
+        {
+            await power.TurnOffAsync(reason);
         }
     }
 
     private async Task<AbookLinkUnlock> UnlockAsync(Indexer indexer, long id, CancellationToken cancellationToken)
     {
+        // Unlocked before, when its files were not found.
+        if (notFound.Items.FirstOrDefault(item => item.Id == id) is { } known)
+        {
+            return new AbookLinkUnlock(known.SearchString, known.Password);
+        }
+
+        if (budget.Reason is { } reason)
+        {
+            throw new DownloadSourceException(reason);
+        }
+
         try
         {
             var unlocked = await client.UnlockAsync(indexer.ApiKey, id, cancellationToken);
@@ -86,14 +131,13 @@ public sealed class AbookLinkSourceResolver(
         }
         catch (AbookLinkException exception)
         {
-            if (exception.Problem == AbookLinkProblem.UnlockLimit)
+            if (exception.Problem != AbookLinkProblem.ReleaseGone)
             {
-                pause.UnlockLimitReached(exception.RetryAfter, exception.Message);
+                throw new DownloadSourceException(exception.Message, exception);
             }
 
-            throw exception.Problem == AbookLinkProblem.ReleaseGone
-                ? new ReleaseUnavailableException(exception.Message)
-                : new DownloadSourceException(exception.Message, exception);
+            await CountMissAsync();
+            throw new ReleaseUnavailableException(exception.Message);
         }
     }
 

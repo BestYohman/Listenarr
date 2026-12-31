@@ -9,6 +9,7 @@
  */
 using System.Net;
 using Listenarr.Infrastructure.Search.Providers.AbookLink;
+using Listenarr.Infrastructure.Search.Providers.NzbKing;
 using Listenarr.Infrastructure.SystemDiagnostics.Updates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +47,22 @@ internal static class PlatformRegistrationExtensions
                 })
                 .ConfigurePrimaryHttpMessageHandler(CreateExternalHandler);
         }
+
+        // Keeps its own session, and must not follow a redirect with the key or the session to another site.
+        services.AddHttpClient(NzbKingClient.HttpClientName)
+            .ConfigureHttpClient(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(60);
+                client.MaxResponseContentBufferSize = 100 * 1024 * 1024;
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Listenarr/1.0");
+            })
+            .ConfigurePrimaryHttpMessageHandler(() =>
+            {
+                var handler = CreateExternalHandler();
+                handler.AllowAutoRedirect = false;
+                handler.UseCookies = false;
+                return handler;
+            });
 
         // A build is a large download, so each request sets a limit of its own.
         services.AddHttpClient(ForkReleaseSource.HttpClientName)

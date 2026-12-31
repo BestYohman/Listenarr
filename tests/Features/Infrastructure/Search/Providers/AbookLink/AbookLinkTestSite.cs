@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using Listenarr.Infrastructure.Search.Providers.AbookLink;
+using Listenarr.Infrastructure.Search.Providers.NzbKing;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Listenarr.Tests.Features.Infrastructure.Search.Providers.AbookLink;
 
@@ -12,6 +14,33 @@ internal sealed class AbookLinkTestSite(Func<string, HttpResponseMessage> respon
     public List<string> Requests { get; } = [];
     public List<string?> Keys { get; } = [];
 
+    public List<HttpRequestMessage> Sent { get; } = [];
+
+    /// <summary>Settings and counts that are only kept in memory.</summary>
+    public static AbookLinkBudget Budget(TimeProvider? clock = null) =>
+        new(clock ?? TimeProvider.System, null, NullLogger<AbookLinkBudget>.Instance);
+
+    public static AbookLinkNotFoundList NotFound() =>
+        new(TimeProvider.System, Mock.Of<ISecretProtector>(), null, NullLogger<AbookLinkNotFoundList>.Instance);
+
+    public NzbKingClient NzbKing(TimeProvider? clock = null) => new(
+        Clients,
+        new NzbKingStore(Mock.Of<ISecretProtector>(), null, NullLogger<NzbKingStore>.Instance),
+        clock ?? TimeProvider.System,
+        NullLogger<NzbKingClient>.Instance);
+
+    public AbookLinkClient Client(AbookLinkBudget? budget = null, IIndexerRepository? indexers = null) => new(
+        Clients,
+        budget ?? Budget(),
+        new AbookLinkSwitch(indexers ?? NoIndexers(), NullLogger<AbookLinkSwitch>.Instance));
+
+    public static IIndexerRepository NoIndexers()
+    {
+        var indexers = new Mock<IIndexerRepository>();
+        indexers.Setup(repository => repository.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        return indexers.Object;
+    }
+
     public IHttpClientFactory Clients
     {
         get
@@ -20,6 +49,8 @@ internal sealed class AbookLinkTestSite(Func<string, HttpResponseMessage> respon
             clients.Setup(factory => factory.CreateClient(AbookLinkClient.HttpClientName))
                 .Returns(() => new HttpClient(this, disposeHandler: false));
             clients.Setup(factory => factory.CreateClient(UsenetPostFinder.HttpClientName))
+                .Returns(() => new HttpClient(this, disposeHandler: false));
+            clients.Setup(factory => factory.CreateClient(NzbKingClient.HttpClientName))
                 .Returns(() => new HttpClient(this, disposeHandler: false));
             return clients.Object;
         }
@@ -53,6 +84,7 @@ internal sealed class AbookLinkTestSite(Func<string, HttpResponseMessage> respon
         lock (Requests)
         {
             Requests.Add($"{request.Method} {url}");
+            Sent.Add(request);
             Keys.Add(request.Headers.Authorization?.ToString());
         }
 

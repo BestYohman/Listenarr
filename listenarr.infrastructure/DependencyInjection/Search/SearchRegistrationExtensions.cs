@@ -22,12 +22,9 @@ internal static class SearchRegistrationExtensions
         services.AddScoped<IIndexerSearchProvider, TorznabNewznabSearchProvider>();
         services.AddScoped<IIndexerSearchProvider, MyAnonamouseSearchProvider>();
         services.AddScoped<IMyAnonamouseConnectionTester, MyAnonamouseConnectionTester>();
-        services.AddSingleton<AbookLinkPause>();
-        services.AddSingleton<AbookLinkPace>();
-        services.AddScoped<AbookLinkClient>();
+        services.AddAbookLink();
         services.AddScoped<IAbookLinkConnectionTester>(provider => provider.GetRequiredService<AbookLinkClient>());
         services.AddScoped<IIndexerSearchProvider, AbookLinkSearchProvider>();
-        services.AddScoped<IUsenetPostFinder, UsenetPostFinder>();
         services.AddScoped<IndexerAdditionalSettingsParser>();
         services.AddScoped<IndexerSearchWorkflow>();
         services.AddScoped<MetadataSourceCatalog>();

@@ -58,6 +58,10 @@ public class IndexerSearchWorkflow
     {
         var results = new List<IndexerSearchResult>();
         var indexers = await _indexerRepository.GetEnabledAsync(isAutomaticSearch);
+        if (isAutomaticSearch)
+        {
+            indexers = [.. indexers.Where(indexer => !IndexerSchedule.HasItsOwn(indexer))];
+        }
 
         _logger.LogInformation("Searching {Count} enabled indexers for query: {Query}", indexers.Count, query);
 

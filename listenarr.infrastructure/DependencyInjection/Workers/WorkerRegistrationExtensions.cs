@@ -63,6 +63,7 @@ internal static class WorkerRegistrationExtensions
             DownloadProcessingJobCleanupService>(services);
 
         AddHostedProcessor<WatchedFolderProcessor, IWatchedFolderProcessor, WatchedFolderService>(services);
+        AddHostedProcessor<AbookLinkLookupProcessor, IAbookLinkLookupProcessor, AbookLinkLookupService>(services);
         AddHostedProcessor<AutoImportProcessor, IAutoImportProcessor, AutoImportService>(services);
         AddHostedProcessor<ReplacedReleaseRecycler, IReplacedReleaseRecycler, ReplacedReleaseRecyclerService>(services);
 

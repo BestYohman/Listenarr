@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Listenarr.Infrastructure.Search.Providers.AbookLink;
 
-public enum AbookLinkProblem { KeyRefused, TooManyRequests, UnlockLimit, ReleaseGone, Unreachable }
+public enum AbookLinkProblem { KeyRefused, TooManyRequests, UnlockLimit, ReleaseGone, Unreachable, HeldBack }
 
 /// <summary>abook.link did not do what was asked. The message is meant for the user.</summary>
 public sealed class AbookLinkException(
@@ -19,7 +19,10 @@ public sealed class AbookLinkException(
 }
 
 /// <summary>The developer API of abook.link. The key only ever goes to that site.</summary>
-public sealed class AbookLinkClient(IHttpClientFactory clients, AbookLinkPace pace) : IAbookLinkConnectionTester
+public sealed class AbookLinkClient(
+    IHttpClientFactory clients,
+    AbookLinkBudget budget,
+    AbookLinkSwitch power) : IAbookLinkConnectionTester
 {
     public const string Implementation = "AbookLink";
     public const string HttpClientName = "abook-link";
@@ -35,22 +38,23 @@ public sealed class AbookLinkClient(IHttpClientFactory clients, AbookLinkPace pa
         // The site matches at most 120 characters, and every word has to be in the title.
         var query = words.Length <= 120 ? words : words[..(words.LastIndexOf(' ', 120) is > 0 and var end ? end : 120)];
         var page = await SendAsync<AbookLinkPage>(
-            HttpMethod.Get, $"/books?limit=50&q={Uri.EscapeDataString(query)}", key, cancellationToken);
+            AbookLinkRequest.Lookup, HttpMethod.Get, $"/books?limit=50&q={Uri.EscapeDataString(query)}", key, cancellationToken);
         return page.Items ?? [];
     }
 
     public Task<AbookLinkRelease> GetAsync(string? key, long id, CancellationToken cancellationToken) =>
-        SendAsync<AbookLinkRelease>(HttpMethod.Get, $"/books/{id}", key, cancellationToken);
+        SendAsync<AbookLinkRelease>(AbookLinkRequest.Lookup, HttpMethod.Get, $"/books/{id}", key, cancellationToken);
 
     /// <summary>Thanks the release in the user's name, which counts toward a daily limit.</summary>
     public Task<AbookLinkUnlock> UnlockAsync(string? key, long id, CancellationToken cancellationToken) =>
-        SendAsync<AbookLinkUnlock>(HttpMethod.Post, $"/books/{id}/unlock", key, cancellationToken);
+        SendAsync<AbookLinkUnlock>(AbookLinkRequest.Unlock, HttpMethod.Post, $"/books/{id}/unlock", key, cancellationToken);
 
     public async Task<string?> FindProblemAsync(string? apiKey, CancellationToken cancellationToken = default)
     {
         try
         {
-            var capabilities = await SendAsync<JsonElement>(HttpMethod.Get, "/capabilities", apiKey, cancellationToken);
+            var capabilities = await SendAsync<JsonElement>(
+                AbookLinkRequest.Check, HttpMethod.Get, "/capabilities", apiKey, cancellationToken);
             return capabilities.ValueKind == JsonValueKind.Object
                 && capabilities.TryGetProperty("scopes", out var scopes)
                 && scopes.ValueKind == JsonValueKind.Array
@@ -66,6 +70,7 @@ public sealed class AbookLinkClient(IHttpClientFactory clients, AbookLinkPace pa
     }
 
     private async Task<T> SendAsync<T>(
+        AbookLinkRequest kind,
         HttpMethod method,
         string path,
         string? key,
@@ -76,9 +81,32 @@ public sealed class AbookLinkClient(IHttpClientFactory clients, AbookLinkPace pa
             throw new AbookLinkException(AbookLinkProblem.KeyRefused, "Enter your abook.link API key.");
         }
 
+        budget.Take(kind);
         try
         {
-            await pace.WaitForTurnAsync(cancellationToken);
+            var answer = await SendOnceAsync<T>(method, path, key, cancellationToken);
+            budget.Answered();
+            return answer;
+        }
+        catch (AbookLinkException exception)
+        {
+            if (budget.Refused(exception, kind) is { } reason)
+            {
+                await power.TurnOffAsync(reason);
+            }
+
+            throw;
+        }
+    }
+
+    private async Task<T> SendOnceAsync<T>(
+        HttpMethod method,
+        string path,
+        string key,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
             using var client = clients.CreateClient(HttpClientName);
             using var request = new HttpRequestMessage(method, ApiUrl + path);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());
@@ -113,11 +141,11 @@ public sealed class AbookLinkClient(IHttpClientFactory clients, AbookLinkPace pa
         {
             (HttpStatusCode.TooManyRequests, "unlock_limit") => new(
                 AbookLinkProblem.UnlockLimit,
-                $"You have reached abook.link's daily limit for unlocking books. Try again {InWords(wait)}.",
+                $"You have reached abook.link's daily limit for unlocking books. Try again {AbookLinkBudget.InWords(wait)}.",
                 wait),
             (HttpStatusCode.TooManyRequests, _) => new(
                 AbookLinkProblem.TooManyRequests,
-                $"abook.link asks Listenarr to slow down. Try again {InWords(wait)}.",
+                $"abook.link asks Listenarr to slow down. Try again {AbookLinkBudget.InWords(wait)}.",
                 wait),
             (HttpStatusCode.Unauthorized, _) => new(
                 AbookLinkProblem.KeyRefused,
@@ -154,12 +182,4 @@ public sealed class AbookLinkClient(IHttpClientFactory clients, AbookLinkPace pa
             return null;
         }
     }
-
-    private static string InWords(TimeSpan? wait) => wait switch
-    {
-        null => "later",
-        { TotalMinutes: < 2 } => "in a minute",
-        { TotalHours: < 2 } => $"in {Math.Ceiling(wait.Value.TotalMinutes)} minutes",
-        _ => $"in {Math.Ceiling(wait.Value.TotalHours)} hours"
-    };
 }

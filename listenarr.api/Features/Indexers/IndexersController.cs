@@ -441,6 +441,13 @@ namespace Listenarr.Api.Features.Indexers
 
             indexer.IsEnabled = !indexer.IsEnabled;
             indexer.UpdatedAt = DateTime.UtcNow;
+            if (indexer.IsEnabled && IndexerSchedule.HasItsOwn(indexer) && indexer.LastTestSuccessful == false)
+            {
+                // It said why Listenarr turned it off, which is over now.
+                indexer.LastTestSuccessful = null;
+                indexer.LastTestError = null;
+            }
+
             await _indexerRepository.UpdateAsync(indexer);
 
             _logger.LogInformation("Toggled indexer '{Name}' to {State}",

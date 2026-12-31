@@ -74,15 +74,18 @@ public sealed partial class NzbDocument
     /// Whether this is the release that was looked for, and enough of it is left. The search sites also return
     /// posts that only share some words, and posts that are a small part of the whole.
     /// </summary>
-    public bool Holds(string searchString, long expectedSize)
+    public bool Holds(string searchString, long expectedSize) => FindProblem(searchString, expectedSize) == null;
+
+    /// <summary>Why these files are not the release that was looked for, or null when they are.</summary>
+    public string? FindProblem(string searchString, long expectedSize)
     {
         var wanted = Letters(searchString);
-        return Parts > 0
-            && HasContent
-            && wanted.Length > 0
-            && Subjects.Any(subject => Letters(subject).Contains(wanted, StringComparison.Ordinal))
-            && Parts >= ExpectedParts * EnoughParts
-            && Size >= expectedSize * EnoughOfSize;
+        return wanted.Length == 0 || !Subjects.Any(subject => Letters(subject).Contains(wanted, StringComparison.Ordinal))
+                ? "other files"
+            : Parts == 0 || !HasContent ? "no book files"
+            : Parts < ExpectedParts * EnoughParts ? $"only {100 * Parts / ExpectedParts}% of the parts are left"
+            : Size < expectedSize * EnoughOfSize ? $"{Size >> 20} MB, where {expectedSize >> 20} MB was expected"
+            : null;
     }
 
     public byte[] WithPassword(string password)
