@@ -109,8 +109,10 @@ public sealed class AbookLinkSchedule(TimeProvider clock)
 
     private static DateTimeOffset AfterMidnight(DateTimeOffset at, TimeZoneInfo zone)
     {
-        var sinceMidnight = TimeZoneInfo.ConvertTime(at, zone).TimeOfDay;
+        // A book can start a little late, so the last minutes before midnight are too near as well.
+        var latest = at + TooLate;
+        var sinceMidnight = TimeZoneInfo.ConvertTime(latest, zone).TimeOfDay;
         var quiet = AbookLinkPace.Between(ShortestQuiet, LongestQuiet);
-        return sinceMidnight < quiet ? at - sinceMidnight + quiet : at;
+        return sinceMidnight < quiet + TooLate ? latest - sinceMidnight + quiet : at;
     }
 }
