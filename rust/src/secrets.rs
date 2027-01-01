@@ -22,13 +22,14 @@ pub struct Secrets {
 /// What a secret is for. One made for something else cannot be read.
 #[derive(Clone, Copy)]
 pub enum Purpose {
-    ProwlarrKey,
+    /// The key of Prowlarr, and everything of abook.link and NZBKing.
+    Kept,
 }
 
 impl Purpose {
     fn name(self) -> &'static str {
         match self {
-            Self::ProwlarrKey => "Listenarr.ConfigurationService.ProwlarrImport",
+            Self::Kept => "Listenarr.ConfigurationService.ProwlarrImport",
         }
     }
 }

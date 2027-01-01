@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{add_card, card};
 use crate::{
-    Shared, abook,
+    Shared,
     error::{Error, Result},
     forms::{Fields, done, finish, problem},
     indexers::{self, Indexer, KINDS},
@@ -37,7 +37,7 @@ pub async fn list(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
             @for (name, label, _) in KINDS { (add_card(&format!("{PAGE}/0?kind={name}"), &format!("Add {label}"))) }
         }
         (prowlarr(&app).await?)
-        @if all.iter().any(|indexer| indexer.is("AbookLink")) { (abook::settings_section(&app).await?) }
+        @if all.iter().any(|indexer| indexer.is("AbookLink")) { (super::abook::section(&app)) }
     };
     Ok(layout::page(&frame, PAGE, "Indexers", &html! {}, &body))
 }

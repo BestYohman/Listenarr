@@ -1,6 +1,13 @@
 //! The programs that download: which ones there are, and how to reach them.
 
+mod deluge;
+mod nzbget;
+mod qbittorrent;
+mod sabnzbd;
+mod transmission;
 pub mod work;
+
+pub use sabnzbd::is_named_after;
 
 use axum::{
     Json,

@@ -57,6 +57,11 @@ pub fn count(number: usize, one: &str, many: &str) -> String {
     format!("{number} {}", if number == 1 { one } else { many })
 }
 
+/// `&amp;` and the like as the signs they stand for.
+pub fn decode(text: &str) -> String {
+    html_escape::decode_html_entities(text).into_owned()
+}
+
 /// The descriptions come from Audible with its own markup. Only the words are kept.
 pub fn paragraphs(html: &str) -> Vec<String> {
     static BREAK: LazyLock<Regex> =
@@ -65,15 +70,7 @@ pub fn paragraphs(html: &str) -> Vec<String> {
     BREAK
         .split(html)
         .map(|part| {
-            TAG.replace_all(part, "")
-                .replace("&nbsp;", " ")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&")
-                .trim()
-                .to_owned()
+            decode(&TAG.replace_all(part, "")).replace('\u{A0}', " ").trim().to_owned()
         })
         .filter(|part| !part.is_empty())
         .collect()

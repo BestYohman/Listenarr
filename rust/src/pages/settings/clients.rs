@@ -119,7 +119,7 @@ pub async fn save(State(app): State<Shared>, frame: Frame, Path(id): Path<String
     }
     if fields.get("do") == Some("test") {
         let result = match client.clone().complete(&app.db).await {
-            Ok(complete) => crate::clients::work::test(&app, &complete).await,
+            Ok(complete) => crate::clients::work::test(&complete).await,
             Err(error) => Err(error),
         };
         let told = result.map_or_else(|error| (false, error.message().to_owned()), |text| (true, text));

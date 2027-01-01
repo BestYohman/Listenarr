@@ -33,6 +33,15 @@ fn profile(row: &SqliteRow) -> Profile {
         upgrades: get(row, "UpgradeAllowed"),
         cutoff: get(row, "CutoffQuality"),
         formats: list(get(row, "PreferredFormats")).unwrap_or_default(),
+        minimum_size: get(row, "MinimumSize"),
+        maximum_size: get(row, "MaximumSize"),
+        preferred_words: list(get(row, "PreferredWords")).unwrap_or_default(),
+        forbidden_words: list(get(row, "MustNotContain")).unwrap_or_default(),
+        required_words: list(get(row, "MustContain")).unwrap_or_default(),
+        languages: list(get(row, "PreferredLanguages")).unwrap_or_default(),
+        minimum_seeders: get(row, "MinimumSeeders"),
+        minimum_score: get(row, "MinimumScore"),
+        maximum_age: get(row, "MaximumAge"),
     }
 }
 

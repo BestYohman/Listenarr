@@ -9,6 +9,7 @@ mod config;
 mod dates;
 mod db;
 mod discord;
+mod downloads;
 mod disk;
 mod edit;
 mod error;
@@ -19,6 +20,7 @@ mod history;
 mod http;
 mod icons;
 mod images;
+mod import;
 mod indexers;
 mod json;
 mod library;
@@ -60,12 +62,27 @@ pub struct App {
     /// Only one thing at a time changes the files of the library.
     pub files_turn: tokio::sync::Mutex<()>,
     pub discord: discord::Bot,
+    pub abook: abook::Abook,
+    pub rests: search::Rests,
+    pub shown: search::Shown,
+    pub monitor: downloads::monitor::Monitor,
+    pub direct: downloads::direct::Running,
+    /// Rings when a download has finished, so that the import does not wait for its turn.
+    pub imports: tokio::sync::Notify,
+    pub cleanups: tokio::sync::Notify,
     news: tokio::sync::broadcast::Sender<()>,
 }
 
 impl App {
     pub fn new(config: Config, db: sqlx::SqlitePool, look: bool) -> Self {
         Self {
+            abook: abook::Abook::new(&config),
+            rests: search::Rests::default(),
+            shown: search::Shown::default(),
+            monitor: downloads::monitor::Monitor::default(),
+            direct: downloads::direct::Running::default(),
+            imports: tokio::sync::Notify::new(),
+            cleanups: tokio::sync::Notify::new(),
             config,
             db,
             attempts: auth::Attempts::default(),

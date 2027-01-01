@@ -1,5 +1,6 @@
 //! The settings.
 
+pub mod abook;
 pub mod clients;
 pub mod discord;
 pub mod folders;

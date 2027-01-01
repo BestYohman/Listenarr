@@ -11,7 +11,7 @@ mod titles;
 
 pub use release::is_technical;
 pub use text::{canonical, is_name, same_person};
-pub use titles::{query, query_title_only};
+pub use titles::{clean_query, query, query_title_only};
 
 use series::Series;
 

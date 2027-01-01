@@ -461,13 +461,13 @@ fn reads_secrets_of_the_c_sharp_version() {
     use crate::secrets::{Purpose, Secrets};
     let secrets = Secrets::new(Path::new(RECORDED).join("secret").join("keys"));
     let hidden = std::fs::read_to_string(Path::new(RECORDED).join("secret").join("hidden.txt")).unwrap();
-    assert_eq!(secrets.show(&hidden, Purpose::ProwlarrKey).unwrap(), "a made-up key");
-    let own = secrets.hide("another", Purpose::ProwlarrKey).unwrap();
-    assert_eq!(secrets.show(&own, Purpose::ProwlarrKey).unwrap(), "another");
+    assert_eq!(secrets.show(&hidden, Purpose::Kept).unwrap(), "a made-up key");
+    let own = secrets.hide("another", Purpose::Kept).unwrap();
+    assert_eq!(secrets.show(&own, Purpose::Kept).unwrap(), "another");
     let mut broken = own.into_bytes();
     let last = broken.len() - 5;
     broken[last] = if broken[last] == b'A' { b'B' } else { b'A' };
-    assert!(secrets.show(&String::from_utf8(broken).unwrap(), Purpose::ProwlarrKey).is_err());
+    assert!(secrets.show(&String::from_utf8(broken).unwrap(), Purpose::Kept).is_err());
 }
 
 #[tokio::test]

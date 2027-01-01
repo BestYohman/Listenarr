@@ -45,6 +45,17 @@ pub struct Profile {
     pub upgrades: bool,
     pub cutoff: Option<String>,
     pub formats: Vec<String>,
+    /// In MB. Nothing is 0.
+    pub minimum_size: i64,
+    pub maximum_size: i64,
+    pub preferred_words: Vec<String>,
+    pub forbidden_words: Vec<String>,
+    pub required_words: Vec<String>,
+    pub languages: Vec<String>,
+    pub minimum_seeders: i64,
+    pub minimum_score: i64,
+    /// In days.
+    pub maximum_age: i64,
 }
 
 /// What is known about one file.
@@ -240,15 +251,12 @@ fn reaches(file: i64, step: i64) -> bool {
 
 /// The highest step that a file reaches, if that step is ticked.
 pub fn step_of<'a>(file: &Audio, profile: &'a Profile) -> Option<&'a Step> {
-    let named = || {
-        profile
-            .steps
-            .iter()
-            .filter(|step| !step.quality.trim().is_empty())
-    };
-    if !named().any(|step| step.allowed) {
-        return None;
-    }
+    reached(file, profile).map(|rung| rung.step).filter(|step| step.allowed)
+}
+
+/// The highest step that a file reaches, ticked or not.
+fn reached<'a>(file: &Audio, profile: &'a Profile) -> Option<Rung<'a>> {
+    let named = || profile.steps.iter().filter(|step| !step.quality.trim().is_empty());
     let codecs = codecs_of(file);
     let is_lossless = codecs.iter().any(|codec| LOSSLESS.contains(codec));
     let (own, other): (Vec<_>, Vec<_>) = named()
@@ -295,7 +303,127 @@ pub fn step_of<'a>(file: &Audio, profile: &'a Profile) -> Option<&'a Step> {
     } else {
         variable().or_else(worst)
     };
-    step.filter(|step| step.allowed)
+    step.map(Rung::of)
+}
+
+/// How much better a codec sounds than MP3 at the same bitrate.
+fn efficiency(codec: Option<&str>) -> f64 {
+    match codec {
+        Some("AAC") => 1.3,
+        Some("OPUS") => 1.6,
+        Some("OGG Vorbis") => 1.15,
+        _ => 1.0,
+    }
+}
+
+/// How good a copy is, to compare it with another.
+#[derive(Clone, Copy, Debug)]
+pub struct Rank<'a> {
+    pub step: Option<&'a Step>,
+    /// What an MP3 that sounds the same would have. Without end when nothing is lost.
+    pub kbps: Option<f64>,
+    pub is_lossless: bool,
+    /// Worse than the lowest step of its codec.
+    pub is_below: bool,
+}
+
+impl Rank<'_> {
+    /// Lower is better.
+    pub fn order(&self) -> i64 {
+        match self.step {
+            Some(step) if !self.is_below => step.priority,
+            _ => i64::MAX,
+        }
+    }
+}
+
+#[allow(clippy::cast_precision_loss)]
+pub fn rank<'a>(file: &Audio, profile: &'a Profile) -> Rank<'a> {
+    let codecs = codecs_of(file);
+    let is_lossless = codecs.iter().any(|codec| LOSSLESS.contains(codec));
+    let kbps = kbps_of(file);
+    let named = file.codec.as_deref().filter(|codec| !codec.trim().is_empty()).map(codec_name);
+    let known = named.as_deref().filter(|codec| ["AAC", "MP3", "OPUS", "OGG Vorbis"].contains(codec));
+    let codec = known.or_else(|| ["OPUS", "AAC", "OGG Vorbis"].into_iter().find(|codec| codecs.contains(codec)));
+    let sound = if is_lossless { Some(f64::INFINITY) } else { kbps.map(|kbps| kbps as f64 * efficiency(codec)) };
+    let rung = reached(file, profile);
+    let is_below = !is_lossless
+        && matches!((kbps, rung.as_ref().and_then(|rung| rung.kbps)), (Some(kbps), Some(step)) if !reaches(kbps, step));
+    Rank { step: rung.map(|rung| rung.step), kbps: sound, is_lossless, is_below }
+}
+
+/// The same for the name of a step.
+#[allow(clippy::cast_precision_loss)]
+pub fn rank_of_label<'a>(label: &str, profile: &'a Profile) -> Rank<'a> {
+    let step = profile.steps.iter().find(|step| step.quality.to_lowercase() == label.to_lowercase());
+    let rung = step.map(Rung::of);
+    let kbps = rung.as_ref().map(|rung| {
+        if rung.is_lossless { f64::INFINITY } else { rung.kbps.unwrap_or(200) as f64 * efficiency(rung.codec.as_deref()) }
+    });
+    Rank { step, kbps, is_lossless: rung.is_some_and(|rung| rung.is_lossless), is_below: false }
+}
+
+/// Hardly anybody hears a difference of 5%.
+pub fn sounds_as_good(new: Option<f64>, old: Option<f64>) -> bool {
+    matches!((new, old), (Some(new), Some(old)) if new.is_infinite() || !old.is_infinite() && new >= old * 0.95)
+}
+
+/// The rank of most of a book. A short intro in another quality does not decide for the whole book.
+pub fn typical<'a>(files: &[(Rank<'a>, f64)], worst: bool) -> Option<Rank<'a>> {
+    let mut sorted: Vec<&(Rank, f64)> = files.iter().collect();
+    sorted.sort_by_key(|(rank, _)| if worst { -i128::from(rank.order()) } else { i128::from(rank.order()) });
+    let mut odd = files.iter().map(|(_, seconds)| seconds).sum::<f64>() * 0.02;
+    sorted
+        .into_iter()
+        .find(|(_, seconds)| {
+            odd -= seconds;
+            odd <= 0.0
+        })
+        .map(|(rank, _)| *rank)
+}
+
+/// What a whole book sounds like. A copy that is there counts as without loss when half of it is.
+pub fn average(files: &[(Rank, f64)], owned: bool) -> Option<f64> {
+    if files.iter().any(|(rank, _)| rank.kbps.is_none()) {
+        return None;
+    }
+    let lossy = || files.iter().filter(|(rank, _)| !rank.is_lossless);
+    let seconds: f64 = lossy().map(|(_, seconds)| seconds).sum();
+    let all: f64 = files.iter().map(|(_, seconds)| seconds).sum();
+    if lossy().next().is_none() || owned && seconds < all / 2.0 {
+        return Some(f64::INFINITY);
+    }
+    Some(lossy().map(|(rank, seconds)| rank.kbps.unwrap_or_default() * seconds).sum::<f64>() / seconds)
+}
+
+impl Profile {
+    /// Whether this quality may not be taken. A name that no step knows is judged by its codec.
+    pub fn refuses(&self, label: &str) -> bool {
+        let label = label.trim().to_lowercase();
+        let named = || self.steps.iter().filter(|step| !step.quality.trim().is_empty());
+        if label.is_empty() || named().next().is_none() {
+            return false;
+        }
+        let same = |name: &str| {
+            let name = name.trim().to_lowercase();
+            !name.is_empty() && (label.contains(&name) || name.contains(&label))
+        };
+        let refused = |steps: Vec<&Step>| !steps.iter().any(|step| step.allowed);
+        let by_name: Vec<&Step> = named().filter(|step| same(&step.quality)).collect();
+        if !by_name.is_empty() {
+            return refused(by_name);
+        }
+        let by_codec: Vec<&Step> = read_label(&label).0.map_or_else(Vec::new, |codec| {
+            named().filter(|step| Rung::of(step).codec.is_some_and(|own| own.eq_ignore_ascii_case(codec))).collect()
+        });
+        if by_codec.is_empty() { !self.formats.iter().any(|format| same(format)) } else { refused(by_codec) }
+    }
+
+    /// Whether the first is a step higher than the second.
+    pub fn is_better(&self, new: Option<&str>, old: Option<&str>) -> bool {
+        let step = |label: Option<&str>| ticked(self, label?.trim()).map(|step| step.priority);
+        step(new).is_some_and(|new| step(old).is_none_or(|old| new < old))
+    }
 }
 
 fn ticked<'a>(profile: &'a Profile, label: &str) -> Option<&'a Step> {
@@ -320,7 +448,7 @@ impl Profile {
         })
     }
 
-    fn is_label_enough(&self, label: &str) -> bool {
+    pub fn is_label_enough(&self, label: &str) -> bool {
         self.goal().is_none_or(|goal| {
             ticked(self, goal).is_some_and(|goal| {
                 ticked(self, label).is_some_and(|step| step.priority <= goal.priority)

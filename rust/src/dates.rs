@@ -29,6 +29,41 @@ pub fn from_now(time: Duration) -> String {
     stored(OffsetDateTime::now_utc() + time)
 }
 
+/// A point in time in the JSON files that both versions read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Moment(pub OffsetDateTime);
+
+impl Moment {
+    pub fn now() -> Self {
+        Self(OffsetDateTime::now_utc())
+    }
+
+    pub fn is_within(self, time: Duration, now: Self) -> bool {
+        now.0 - self.0 < time
+    }
+}
+
+impl std::ops::Add<Duration> for Moment {
+    type Output = Self;
+
+    fn add(self, time: Duration) -> Self {
+        Self(self.0 + time)
+    }
+}
+
+impl serde::Serialize for Moment {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0.format(&time::format_description::well_known::Rfc3339).unwrap_or_default())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Moment {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = <std::borrow::Cow<str> as serde::Deserialize>::deserialize(deserializer)?;
+        read(&text).map(Self).ok_or_else(|| serde::de::Error::custom("not a date"))
+    }
+}
+
 /// Reads a stored date, or one from an answer with a `T`, and a `Z` or an offset.
 pub fn read(text: &str) -> Option<OffsetDateTime> {
     let text = text.trim();

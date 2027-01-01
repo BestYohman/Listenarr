@@ -85,6 +85,10 @@ pub fn normal(language: &str) -> Option<String> {
     Some(from_code(language).or_else(|| from_code(first)).map_or_else(|| language.to_lowercase(), str::to_lowercase))
 }
 
+pub fn is_same(one: &str, other: &str) -> bool {
+    one.trim().eq_ignore_ascii_case(other.trim()) || normal(one).is_some_and(|one| normal(other) == Some(one))
+}
+
 pub fn several(languages: &str) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     for language in languages.split([';', ',', '/', '|', '+']).filter_map(normal) {
