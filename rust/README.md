@@ -10,6 +10,7 @@ Put `listenarr.exe` into the folder of the C# version, next to `config`, and sta
 ```
 listenarr --data "D:\Listenarr"    the folder that holds config, when it is another one
 listenarr --port 4600              another port
+listenarr --new                    starts with an empty library, for who had no Listenarr before
 listenarr --look                   changes nothing, and runs on port 4546 beside the C# version
 ```
 
@@ -28,6 +29,7 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 
 - `src/pages` makes the pages, and the other files in `src` do the work and answer the API.
 - `assets` goes into the program. `tools/icons.py` writes `src/icons.rs`.
+- `tools/schema.py` writes `src/schema.sql`, the tables of a new library.
 - `reference` records what the C# version answers for a made-up library (`seed.py`). GitHub runs it after a change in
   that folder, and `src/tests/mod.rs` compares. `src/tests/world.rs` is the pretend world for the other tests.
 - A commit with `[release]` in its message becomes a release named `rust-<build>`, once every test has passed.

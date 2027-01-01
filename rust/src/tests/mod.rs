@@ -58,7 +58,10 @@ impl Home {
 
 impl Drop for Home {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        // The check in reference/back.sh goes on with them.
+        if std::env::var_os("LISTENARR_KEEP").is_none() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 }
 
@@ -667,4 +670,45 @@ async fn shows_a_cover() {
     assert_eq!(headers[header::CONTENT_TYPE], "image/svg+xml");
     let (status, _) = open(&router, "/api/v1/images/..%2F..%2Fconfig").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn starts_with_a_new_library() {
+    let root = std::env::temp_dir().join(format!("listenarr-new-{:x}", rand::random::<u64>()));
+    let options = |words: &[&str]| {
+        let mut all = vec!["--data".to_owned(), root.to_string_lossy().into_owned()];
+        all.extend(words.iter().map(|word| (*word).to_owned()));
+        crate::config::Options::from_args(all.into_iter()).unwrap()
+    };
+    assert!(Config::load(&options(&[])).is_err());
+    crate::fresh::start(&options(&["--new"])).await.unwrap();
+    // Never over one that is there.
+    assert!(crate::fresh::start(&options(&["--new"])).await.is_err());
+    let config = Config::load(&options(&[])).unwrap();
+    assert!(config.api_key().is_some() && config.listen_on().is_loopback());
+    let db = db::open(&config.database()).await.unwrap();
+    crate::fresh::fill(&db).await.unwrap();
+    let app = Arc::new(App::new(config, db, false));
+    let router = routes::router(app.clone());
+    for address in [
+        "/audiobooks",
+        "/wanted",
+        "/history",
+        "/activity",
+        "/add-new",
+        "/calendar",
+        "/system",
+        "/library-import",
+        "/settings/folders",
+        "/settings/general",
+        "/settings/abook",
+        "/api/v1/configuration/settings",
+    ] {
+        let (status, body) = open(&router, address).await;
+        assert_eq!(status, StatusCode::OK, "{address}: {body}");
+    }
+    let (_, profiles) = open(&router, "/api/v1/qualityprofile").await;
+    assert!(profiles.contains("\"isDefault\":true"), "{profiles}");
+    app.db.close().await;
+    let _ = std::fs::remove_dir_all(&root);
 }

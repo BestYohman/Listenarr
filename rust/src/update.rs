@@ -345,7 +345,10 @@ async fn change_over(app: &Shared, program: &Path, build: u32) -> Result<()> {
         to: build.to_string(),
         state: "swapped".to_owned(),
         program: program.to_path_buf(),
-        arguments: std::env::args().skip(1).collect(),
+        arguments: std::env::args()
+            .skip(1)
+            .filter(|word| word != "--new")
+            .collect(),
         folder: std::env::current_dir()?,
         database: app.config.database(),
         is_hidden: has_hidden_window(),

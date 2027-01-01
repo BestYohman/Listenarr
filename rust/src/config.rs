@@ -24,6 +24,8 @@ pub struct Options {
     pub port: u16,
     /// Show everything and change nothing, next to a version that does the work.
     pub look: bool,
+    /// Start with an empty library.
+    pub new: bool,
 }
 
 impl Options {
@@ -31,6 +33,7 @@ impl Options {
         let mut root = std::env::var_os("LISTENARR_CONTENT_ROOT").map(PathBuf::from);
         let mut port = None;
         let mut look = false;
+        let mut new = false;
         while let Some(argument) = args.next() {
             let mut value = || {
                 args.next()
@@ -40,8 +43,9 @@ impl Options {
                 "--data" => root = Some(value()?.into()),
                 "--port" => port = Some(value()?.parse().context("--port needs a number")?),
                 "--look" => look = true,
+                "--new" => new = true,
                 _ => bail!(
-                    "Unknown option {argument}. Use --data <folder>, --port <number> and --look."
+                    "Unknown option {argument}. Use --data <folder>, --port <number>, --look and --new."
                 ),
             }
         }
@@ -53,7 +57,12 @@ impl Options {
                 .to_path_buf(),
         };
         let port = port.unwrap_or(if look { LOOK_PORT } else { PORT });
-        Ok(Self { root, port, look })
+        Ok(Self {
+            root,
+            port,
+            look,
+            new,
+        })
     }
 }
 
@@ -83,7 +92,7 @@ fn is_yes(value: Option<&Value>) -> bool {
     }
 }
 
-fn new_key() -> String {
+pub fn new_key() -> String {
     use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
     STANDARD_NO_PAD.encode(rand::random::<[u8; 32]>())
 }
@@ -102,7 +111,7 @@ impl Config {
         };
         if !path.exists() {
             bail!(
-                "There are no Listenarr settings at {}. Say where they are with --data <folder>.",
+                "There are no Listenarr settings at {}. Say where they are with --data <folder>, or start with a new library with --new.",
                 path.display()
             );
         }

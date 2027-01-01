@@ -106,10 +106,40 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  back:
+    name: Go back to the C# version
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-linux-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-linux-
+      - name: Build the C# version
+        run: dotnet publish listenarr.api/Listenarr.Api.csproj -c Release -o /tmp/app /p:SkipFrontendBuild=true > /tmp/build.log 2>&1 || { grep -E "error" /tmp/build.log | sort -u | head; exit 1; }
+      - name: Work on some libraries with the Rust version, and keep them
+        working-directory: rust
+        run: |
+          rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+          cargo build --locked
+          LISTENARR_KEEP=1 cargo test --locked flows
+      - name: Open them with the C# version
+        run: bash rust/reference/back.sh /tmp/app "$PWD/rust/target/debug/listenarr" $(ls -d /tmp/listenarr-test-*/library | xargs -n1 dirname)
+
   release:
     name: Publish the download
     # Installed copies fetch a release by themselves, so nothing is published that failed a test.
-    needs: windows
+    needs: [windows, back]
     if: ${{ contains(github.event.head_commit.message, '[release]') }}
     runs-on: ubuntu-latest
     permissions:

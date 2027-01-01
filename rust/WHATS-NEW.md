@@ -4,7 +4,7 @@ This is Listenarr in Rust: the same library, settings and sign-ins as before, in
 
 ## What is different
 
-- **One file.** No .NET, no FFmpeg and no folder full of files. The program is about 15 MB.
+- **One file.** No .NET, no FFmpeg and no folder full of files. The program is about 22 MB, and needs 12 to 50 MB of memory, where it was 200 to 350 before.
 - **Less memory and faster pages.** Pages come ready from the program, and only a few small scripts run in the browser.
 - **The same rules.** Releases are matched, compared and imported like before. abook.link and NZBKing have the same limits, and the counts go on where they were.
 - **Undone when it is cut off.** An import or a move that the power cuts off is put right at the next start.

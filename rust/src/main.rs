@@ -17,6 +17,7 @@ mod error;
 mod files;
 mod folders;
 mod forms;
+mod fresh;
 mod health;
 mod history;
 mod http;
@@ -144,12 +145,20 @@ async fn serve() -> anyhow::Result<()> {
         .with(logs::Keeper)
         .init();
     let options = config::Options::from_args(std::env::args().skip(1))?;
+    if options.new {
+        fresh::start(&options).await?;
+    }
     let config = Config::load(&options)?;
     if !options.look {
         logs::keep_in(config.in_config("logs"));
     }
     let address = SocketAddr::new(config.listen_on(), options.port);
     let db = db::open(&config.database()).await?;
+    if options.new
+        && let Err(error) = fresh::fill(&db).await
+    {
+        anyhow::bail!("The new library could not be filled: {}", error.message());
+    }
     let app = Arc::new(App::new(config, db, options.look));
     let listener = tokio::net::TcpListener::bind(address)
         .await
