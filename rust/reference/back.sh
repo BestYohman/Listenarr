@@ -27,7 +27,7 @@ for root in "$@"; do
   fi
   sleep 5
   python3 "$here/back.py" old http://127.0.0.1:4545 "$answers" || { echo "::error::The C# version cannot work with $root"; failed=1; }
-  grep -E -A7 'fail:|crit:|\[ERR|\[FTL' "$answers/start.log" | cut -c1-240 | head -40
+  cat "$answers/start.log" "$root"/config/logs/*.log 2> /dev/null | grep -E -A6 'Exception|fail:|\[ERR|\[FTL' | cut -c1-260 | head -30
   kill "$pid"; wait "$pid" 2> /dev/null
   "$rust" --data "$root" --look > "$answers/rust.log" 2>&1 & pid=$!
   if ! wait_for http://127.0.0.1:4546; then echo "::error::The Rust version did not start again on $root"; cat "$answers/rust.log"; failed=1; continue; fi

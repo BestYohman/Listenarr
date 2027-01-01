@@ -62,14 +62,9 @@ def main():
         sys.exit(1 if found else 0)
     key = ask(f'{base}/api/v1/antiforgery/token')[1]['token']
     failed = False
-    for name in LISTS:
-        status, old = ask(f'{base}/api/v1/{name}', key)
-        if status != 200:
-            print(f'{name} answers {status}: {old}')
-            failed = True
-        (answers / f'{name}.json').write_text(json.dumps(old))
     # On a real computer the folder is known from before. Here the C# version sees it for the first time.
     for root in ask(f'{base}/api/v1/rootfolders', key)[1]:
+        print(root['path'], root['storageState'], root.get('storageDetail'))
         if root.get('confirmationToken'):
             status, said = ask(f"{base}/api/v1/rootfolders/{root['id']}/confirm-current-folder", key, {'confirmationToken': root['confirmationToken'], 'expectedCurrentPath': root['path']})
             print(f'Confirming the folder: {status}')
@@ -83,7 +78,14 @@ def main():
             status, said = ask(f'{base}/api/v1/{address}', key, body, 'POST')
             print(f"{address}: {status} {json.dumps(said)[:300]}")
             failed |= status >= 400
-    time.sleep(3)
+    # Long enough for the scans, which write into the history.
+    time.sleep(5)
+    for name in LISTS:
+        status, old = ask(f'{base}/api/v1/{name}', key)
+        if status != 200:
+            print(f'{name} answers {status}: {old}')
+            failed = True
+        (answers / f'{name}.json').write_text(json.dumps(old))
     sys.exit(1 if failed else 0)
 
 
