@@ -9,6 +9,7 @@ use maud::{Markup, html};
 
 use super::{Frame, address, empty, history::happening, layout, library::label, time};
 use crate::{
+    catalog::add,
     edit::{self, Change},
     forms::{Fields, finish},
     Shared,
@@ -18,6 +19,7 @@ use crate::{
     icons::{Icon, icon},
     library::{self, Details},
     profiles,
+    search::automatic,
     quality::{self, Audio},
     text,
 };
@@ -210,6 +212,11 @@ pub async fn act(State(app): State<Shared>, Path(id): Path<i64>, fields: Fields)
                 let change = Change { monitored: Some(!was), ..Change::default() };
                 edit::change(&app, id, &change).await?;
                 Ok(if was { "Not monitored any more. It is not searched." } else { "Monitored. It is searched, and upgraded." }.to_owned())
+            }
+            "search" => Ok(automatic::now(&app, id).await?.text()),
+            "refresh" => {
+                let (_, source) = add::refresh(&app, id).await?;
+                Ok(format!("The details are fresh from {source}."))
             }
             _ => Err(Error::bad("That cannot be done here.")),
         }

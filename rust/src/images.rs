@@ -1,4 +1,4 @@
-//! The covers that the C# version has downloaded. This version does not download any yet.
+//! The covers, which are kept in `config/cache/images`.
 
 use std::path::PathBuf;
 
@@ -47,6 +47,41 @@ async fn find(app: &App, identifier: &str) -> Option<(PathBuf, &'static str)> {
         }
     }
     None
+}
+
+/// The name of a cover in an address that one of the versions gave it.
+pub fn identifier(address: &str) -> Option<String> {
+    if let Some(name) = address.strip_prefix("/api/v1/images/") {
+        return Some(urlencoding::decode(name).ok()?.into_owned());
+    }
+    let (folder, name) = address.strip_prefix("/config/cache/images/")?.split_once('/')?;
+    FOLDERS.contains(&folder).then(|| name.rsplit_once('.').map_or(name, |(name, _)| name).to_owned())
+}
+
+pub async fn is_there(app: &App, address: &str) -> bool {
+    match identifier(address) {
+        Some(name) => find(app, &name).await.is_some(),
+        None => false,
+    }
+}
+
+/// Fetches a picture from the internet and keeps it. Returns its new address, which the C# version understands too.
+pub async fn keep(app: &App, folder: &str, identifier: &str, address: &str) -> Result<String> {
+    let name = file_name(identifier).ok_or_else(|| Error::bad("This name cannot be kept."))?;
+    let response = crate::http::get_public(address).await?;
+    let is_picture = response.headers().get(header::CONTENT_TYPE).and_then(|kind| kind.to_str().ok()).is_some_and(|kind| {
+        matches!(kind.split(';').next().unwrap_or_default().trim(), "image/jpeg" | "image/jpg" | "image/png" | "image/webp" | "image/gif")
+    });
+    if !is_picture {
+        return Err(Error::bad("This address does not lead to a picture."));
+    }
+    let bytes = crate::http::read(response, 15 << 20).await?;
+    let place = app.config.in_config("cache").join("images").join(folder);
+    tokio::fs::create_dir_all(&place).await?;
+    let partial = place.join(format!("{name}.jpg.partial"));
+    tokio::fs::write(&partial, &bytes).await?;
+    tokio::fs::rename(&partial, place.join(format!("{name}.jpg"))).await?;
+    Ok(format!("/config/cache/images/{folder}/{}.jpg", urlencoding::encode(&name)))
 }
 
 /// Removes a cover that no book uses any more.
@@ -98,6 +133,12 @@ pub async fn show(State(app): State<Shared>, Path(identifier): Path<String>) -> 
         bytes,
     )
         .into_response())
+}
+
+/// The address that the C# version writes into the database.
+pub async fn show_kept(state: State<Shared>, Path((_, file)): Path<(String, String)>) -> Result<Response> {
+    let name = file.rsplit_once('.').map_or(file.as_str(), |(name, _)| name).to_owned();
+    show(state, Path(name)).await
 }
 
 #[cfg(test)]

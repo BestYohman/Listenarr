@@ -323,6 +323,11 @@ pub async fn change(State(app): State<Shared>, fields: Fields) -> Response {
         if ids.is_empty() {
             return Err(Error::bad("Tick at least one book."));
         }
+        if fields.get("do") == Some("search") {
+            let count = ids.len();
+            crate::search::automatic::several(&app, ids.clone());
+            return Ok(format!("Listenarr is looking for {}. The queue shows what it finds.", text::count(count, "book", "books")));
+        }
         let (mut done, mut problem) = (0, None);
         let change = Change {
             monitored: match fields.get("monitored") {
@@ -379,7 +384,7 @@ pub async fn show(
         empty(
             Icon::BookOpen,
             "Your library is empty",
-            "Books you add in the current version show up here.",
+            "Add books with Add New, or take in the ones you have with Library Import.",
         )
     } else if books.is_empty() {
         empty(
@@ -411,6 +416,8 @@ pub async fn show(
             a.button href=(view.address(&[("search", "")])) { "Search: " (view.search) span.hidden { ". Clear" } " ×" }
         }
         span.space {}
+        @if !view.author.is_empty() { a.plain href=(address("/collection", &[("kind", "author"), ("name", &view.author)])) { (icon(Icon::Plus)) span { "All books, and follow" } } }
+        @if !view.series.is_empty() { a.plain href=(address("/collection", &[("kind", "series"), ("name", &view.series)])) { (icon(Icon::Plus)) span { "The whole series, and follow" } } }
         @if !is_group {
             a.plain href=(if view.choose { view.address(&[]) } else { with_choice(&view.address(&[])) }) {
                 (icon(Icon::CheckSquare)) span { @if view.choose { "Stop choosing" } @else { "Choose books" } }

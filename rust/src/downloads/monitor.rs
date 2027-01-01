@@ -67,6 +67,14 @@ impl Monitor {
     }
 }
 
+#[cfg(test)]
+impl Monitor {
+    /// Asks all of them the next time.
+    pub fn hurry(&self) {
+        self.turns.lock().unwrap().clear();
+    }
+}
+
 /// How often clients are asked.
 pub fn interval(settings: &Settings) -> Duration {
     Duration::from_secs(u64::try_from(settings.polling_interval_seconds).unwrap_or(30).clamp(5, 3600))

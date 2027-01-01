@@ -151,6 +151,14 @@ for (const row of document.querySelectorAll('[data-browse]')) {
   row.append(open)
 }
 
+// A file that is read into a field
+for (const file of document.querySelectorAll('input[type="file"][data-into]')) {
+  file.addEventListener('change', async () => {
+    const field = document.getElementById(file.dataset.into)
+    if (file.files[0] && field) field.value = await file.files[0].text()
+  })
+}
+
 // All or none of the books in a list
 document.getElementById('choose-all')?.addEventListener('click', (event) => {
   const boxes = [...document.querySelectorAll('.choose input[name="id"]')]

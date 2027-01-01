@@ -51,7 +51,7 @@ pub fn new_id() -> String {
 
 /// What happens with the files of a finished download.
 pub const ACTIONS: [(&str, &str); 4] =
-    [("copy", "Copy"), ("move", "Move"), ("hardlink", "Hardlink, or copy when that cannot be done"), ("none", "Nothing")];
+    [("copy", "Copy"), ("move", "Move"), ("hardlink/copy", "Hardlink, or copy when that cannot be done"), ("none", "Nothing")];
 
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -214,7 +214,7 @@ pub fn extensions(words: &[String]) -> Vec<String> {
 }
 
 /// Numbers that the C# version gives to the actions.
-const ACTION_NUMBERS: [(&str, i64); 4] = [("none", 0), ("move", 1), ("copy", 2), ("hardlink", 3)];
+const ACTION_NUMBERS: [(&str, i64); 4] = [("none", 0), ("move", 1), ("copy", 2), ("hardlink/copy", 3)];
 
 impl Settings {
     pub async fn load(db: &SqlitePool) -> Result<Self> {

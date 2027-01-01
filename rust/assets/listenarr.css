@@ -250,3 +250,32 @@ dialog .buttons { margin-left: 0; justify-content: flex-end; }
 .tools a, .tools button, .plain { display: inline-flex; align-items: center; gap: 6px; padding: 8px 9px; border: 0; background: none; color: var(--bright); cursor: pointer; }
 .tools a:hover, .tools button:hover, .plain:hover { color: var(--blue); }
 .tools svg, .plain svg { font-size: 18px; }
+
+/* Books of the shops */
+.filters.left { margin: 0 0 16px; }
+.grow { flex: 1; }
+.grow input { width: 100%; max-width: 480px; }
+.found > li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.found .cover { flex: none; width: 84px; border-radius: 4px; font-size: 28px; }
+.found .about { flex: 1; min-width: 0; }
+.found strong { color: #fff; font-size: 15px; font-weight: 500; }
+.found strong span { font-weight: 400; }
+.choose .found input[type='checkbox'] { position: static; }
+.spaced { margin-top: 20px; }
+.buttons.left { margin-left: 0; }
+code { overflow-wrap: anywhere; }
+
+/* Queue and releases */
+progress { display: block; width: 100%; max-width: 240px; height: 10px; margin: 6px 0 3px; accent-color: var(--primary); }
+.why { margin-top: 4px; color: #ffb3b3; }
+.problems { margin-top: 4px; color: #ffcf87; font-size: 13px; }
+.choosing { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+td input[type='checkbox'] { position: static !important; }
+.fold { padding: 8px 0; border-top: 1px solid var(--line); }
+.fold summary { cursor: pointer; }
+.facts { margin-top: 10px; }
+.plain li { padding: 4px 0; }
+@media (max-width: 768px) {
+  .found > li { flex-wrap: wrap; }
+  .found .cover { width: 64px; }
+}

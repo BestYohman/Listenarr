@@ -161,6 +161,42 @@ impl Secrets {
         keys
     }
 
+    /// The first key of a new installation, in a file that the C# version can read too.
+    fn make_key(&self) -> anyhow::Result<Key> {
+        let (id, master) = (crate::settings::new_id(), rand::random::<[[u8; 32]; 2]>().concat());
+        let now = time::OffsetDateTime::now_utc();
+        let date = |at: time::OffsetDateTime| at.format(&time::format_description::well_known::Rfc3339).unwrap_or_default();
+        let (from, to) = (date(now), date(now + time::Duration::days(90)));
+        let text = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<key id="{id}" version="1">
+  <creationDate>{from}</creationDate>
+  <activationDate>{from}</activationDate>
+  <expirationDate>{to}</expirationDate>
+  <descriptor deserializerType="Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption.ConfigurationModel.AuthenticatedEncryptorDescriptorDeserializer, Microsoft.AspNetCore.DataProtection, Version=10.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60">
+    <descriptor>
+      <encryption algorithm="AES_256_CBC" />
+      <validation algorithm="HMACSHA256" />
+      <masterKey p4:requiresEncryption="true" xmlns:p4="http://schemas.asp.net/2015/03/dataProtection">
+        <!-- Warning: the key below is in an unencrypted form. -->
+        <value>{}</value>
+      </masterKey>
+    </descriptor>
+  </descriptor>
+</key>"#,
+            STANDARD.encode(master)
+        );
+        std::fs::create_dir_all(&self.folder)?;
+        let path = self.folder.join(format!("key-{id}.xml"));
+        crate::config::write_whole(&path, &text)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        }
+        read_key(&path)
+    }
+
     pub fn show(&self, secret: &str, purpose: Purpose) -> anyhow::Result<String> {
         let bytes = URL_SAFE_NO_PAD.decode(secret.trim())?;
         ensure!(bytes.len() > 20 + 32 + 32 && bytes[..4] == MAGIC, "This is not an encrypted secret");
@@ -182,7 +218,10 @@ impl Secrets {
     }
 
     pub fn hide(&self, text: &str, purpose: Purpose) -> anyhow::Result<String> {
-        let (_, key) = self.keys().pop().context("There is no key in config/dataprotection-keys")?;
+        let key = match self.keys().pop() {
+            Some((_, key)) => key,
+            None => self.make_key()?,
+        };
         let about = about(&key, purpose);
         let modifier = rand::random::<[u8; 16]>();
         let start = rand::random::<[u8; 16]>();

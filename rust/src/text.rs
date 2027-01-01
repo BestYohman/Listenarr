@@ -24,6 +24,12 @@ pub fn title_key(title: &str) -> String {
     key
 }
 
+/// Letters without their accents.
+pub fn without_marks(text: &str) -> String {
+    use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+    text.nfd().filter(|letter| !is_combining_mark(*letter)).nfc().collect()
+}
+
 pub fn size(bytes: i64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     #[allow(clippy::cast_precision_loss)]

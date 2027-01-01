@@ -16,12 +16,15 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use crate::{App, config::Config, db, routes};
+use crate::{App, Shared, config::Config, db, routes};
+
+mod flows;
+mod world;
 
 const RECORDED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/reference/recorded");
 
-/// Answers of later stages.
-const LATER: [&str; 4] = ["downloads", "settings", "rootfolders", "library-by-asin"];
+/// These leave out what only the C# version can use.
+const SHORTER: [&str; 2] = ["settings", "rootfolders"];
 
 /// A copy of the database in a folder of its own, which is removed afterwards.
 struct Home(PathBuf);
@@ -40,10 +43,16 @@ impl Home {
         Self(folder)
     }
 
-    async fn router(&self, settings: Value) -> Router {
+    async fn app(&self, settings: Value, change: impl FnOnce(&mut App)) -> Shared {
         let config = Config::for_test(self.0.clone(), settings);
         let db = db::open(&config.database()).await.unwrap();
-        routes::router(Arc::new(App::new(config, db, false)))
+        let mut app = App::new(config, db, false);
+        change(&mut app);
+        Arc::new(app)
+    }
+
+    async fn router(&self, settings: Value) -> Router {
+        routes::router(self.app(settings, |_| {}).await)
     }
 }
 
@@ -139,7 +148,7 @@ async fn answers_like_the_c_sharp_version() {
         let [expected_status, name, address] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("Cannot read the line {line}");
         };
-        if LATER.contains(&name) {
+        if SHORTER.contains(&name) {
             continue;
         }
         let expected =

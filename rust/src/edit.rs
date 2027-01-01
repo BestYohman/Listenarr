@@ -170,20 +170,23 @@ async fn sync_identifiers(db: &mut SqliteConnection, book: i64, region: Option<&
     Ok(())
 }
 
-pub async fn change(app: &App, id: i64, change: &Change) -> Result<()> {
-    let known = library::details(&app.db, id).await?.ok_or_else(|| Error::not_found("Audiobook not found"))?;
-    let profile = match change.quality_profile_id {
-        Some(id) => Some(profile(app, id).await?),
-        None => None,
-    };
-    if let Some(asin) = change.asin.as_deref().map(str::trim).filter(|asin| !asin.is_empty()) {
-        if normalize("Asin", asin).is_none() {
-            return Err(Error::bad(format!("\"{asin}\" is not an ASIN. It has ten letters and digits.")));
-        }
-    }
-    if let Some(new) = change.base_path.as_deref().filter(|new| !new.trim().is_empty()) {
-        set_folder(app, id, new).await?;
-    }
+async fn series_of(db: &mut SqliteConnection, book: i64) -> Result<Vec<Series>> {
+    let rows = sqlx::query("SELECT * FROM AudiobookSeriesMemberships WHERE AudiobookId = ? ORDER BY SortOrder").bind(book).fetch_all(db).await?;
+    Ok(rows
+        .iter()
+        .map(|row| Series {
+            id: get(row, "Id"),
+            name: get(row, "SeriesName"),
+            number: get(row, "SeriesNumber"),
+            asin: get(row, "SeriesAsin"),
+            is_primary: get(row, "IsPrimary"),
+            order: get(row, "SortOrder"),
+        })
+        .collect())
+}
+
+/// Writes the fields of a book. The profile has to be checked before.
+pub async fn write_change(db: &mut SqliteConnection, id: i64, change: &Change, region: &str) -> Result<()> {
     let words = |words: &Option<Vec<String>>| {
         words.as_ref().map(|words| {
             json!(words.iter().map(|word| word.trim()).filter(|word| !word.is_empty()).collect::<Vec<_>>()).to_string()
@@ -191,7 +194,6 @@ pub async fn change(app: &App, id: i64, change: &Change) -> Result<()> {
     };
     // An empty text takes the value away.
     let text = |text: &Option<String>| text.as_deref().map(|text| text.trim().to_owned());
-    let mut db = app.db.begin().await?;
     for (column, value) in [
         ("Title", text(&change.title)),
         ("Subtitle", text(&change.subtitle)),
@@ -225,29 +227,49 @@ pub async fn change(app: &App, id: i64, change: &Change) -> Result<()> {
         ("Explicit", change.explicit.map(i64::from)),
         ("Abridged", change.abridged.map(i64::from)),
         ("Monitored", change.monitored.map(i64::from)),
-        ("QualityProfileId", profile),
+        ("QualityProfileId", change.quality_profile_id),
     ] {
         if let Some(value) = value {
             sqlx::query(&format!("UPDATE Audiobooks SET {column} = ? WHERE Id = ?")).bind(value).bind(id).execute(&mut *db).await?;
         }
     }
     if let Some(series) = &change.series_memberships {
-        set_series(&mut db, id, series).await?;
+        set_series(db, id, series).await?;
     } else if change.series.is_some() || change.series_number.is_some() {
-        let main = known.series.iter().find(|series| series.is_primary);
-        let mut series: Vec<SeriesChange> = known.series.iter().filter(|series| !series.is_primary).map(as_change).collect();
+        let known = series_of(db, id).await?;
+        let main = known.iter().find(|series| series.is_primary);
+        let mut series: Vec<SeriesChange> = known.iter().filter(|series| !series.is_primary).map(as_change).collect();
         series.insert(0, SeriesChange {
             series_name: change.series.clone().or_else(|| main?.name.clone()).unwrap_or_default(),
             series_number: change.series_number.clone().or_else(|| main?.number.clone()),
             series_asin: main.and_then(|main| main.asin.clone()),
             is_primary: true,
         });
-        set_series(&mut db, id, &series).await?;
+        set_series(db, id, &series).await?;
     }
     if change.asin.is_some() || change.isbn.is_some() || change.open_library_id.is_some() {
-        let region = crate::settings::Settings::load(&app.db).await?.default_search_region;
-        sync_identifiers(&mut db, id, Some(&region)).await?;
+        sync_identifiers(db, id, Some(region)).await?;
     }
+    Ok(())
+}
+
+pub async fn change(app: &App, id: i64, change: &Change) -> Result<()> {
+    library::details(&app.db, id).await?.ok_or_else(|| Error::not_found("Audiobook not found"))?;
+    let profile = match change.quality_profile_id {
+        Some(id) => Some(profile(app, id).await?),
+        None => None,
+    };
+    if let Some(asin) = change.asin.as_deref().map(str::trim).filter(|asin| !asin.is_empty()) {
+        if normalize("Asin", asin).is_none() {
+            return Err(Error::bad(format!("\"{asin}\" is not an ASIN. It has ten letters and digits.")));
+        }
+    }
+    if let Some(new) = change.base_path.as_deref().filter(|new| !new.trim().is_empty()) {
+        set_folder(app, id, new).await?;
+    }
+    let region = crate::settings::Settings::load(&app.db).await?.default_search_region;
+    let mut db = app.db.begin().await?;
+    write_change(&mut db, id, &Change { quality_profile_id: profile, ..change.clone() }, &region).await?;
     // A new profile can want a better copy, so the book does not wait for its next turn.
     if profile.is_some() || change.monitored == Some(true) {
         sqlx::query("UPDATE Audiobooks SET LastSearchTime = NULL WHERE Id = ?").bind(id).execute(&mut *db).await?;
@@ -352,8 +374,8 @@ async fn forget_cover(app: &App, id: i64) -> Result<()> {
     .fetch_optional(&app.db)
     .await?
     .flatten();
-    if let Some(identifier) = image.as_deref().and_then(|image| image.strip_prefix("/api/v1/images/")) {
-        crate::images::forget(app, identifier).await;
+    if let Some(identifier) = image.as_deref().and_then(crate::images::identifier) {
+        crate::images::forget(app, &identifier).await;
     }
     Ok(())
 }

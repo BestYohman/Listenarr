@@ -359,6 +359,13 @@ pub async fn delete(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Js
     Ok(Json(json!({ "message": "Indexer deleted successfully", "id": id })))
 }
 
+pub async fn test_one(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
+    let indexer = one(&app.db, id).await?;
+    let result = crate::search::test(&app, &indexer).await;
+    let message = result.as_ref().map_or_else(|error| error.message().to_owned(), Clone::clone);
+    Ok(Json(json!({ "success": result.is_ok(), "message": message })))
+}
+
 pub async fn toggle(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
     sqlx::query("UPDATE Indexers SET IsEnabled = NOT IsEnabled, UpdatedAt = ? WHERE Id = ?")
         .bind(dates::now())

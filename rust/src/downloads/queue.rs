@@ -241,8 +241,13 @@ pub async fn delete(State(app): State<Shared>, Path(id): Path<String>, Query(how
 }
 
 pub async fn all(State(app): State<Shared>) -> Result<Json<Vec<Value>>> {
+    // Ones of a program that is switched off or gone are of no use to anybody.
+    let clients: Vec<String> = clients::all(&app.db).await?.into_iter().filter(|client| client.is_enabled).map(|client| client.id).collect();
     let rows = sqlx::query("SELECT * FROM Downloads ORDER BY StartedAt DESC").fetch_all(&app.db).await?;
-    Ok(Json(rows.iter().map(|row| Download::read(row).answer()).collect()))
+    let is_shown = |download: &Download| {
+        download.is_direct() || matches!(download.status, status::IMPORT_BLOCKED | status::QUALITY_SKIPPED) || clients.contains(&download.client)
+    };
+    Ok(Json(rows.iter().map(Download::read).filter(is_shown).map(|download| download.answer()).collect()))
 }
 
 pub async fn active(State(app): State<Shared>) -> Result<Json<Vec<Value>>> {
@@ -283,4 +288,30 @@ pub struct Again {
 pub async fn retry(State(app): State<Shared>, Path(id): Path<String>, Query(again): Query<Again>) -> Result<Json<Value>> {
     import_again(&app, &id, again.approve).await?;
     Ok(Json(json!({ "message": "The import is tried again", "id": id })))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Send {
+    download_reference: String,
+    audiobook_id: Option<i64>,
+}
+
+/// Starts the download of a release that a search showed.
+pub async fn send(State(app): State<Shared>, Json(send): Json<Send>) -> Result<Json<Value>> {
+    let book = send.audiobook_id.ok_or_else(|| Error::bad("Say which book it is for (audiobookId)."))?;
+    let id = crate::pages::releases::send(&app, &send.download_reference, book).await?;
+    Ok(Json(json!({ "downloadId": id, "message": "Sent to download client successfully" })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchNow {
+    audiobook_id: i64,
+}
+
+pub async fn search_now(State(app): State<Shared>, Json(search): Json<SearchNow>) -> Result<Json<Value>> {
+    let outcome = crate::search::automatic::now(&app, search.audiobook_id).await?;
+    let is_sent = matches!(outcome, crate::search::automatic::Outcome::Sent { .. });
+    Ok(Json(json!({ "success": is_sent, "message": outcome.text() })))
 }

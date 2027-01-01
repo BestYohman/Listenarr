@@ -4,6 +4,7 @@ mod abook;
 mod auth;
 mod blocklist;
 mod browse;
+mod catalog;
 mod clients;
 mod config;
 mod dates;
@@ -22,6 +23,7 @@ mod icons;
 mod images;
 mod import;
 mod indexers;
+mod jobs;
 mod json;
 mod library;
 mod live;
@@ -63,6 +65,8 @@ pub struct App {
     pub files_turn: tokio::sync::Mutex<()>,
     pub discord: discord::Bot,
     pub abook: abook::Abook,
+    pub catalog: catalog::Catalog,
+    pub lists: catalog::booklist::Lists,
     pub rests: search::Rests,
     pub shown: search::Shown,
     pub monitor: downloads::monitor::Monitor,
@@ -70,6 +74,7 @@ pub struct App {
     /// Rings when a download has finished, so that the import does not wait for its turn.
     pub imports: tokio::sync::Notify,
     pub cleanups: tokio::sync::Notify,
+    pub jobs: jobs::Jobs,
     news: tokio::sync::broadcast::Sender<()>,
 }
 
@@ -77,12 +82,15 @@ impl App {
     pub fn new(config: Config, db: sqlx::SqlitePool, look: bool) -> Self {
         Self {
             abook: abook::Abook::new(&config),
+            catalog: catalog::Catalog::default(),
+            lists: catalog::booklist::Lists::default(),
             rests: search::Rests::default(),
             shown: search::Shown::default(),
             monitor: downloads::monitor::Monitor::default(),
             direct: downloads::direct::Running::default(),
             imports: tokio::sync::Notify::new(),
             cleanups: tokio::sync::Notify::new(),
+            jobs: jobs::Jobs::default(),
             config,
             db,
             attempts: auth::Attempts::default(),
@@ -126,6 +134,16 @@ async fn main() -> anyhow::Result<()> {
         "Listenarr (Rust) is ready on http://localhost:{}",
         options.port
     );
+    if !options.look {
+        // What was going on when it stopped the last time comes first.
+        if let Err(error) = import::journal::recover(&app).await {
+            tracing::error!("An interrupted import could not be finished: {}", error.message());
+        }
+        if let Err(error) = downloads::direct::go_on(&app).await {
+            tracing::error!("Downloads could not go on: {}", error.message());
+        }
+        jobs::start(&app);
+    }
     axum::serve(
         listener,
         routes::router(app).into_make_service_with_connect_info::<SocketAddr>(),
