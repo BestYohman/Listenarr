@@ -45,7 +45,11 @@ fn example(settings: &Settings) -> Markup {
         ..Names::default()
     };
     let folder = naming::folder(settings, &names);
-    let chapter = Names { disk: Some(1), chapter: Some(2), ..names.clone() };
+    let chapter = Names {
+        disk: Some(1),
+        chapter: Some(2),
+        ..names.clone()
+    };
     html! {
         p.help { "With these names: " code { (folder.join(naming::file(settings, &names, "m4b", 1, 1)).display()) } " and, with many files, "
             code { (folder.join(naming::file(settings, &chapter, "mp3", 2, 9)).display()) } }
@@ -53,73 +57,101 @@ fn example(settings: &Settings) -> Markup {
     }
 }
 
-async fn page(app: &App, frame: &Frame, settings: &Settings, upgrades: &Upgrades, problem: Option<&str>) -> Result<Markup> {
+async fn page(
+    app: &App,
+    frame: &Frame,
+    settings: &Settings,
+    upgrades: &Upgrades,
+    problem: Option<&str>,
+) -> Result<Markup> {
     let roots = folders::all(&app.db).await?;
     let admins = auth::admins(&app.db).await?;
     let config = &app.config;
-    let libraries = std::iter::once(("", "The one for new books")).chain(roots.iter().map(|root| (root.path.as_str(), root.name.as_str())));
-    Ok(layout::page(frame, PAGE, "General", &html! {}, &html! {
-        (form::problem(problem))
-        (part("names", "Names of folders and files", &html! {
-            (form::text("folder", "Folder of a book", &settings.folder_naming_pattern, ""))
-            (form::text("file", "File of a book", &settings.file_naming_pattern, ""))
-            (form::text("files", "Files of a book with many", &settings.multi_file_naming_pattern, ""))
-            (example(settings))
-        }))
-        (part("importing", "Importing", &html! {
-            (form::select("action", "Files of a finished download", &settings.completed_file_action, ACTIONS, "Copying or hardlinking keeps torrents shared. A moved Usenet download leaves nothing behind."))
-            (form::text("kinds", "Kinds of audio files", &settings.allowed_file_extensions.join(", "), ""))
-            (form::text("never", "Never import", &settings.import_blacklist_extensions.join(", "), "Kinds of files to leave behind."))
-            (form::tick("extract", "Unpack archives", settings.extract_archives, ""))
-            (form::area("bins", "Recycle bins", &upgrades.recycle_bin_paths.join("\n"), "Where a copy goes when a better one replaces it, one folder in each line. One on the same drive as the books is fastest. Without any, old copies are deleted."))
-            (form::number("bin_days", "Days to keep replaced copies", upgrades.recycle_bin_cleanup_days, "0 keeps them until you remove them."))
-            (form::folder("watched", "Folder to watch for failed books", &upgrades.watched_folder, "When you get one of the books that failed yourself, it is found here and imported. Everything else in the folder is left alone."))
-            (form::tick("watched_delete", "Delete what was imported from there", upgrades.delete_imported_from_watched_folder, ""))
-            (form::folder("auto", "Automatic import folder", &upgrades.auto_import_folder, "Every book that you put here is added to your library and sorted."))
-            (form::select("auto_library", "It goes to", &upgrades.auto_import_library, libraries, ""))
-            (form::tick("auto_delete", "Delete what was imported from there", upgrades.delete_imported_from_auto_import_folder, ""))
-        }))
-        (part("downloads", "Downloads", &html! {
-            (form::number("missing", "Missing books to download at once", upgrades.max_active_missing_downloads, "0 is without limit."))
-            (form::number("better", "Better copies to download at once", upgrades.max_active_downloads, "0 is without limit."))
-            (form::number("stalled", "Hours before giving up on a torrent that never started", upgrades.stalled_give_up_hours, "0 waits for ever."))
-            (form::number("partial", "Hours before giving up on a torrent that stopped halfway", upgrades.stalled_partial_give_up_hours, "0 waits for ever."))
-            (form::tick("failed", "Put failed releases on the blocklist", settings.failed_download_handling_enabled, ""))
-            (form::tick("again", "Search for another one right away", settings.failed_download_auto_search, ""))
-            (form::number("polling", "Seconds between looks at the download clients", settings.polling_interval_seconds, "At least 10."))
-        }))
-        (part("searching", "Searching", &html! {
-            (form::select("region", "Audible shop", &settings.default_search_region, REGIONS, "Where titles, narrators and covers come from."))
-            (form::text("language", "Language", &settings.default_search_language, "Such as english."))
-            (form::number("interval", "Hours between rounds of searching", settings.automatic_search_interval_hours, "0 switches searching by itself off."))
-            (form::number("cooldown", "Hours before the same book is searched again", settings.automatic_search_cooldown_hours, ""))
-            (form::number("delay", "Seconds between two books", settings.automatic_search_book_delay_seconds, "So that indexers are not asked too much at once."))
-        }))
-        (part("access", "Signing in", &html! {
-            (form::tick("sign_in", "Ask for a username and password", config.requires_sign_in(), "Needed before you open Listenarr to the internet."))
-            (form::tick("network", "Without a sign-in, other devices on my network can use it", config.is_open_to_network(), "When this changes, Listenarr has to be started again."))
-            (form::text("username", "Username", admins.first().map_or("", String::as_str), ""))
-            (form::secret("password", "New password", !admins.is_empty(), "At least 8 characters. Everyone else is signed out when it changes."))
-        }))
-        section.panel #key {
-            h2 { "API key" }
-            p { "For other programs, such as Prowlarr and Seerr. Whoever has it can do everything here." }
-            div.buttons {
-                (form::action(PAGE, "Show the key", &[("part", "show-key")], None))
-                (form::action(PAGE, "Make a new key", &[("part", "new-key")], Some("The old key stops working at once, and every program that uses it needs the new one. Make a new key?")))
+    let libraries = std::iter::once(("", "The one for new books")).chain(
+        roots
+            .iter()
+            .map(|root| (root.path.as_str(), root.name.as_str())),
+    );
+    Ok(layout::page(
+        frame,
+        PAGE,
+        "General",
+        &html! {},
+        &html! {
+            (form::problem(problem))
+            (part("names", "Names of folders and files", &html! {
+                (form::text("folder", "Folder of a book", &settings.folder_naming_pattern, ""))
+                (form::text("file", "File of a book", &settings.file_naming_pattern, ""))
+                (form::text("files", "Files of a book with many", &settings.multi_file_naming_pattern, ""))
+                (example(settings))
+            }))
+            (part("importing", "Importing", &html! {
+                (form::select("action", "Files of a finished download", &settings.completed_file_action, ACTIONS, "Copying or hardlinking keeps torrents shared. A moved Usenet download leaves nothing behind."))
+                (form::text("kinds", "Kinds of audio files", &settings.allowed_file_extensions.join(", "), ""))
+                (form::text("never", "Never import", &settings.import_blacklist_extensions.join(", "), "Kinds of files to leave behind."))
+                (form::tick("extract", "Unpack archives", settings.extract_archives, ""))
+                (form::area("bins", "Recycle bins", &upgrades.recycle_bin_paths.join("\n"), "Where a copy goes when a better one replaces it, one folder in each line. One on the same drive as the books is fastest. Without any, old copies are deleted."))
+                (form::number("bin_days", "Days to keep replaced copies", upgrades.recycle_bin_cleanup_days, "0 keeps them until you remove them."))
+                (form::folder("watched", "Folder to watch for failed books", &upgrades.watched_folder, "When you get one of the books that failed yourself, it is found here and imported. Everything else in the folder is left alone."))
+                (form::tick("watched_delete", "Delete what was imported from there", upgrades.delete_imported_from_watched_folder, ""))
+                (form::folder("auto", "Automatic import folder", &upgrades.auto_import_folder, "Every book that you put here is added to your library and sorted."))
+                (form::select("auto_library", "It goes to", &upgrades.auto_import_library, libraries, ""))
+                (form::tick("auto_delete", "Delete what was imported from there", upgrades.delete_imported_from_auto_import_folder, ""))
+            }))
+            (part("downloads", "Downloads", &html! {
+                (form::number("missing", "Missing books to download at once", upgrades.max_active_missing_downloads, "0 is without limit."))
+                (form::number("better", "Better copies to download at once", upgrades.max_active_downloads, "0 is without limit."))
+                (form::number("stalled", "Hours before giving up on a torrent that never started", upgrades.stalled_give_up_hours, "0 waits for ever."))
+                (form::number("partial", "Hours before giving up on a torrent that stopped halfway", upgrades.stalled_partial_give_up_hours, "0 waits for ever."))
+                (form::tick("failed", "Put failed releases on the blocklist", settings.failed_download_handling_enabled, ""))
+                (form::tick("again", "Search for another one right away", settings.failed_download_auto_search, ""))
+                (form::number("polling", "Seconds between looks at the download clients", settings.polling_interval_seconds, "At least 10."))
+            }))
+            (part("searching", "Searching", &html! {
+                (form::select("region", "Audible shop", &settings.default_search_region, REGIONS, "Where titles, narrators and covers come from."))
+                (form::text("language", "Language", &settings.default_search_language, "Such as english."))
+                (form::number("interval", "Hours between rounds of searching", settings.automatic_search_interval_hours, "0 switches searching by itself off."))
+                (form::number("cooldown", "Hours before the same book is searched again", settings.automatic_search_cooldown_hours, ""))
+                (form::number("delay", "Seconds between two books", settings.automatic_search_book_delay_seconds, "So that indexers are not asked too much at once."))
+            }))
+            (part("access", "Signing in", &html! {
+                (form::tick("sign_in", "Ask for a username and password", config.requires_sign_in(), "Needed before you open Listenarr to the internet."))
+                (form::tick("network", "Without a sign-in, other devices on my network can use it", config.is_open_to_network(), "When this changes, Listenarr has to be started again."))
+                (form::text("username", "Username", admins.first().map_or("", String::as_str), ""))
+                (form::secret("password", "New password", !admins.is_empty(), "At least 8 characters. Everyone else is signed out when it changes."))
+            }))
+            section.panel #key {
+                h2 { "API key" }
+                p { "For other programs, such as Prowlarr and Seerr. Whoever has it can do everything here." }
+                div.buttons {
+                    (form::action(PAGE, "Show the key", &[("part", "show-key")], None))
+                    (form::action(PAGE, "Make a new key", &[("part", "new-key")], Some("The old key stops working at once, and every program that uses it needs the new one. Make a new key?")))
+                }
             }
-        }
-        (part("history", "History", &html! {
-            (form::number("days", "Days to keep the history", settings.history_retention_days, "0 keeps everything."))
-        }))
-    }))
+            (part("history", "History", &html! {
+                (form::number("days", "Days to keep the history", settings.history_retention_days, "0 keeps everything."))
+            }))
+        },
+    ))
 }
 
 pub async fn show(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
-    page(&app, &frame, &Settings::load(&app.db).await?, &Upgrades::load(&app), None).await
+    page(
+        &app,
+        &frame,
+        &Settings::load(&app.db).await?,
+        &Upgrades::load(&app),
+        None,
+    )
+    .await
 }
 
-fn typed(part: &str, fields: &Fields, settings: &mut Settings, upgrades: &mut Upgrades) -> Result<()> {
+fn typed(
+    part: &str,
+    fields: &Fields,
+    settings: &mut Settings,
+    upgrades: &mut Upgrades,
+) -> Result<()> {
     match part {
         "names" => {
             settings.folder_naming_pattern = fields.text("folder");
@@ -174,7 +206,11 @@ async fn save_access(app: &App, fields: &Fields) -> Result<String> {
         "AuthenticationRequired": if wants_sign_in { "true" } else { "false" },
         "AllowNetworkAccessWithoutLogin": fields.is_ticked("network"),
     }))?;
-    let text = if was_local == app.config.listen_on().is_loopback() { "Saved." } else { "Saved. Start Listenarr again for other devices." };
+    let text = if was_local == app.config.listen_on().is_loopback() {
+        "Saved."
+    } else {
+        "Saved. Start Listenarr again for other devices."
+    };
     Ok(text.to_owned())
 }
 
@@ -188,7 +224,11 @@ pub async fn save(State(app): State<Shared>, frame: Frame, fields: Fields) -> Re
             });
         }
         "show-key" | "new-key" => {
-            let key = if part == "new-key" { app.config.change_api_key()? } else { app.config.api_key().unwrap_or_default() };
+            let key = if part == "new-key" {
+                app.config.change_api_key()?
+            } else {
+                app.config.api_key().unwrap_or_default()
+            };
             let body = html! {
                 section.panel {
                     p { "Keep this to yourself." }
@@ -196,8 +236,12 @@ pub async fn save(State(app): State<Shared>, frame: Frame, fields: Fields) -> Re
                     a.button href=(PAGE) { "Back" }
                 }
             };
-            let mut response = layout::page(&frame, PAGE, "API key", &html! {}, &body).into_response();
-            response.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+            let mut response =
+                layout::page(&frame, PAGE, "API key", &html! {}, &body).into_response();
+            response.headers_mut().insert(
+                axum::http::header::CACHE_CONTROL,
+                axum::http::HeaderValue::from_static("no-store"),
+            );
             return Ok(response);
         }
         _ => {}
@@ -218,6 +262,8 @@ pub async fn save(State(app): State<Shared>, frame: Frame, fields: Fields) -> Re
     .await;
     Ok(match result {
         Ok(()) => done(&format!("{PAGE}#{part}"), "Saved."),
-        Err(error) => page(&app, &frame, &settings, &upgrades, Some(error.message())).await?.into_response(),
+        Err(error) => page(&app, &frame, &settings, &upgrades, Some(error.message()))
+            .await?
+            .into_response(),
     })
 }

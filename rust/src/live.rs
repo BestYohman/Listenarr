@@ -11,10 +11,14 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::Shared;
 
-pub async fn listen(State(app): State<Shared>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+pub async fn listen(
+    State(app): State<Shared>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let news = stream::unfold(app.listen(), |mut news| async {
         match news.recv().await {
-            Ok(()) | Err(RecvError::Lagged(_)) => Some((Ok(Event::default().data("changed")), news)),
+            Ok(()) | Err(RecvError::Lagged(_)) => {
+                Some((Ok(Event::default().data("changed")), news))
+            }
             Err(RecvError::Closed) => None,
         }
     });

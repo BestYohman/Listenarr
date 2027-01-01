@@ -4,7 +4,11 @@ use std::{path::PathBuf, sync::Mutex, time::Duration};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::{config::write_whole, dates::Moment, secrets::{Purpose, Secrets}};
+use crate::{
+    config::write_whole,
+    dates::Moment,
+    secrets::{Purpose, Secrets},
+};
 
 /// A book from the list of failed ones, with the release that is asked for again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,23 +39,34 @@ pub struct List<T> {
 
 impl<T: Clone + Serialize + DeserializeOwned> List<T> {
     pub fn new(file: PathBuf, secrets: Option<Secrets>) -> Self {
-        Self { file, secrets, items: Mutex::default() }
+        Self {
+            file,
+            secrets,
+            items: Mutex::default(),
+        }
     }
 
     fn load(&self) -> Vec<T> {
-        let Ok(text) = std::fs::read_to_string(&self.file) else { return Vec::new() };
+        let Ok(text) = std::fs::read_to_string(&self.file) else {
+            return Vec::new();
+        };
         let text = match &self.secrets {
             Some(secrets) => secrets.show(text.trim(), Purpose::Kept),
             None => Ok(text),
         };
-        text.and_then(|text| Ok(serde_json::from_str(&text)?)).unwrap_or_else(|error| {
-            tracing::error!("{} could not be read: {error}", self.file.display());
-            Vec::new()
-        })
+        text.and_then(|text| Ok(serde_json::from_str(&text)?))
+            .unwrap_or_else(|error| {
+                tracing::error!("{} could not be read: {error}", self.file.display());
+                Vec::new()
+            })
     }
 
     pub fn items(&self) -> Vec<T> {
-        self.items.lock().unwrap().get_or_insert_with(|| self.load()).clone()
+        self.items
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| self.load())
+            .clone()
     }
 
     pub fn change(&self, work: impl FnOnce(&mut Vec<T>)) {
@@ -101,7 +116,10 @@ impl List<NotFound> {
 
     pub fn current(&self) -> Vec<NotFound> {
         let now = Moment::now();
-        self.items().into_iter().filter(|item| item.at.is_within(Self::KEPT, now)).collect()
+        self.items()
+            .into_iter()
+            .filter(|item| item.at.is_within(Self::KEPT, now))
+            .collect()
     }
 
     pub fn add(&self, item: NotFound) {
@@ -115,7 +133,11 @@ impl List<NotFound> {
 
     /// All of them without a number.
     pub fn forget(&self, id: Option<i64>) {
-        if self.items().iter().any(|item| id.is_none_or(|id| item.id == id)) {
+        if self
+            .items()
+            .iter()
+            .any(|item| id.is_none_or(|id| item.id == id))
+        {
             self.change(|items| items.retain(|item| id.is_some_and(|id| item.id != id)));
         }
     }

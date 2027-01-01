@@ -13,7 +13,9 @@ const WHOLE: &[BorrowedFormatItem] =
     format_description!("[year]-[month]-[day] [hour]:[minute]:[second]");
 
 pub fn stored(at: OffsetDateTime) -> String {
-    at.to_offset(time::UtcOffset::UTC).format(STORED).unwrap_or_default()
+    at.to_offset(time::UtcOffset::UTC)
+        .format(STORED)
+        .unwrap_or_default()
 }
 
 pub fn now() -> String {
@@ -53,14 +55,21 @@ impl std::ops::Add<Duration> for Moment {
 
 impl serde::Serialize for Moment {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.0.format(&time::format_description::well_known::Rfc3339).unwrap_or_default())
+        serializer.serialize_str(
+            &self
+                .0
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default(),
+        )
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Moment {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = <std::borrow::Cow<str> as serde::Deserialize>::deserialize(deserializer)?;
-        read(&text).map(Self).ok_or_else(|| serde::de::Error::custom("not a date"))
+        read(&text)
+            .map(Self)
+            .ok_or_else(|| serde::de::Error::custom("not a date"))
     }
 }
 

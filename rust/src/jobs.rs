@@ -16,6 +16,7 @@ use crate::{
     history, import, scan,
     search::automatic,
     settings::Settings,
+    update,
     watched::{self, Which},
 };
 
@@ -36,9 +37,10 @@ pub enum Job {
     Watched,
     Dropped,
     History,
+    Update,
 }
 
-pub const ALL: [Job; 12] = [
+pub const ALL: [Job; 13] = [
     Job::Monitor,
     Job::Import,
     Job::Cleanup,
@@ -51,6 +53,7 @@ pub const ALL: [Job; 12] = [
     Job::Recycle,
     Job::Scan,
     Job::History,
+    Job::Update,
 ];
 
 impl Job {
@@ -68,6 +71,7 @@ impl Job {
             Self::Watched => "watched",
             Self::Dropped => "dropped",
             Self::History => "history",
+            Self::Update => "update",
         }
     }
 
@@ -85,6 +89,7 @@ impl Job {
             Self::Watched => "Look into the folder for failed books",
             Self::Dropped => "Look into the automatic import folder",
             Self::History => "Forget old history",
+            Self::Update => "Look for a new build",
         }
     }
 
@@ -98,7 +103,7 @@ impl Job {
         match self {
             Self::Monitor | Self::Import => Duration::from_secs(10),
             Self::Cleanup | Self::Watched | Self::Dropped => MINUTE,
-            Self::Abook | Self::Recycle => 2 * MINUTE,
+            Self::Abook | Self::Recycle | Self::Update => 2 * MINUTE,
             Self::Search => 5 * MINUTE,
             Self::Authors | Self::History => 10 * MINUTE,
             Self::Series => 15 * MINUTE,
@@ -118,6 +123,7 @@ impl Job {
             // Each author and series is looked at once a day. This only finds the ones whose day is over.
             Self::Authors | Self::Series => HOUR,
             Self::History | Self::Scan => 24 * HOUR,
+            Self::Update => 12 * HOUR,
         }
     }
 
@@ -132,6 +138,7 @@ impl Job {
             Self::Cleanup => cleanup::run(app).await,
             Self::Recycle => import::recycle::run(app).await,
             Self::Scan => scan::run(app).await,
+            Self::Update => update::run(app).await,
             Self::Watched => watched::run(app, Which::Failed).await,
             Self::Dropped => watched::run(app, Which::Drop).await,
             Self::History => {
@@ -161,7 +168,10 @@ pub struct Jobs {
 
 impl Default for Jobs {
     fn default() -> Self {
-        Self { states: Mutex::default(), bells: std::array::from_fn(|_| Notify::new()) }
+        Self {
+            states: Mutex::default(),
+            bells: std::array::from_fn(|_| Notify::new()),
+        }
     }
 }
 
@@ -187,7 +197,8 @@ impl Jobs {
 async fn turn(app: Shared, job: Job) {
     let mut wait = job.first();
     loop {
-        app.jobs.change(job, |state| state.next = Some(Moment::now() + wait));
+        app.jobs
+            .change(job, |state| state.next = Some(Moment::now() + wait));
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
             () = app.jobs.bells[place(job)].notified() => {}
@@ -201,13 +212,21 @@ async fn turn(app: Shared, job: Job) {
         let problem = match tokio::spawn(async move { job.run(&own).await }).await {
             Ok(Ok(())) => None,
             Ok(Err(error)) => Some(error.message().to_owned()),
-            Err(_) => Some("It stopped because of a mistake in Listenarr. The log has the details.".to_owned()),
+            Err(_) => Some(
+                "It stopped because of a mistake in Listenarr. The log has the details.".to_owned(),
+            ),
         };
         if let Some(problem) = &problem {
             tracing::error!("\"{}\" did not work: {problem}", job.name());
         }
         app.jobs.change(job, |state| {
-            *state = State { last: Some(Moment::now()), took: Some(started.elapsed()), next: None, is_running: false, problem };
+            *state = State {
+                last: Some(Moment::now()),
+                took: Some(started.elapsed()),
+                next: None,
+                is_running: false,
+                problem,
+            };
         });
         wait = job.every(&app).await;
     }

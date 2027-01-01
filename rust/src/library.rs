@@ -571,7 +571,9 @@ pub fn identifiers_answer(identifiers: &[Identifier]) -> Value {
 }
 
 pub async fn show(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
-    let book = details(&app.db, id).await?.ok_or_else(|| Error::not_found("Audiobook not found"))?;
+    let book = details(&app.db, id)
+        .await?
+        .ok_or_else(|| Error::not_found("Audiobook not found"))?;
     Ok(Json(details_answer(id, &book)))
 }
 
@@ -650,11 +652,42 @@ pub fn details_answer(id: i64, book: &Details) -> Value {
 
 /// The same book in the form that it has in a list of itself, such as when it is found by its number.
 pub fn plain_answer(id: i64, book: &Details) -> Value {
-    let Value::Object(details) = details_answer(id, book) else { return Value::Null };
+    let Value::Object(details) = details_answer(id, book) else {
+        return Value::Null;
+    };
     let names = [
-        "id", "title", "subtitle", "authors", "authorAsins", "imageUrl", "publishYear", "publishedDate", "series", "seriesNumber", "description",
-        "added", "genres", "tags", "narrators", "isbn", "asin", "externalIdentifiers", "openLibraryId", "publisher", "language", "runtime",
-        "edition", "version", "explicit", "abridged", "monitored", "filePath", "fileSize", "basePath", "quality", "qualityProfileId",
+        "id",
+        "title",
+        "subtitle",
+        "authors",
+        "authorAsins",
+        "imageUrl",
+        "publishYear",
+        "publishedDate",
+        "series",
+        "seriesNumber",
+        "description",
+        "added",
+        "genres",
+        "tags",
+        "narrators",
+        "isbn",
+        "asin",
+        "externalIdentifiers",
+        "openLibraryId",
+        "publisher",
+        "language",
+        "runtime",
+        "edition",
+        "version",
+        "explicit",
+        "abridged",
+        "monitored",
+        "filePath",
+        "fileSize",
+        "basePath",
+        "quality",
+        "qualityProfileId",
     ];
     let numbers: Vec<Value> = book
         .identifiers
@@ -677,10 +710,15 @@ pub fn plain_answer(id: i64, book: &Details) -> Value {
         .collect();
     let value = |name: &str| match name {
         "isbn" => details.get("isbns").cloned(),
-        "externalIdentifiers" => Some(numbers.clone().into()).filter(|_| !numbers.is_empty()),
+        "externalIdentifiers" => (!numbers.is_empty()).then(|| numbers.clone().into()),
         name => details.get(name).cloned(),
     };
-    Value::Object(names.iter().filter_map(|name| Some(((*name).to_owned(), value(name)?))).collect())
+    Value::Object(
+        names
+            .iter()
+            .filter_map(|name| Some(((*name).to_owned(), value(name)?)))
+            .collect(),
+    )
 }
 
 /// C# writes 7200 where Rust would write 7200.0.

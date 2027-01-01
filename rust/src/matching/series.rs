@@ -28,7 +28,10 @@ pub fn position(text: &str) -> Option<u32> {
     if text.is_empty() || text.len() > 16 {
         return None;
     }
-    if text.bytes().all(|letter| letter.is_ascii_digit() || letter == b'.') {
+    if text
+        .bytes()
+        .all(|letter| letter.is_ascii_digit() || letter == b'.')
+    {
         let number: f64 = text.parse().ok()?;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         return (number < 1e6).then(|| (number * 1000.0).round() as u32);
@@ -47,13 +50,36 @@ pub fn position(text: &str) -> Option<u32> {
     };
     let roman = text.to_uppercase();
     let values: Vec<i32> = roman.chars().map(value).collect::<Option<_>>()?;
-    let total: i32 = values.iter().enumerate().map(|(at, n)| if values.get(at + 1).is_some_and(|next| n < next) { -n } else { *n }).sum();
-    let mut left = u32::try_from(total).ok().filter(|total| (1..4000).contains(total))?;
+    let total: i32 = values
+        .iter()
+        .enumerate()
+        .map(|(at, n)| {
+            if values.get(at + 1).is_some_and(|next| n < next) {
+                -n
+            } else {
+                *n
+            }
+        })
+        .sum();
+    let mut left = u32::try_from(total)
+        .ok()
+        .filter(|total| (1..4000).contains(total))?;
     let number = left;
     let mut written = String::new();
     for (size, letters) in [
-        (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"),
-        (5, "V"), (4, "IV"), (1, "I"),
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
     ] {
         while left >= size {
             written.push_str(letters);
@@ -67,7 +93,10 @@ pub fn position(text: &str) -> Option<u32> {
 pub fn in_subtitle(subtitle: &str) -> Option<(String, String)> {
     let found = SUBTITLE.captures(subtitle)?;
     position(&found["position"])?;
-    Some((found["name"].trim().to_owned(), found["position"].to_owned()))
+    Some((
+        found["name"].trim().to_owned(),
+        found["position"].to_owned(),
+    ))
 }
 
 pub fn ends_with_position(text: &str) -> bool {
@@ -76,7 +105,10 @@ pub fn ends_with_position(text: &str) -> bool {
 
 fn key(name: &str) -> String {
     let text: Vec<char> = scene_words(name).chars().collect();
-    let is_digit = |at: Option<usize>| at.and_then(|at| text.get(at)).is_some_and(char::is_ascii_digit);
+    let is_digit = |at: Option<usize>| {
+        at.and_then(|at| text.get(at))
+            .is_some_and(char::is_ascii_digit)
+    };
     let plain: String = text
         .iter()
         .enumerate()
@@ -129,7 +161,11 @@ pub struct Series {
 pub type Claim = (String, u32);
 
 pub fn fit_together(claims: &[Claim]) -> bool {
-    claims.iter().all(|(name, number)| claims.iter().all(|(other, second)| name != other || number == second))
+    claims.iter().all(|(name, number)| {
+        claims
+            .iter()
+            .all(|(other, second)| name != other || number == second)
+    })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -147,13 +183,25 @@ impl Series {
         let mut facts: Vec<(String, Fact)> = Vec::new();
         for (name, number) in series {
             let own = key(name);
-            let place = facts.iter().position(|(_, fact)| fact.key == own).unwrap_or_else(|| {
-                facts.push((name.clone(), Fact { key: own.clone(), positions: Vec::new(), is_invalid: false }));
-                facts.len() - 1
-            });
+            let place = facts
+                .iter()
+                .position(|(_, fact)| fact.key == own)
+                .unwrap_or_else(|| {
+                    facts.push((
+                        name.clone(),
+                        Fact {
+                            key: own.clone(),
+                            positions: Vec::new(),
+                            is_invalid: false,
+                        },
+                    ));
+                    facts.len() - 1
+                });
             let fact = &mut facts[place].1;
             match position(number) {
-                Some(position) if !fact.positions.contains(&position) => fact.positions.push(position),
+                Some(position) if !fact.positions.contains(&position) => {
+                    fact.positions.push(position)
+                }
                 None if !number.trim().is_empty() => fact.is_invalid = true,
                 _ => {}
             }
@@ -169,8 +217,18 @@ impl Series {
                 }
             }
         }
-        let longest = new.exact.keys().chain(new.loose.keys()).map(|key| key.chars().count()).max();
-        let word = LABELS.series_descriptors.iter().map(|word| word.len() + 1).max().unwrap_or(0);
+        let longest = new
+            .exact
+            .keys()
+            .chain(new.loose.keys())
+            .map(|key| key.chars().count())
+            .max();
+        let word = LABELS
+            .series_descriptors
+            .iter()
+            .map(|word| word.len() + 1)
+            .max()
+            .unwrap_or(0);
         new.longest = longest.map_or(0, |longest| longest + word + 4);
         new.facts = facts.into_iter().map(|(_, fact)| fact).collect();
         new
@@ -178,7 +236,11 @@ impl Series {
 
     fn resolve(&self, name: &str) -> Vec<usize> {
         let key = key(name);
-        self.exact.get(&key).or_else(|| self.loose.get(&loose_key(&key))).cloned().unwrap_or_default()
+        self.exact
+            .get(&key)
+            .or_else(|| self.loose.get(&loose_key(&key)))
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub fn is_known(&self, name: &str) -> bool {
@@ -188,23 +250,33 @@ impl Series {
     /// The one series that this names, when it has a single number.
     pub fn only(&self, name: &str) -> Option<usize> {
         match self.resolve(name)[..] {
-            [one] if !self.facts[one].is_invalid && self.facts[one].positions.len() <= 1 => Some(one),
+            [one] if !self.facts[one].is_invalid && self.facts[one].positions.len() <= 1 => {
+                Some(one)
+            }
             _ => None,
         }
     }
 
     /// Reads a part of a release name. Without a number it only counts where a series is expected.
     pub fn read(&self, text: &str, without_number: bool) -> Found {
-        let label = text.get(..7).is_some_and(|start| start.eq_ignore_ascii_case("series:"));
+        let label = text
+            .get(..7)
+            .is_some_and(|start| start.eq_ignore_ascii_case("series:"));
         let text = if label { text[7..].trim() } else { text };
         let numbered = NUMBERED.captures(text);
         let alone = POSITION.captures(text);
         let is_clear = alone.is_some()
             || numbered.as_ref().is_some_and(|found| {
-                found.name("cue").is_some() || text[..found.name("position").unwrap().start()].trim_end().ends_with('#')
+                found.name("cue").is_some()
+                    || text[..found.name("position").unwrap().start()]
+                        .trim_end()
+                        .ends_with('#')
             });
-        let literal =
-            if without_number && !is_clear { self.exact.get(&key(text)).cloned().unwrap_or_default() } else { Vec::new() };
+        let literal = if without_number && !is_clear {
+            self.exact.get(&key(text)).cloned().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let mut number = None;
         let known = if !literal.is_empty() && alone.is_none() {
             literal
@@ -225,7 +297,9 @@ impl Series {
         if known.is_empty() {
             return Found::Unknown;
         }
-        let is_year = number.as_ref().is_some_and(|number| number.len() == 4 && number.bytes().all(|letter| letter.is_ascii_digit()));
+        let is_year = number.as_ref().is_some_and(|number| {
+            number.len() == 4 && number.bytes().all(|letter| letter.is_ascii_digit())
+        });
         if numbered.is_some() && alone.is_none() && is_year && !is_clear {
             return Found::Doubt("a number that can be a year or a place in the series");
         }
@@ -236,8 +310,12 @@ impl Series {
         if fact.is_invalid || fact.positions.len() > 1 {
             return Found::Doubt("a series whose number is not clear");
         }
-        let Some(number) = number else { return Found::Explained(Vec::new()) };
-        let Some(number) = position(&number) else { return Found::Nothing };
+        let Some(number) = number else {
+            return Found::Explained(Vec::new());
+        };
+        let Some(number) = position(&number) else {
+            return Found::Nothing;
+        };
         match fact.positions.first() {
             None if alone.is_some() => Found::Unknown,
             Some(own) if *own != number => Found::Doubt("another number in the series"),
@@ -252,7 +330,14 @@ mod tests {
 
     #[test]
     fn reads_numbers() {
-        for (text, expected) in [("2", Some(2000)), ("2.5", Some(2500)), ("IV", Some(4000)), ("IIII", None), ("x", Some(10_000)), ("two", None)] {
+        for (text, expected) in [
+            ("2", Some(2000)),
+            ("2.5", Some(2500)),
+            ("IV", Some(4000)),
+            ("IIII", None),
+            ("x", Some(10_000)),
+            ("two", None),
+        ] {
             assert_eq!(position(text), expected, "{text}");
         }
     }
@@ -260,12 +345,24 @@ mod tests {
     #[test]
     fn knows_the_series_of_a_book() {
         let series = Series::new(&[("The Harbor Lane Series".into(), "2".into())]);
-        assert!(matches!(series.read("Harbor Lane 2", false), Found::Explained(_)));
-        assert!(matches!(series.read("Harbor Lane, Book II", false), Found::Explained(_)));
+        assert!(matches!(
+            series.read("Harbor Lane 2", false),
+            Found::Explained(_)
+        ));
+        assert!(matches!(
+            series.read("Harbor Lane, Book II", false),
+            Found::Explained(_)
+        ));
         assert!(matches!(series.read("Book 2", false), Found::Explained(_)));
-        assert!(matches!(series.read("Harbor Lane 3", false), Found::Doubt(_)));
+        assert!(matches!(
+            series.read("Harbor Lane 3", false),
+            Found::Doubt(_)
+        ));
         assert_eq!(series.read("Other Lane 2", false), Found::Unknown);
         assert_eq!(series.read("Harbor Lane", false), Found::Nothing);
-        assert!(matches!(series.read("Harbor Lane", true), Found::Explained(_)));
+        assert!(matches!(
+            series.read("Harbor Lane", true),
+            Found::Explained(_)
+        ));
     }
 }

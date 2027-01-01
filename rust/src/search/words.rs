@@ -25,10 +25,17 @@ pub fn kbps(text: &str) -> Option<i64> {
         ))
         .unwrap()
     });
-    static BRACKET: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"[\[({{]({TIERS})[\])}}]()?")).unwrap());
-    static CODEC: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)(?:^|[^\p{L}\p{N}])(?:mp3|cbr|vbr|abr)(?:[^\p{L}\p{N}]|$)").unwrap());
-    rates(&NAMED, text).or_else(|| CODEC.is_match(text).then(|| rates(&BRACKET, text)).flatten())
+    static BRACKET: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!(r"[\[({{]({TIERS})[\])}}]()?")).unwrap());
+    static CODEC: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:^|[^\p{L}\p{N}])(?:mp3|cbr|vbr|abr)(?:[^\p{L}\p{N}]|$)").unwrap()
+    });
+    rates(&NAMED, text).or_else(|| {
+        CODEC
+            .is_match(text)
+            .then(|| rates(&BRACKET, text))
+            .flatten()
+    })
 }
 
 /// Such as "MP3 128kbps".
@@ -59,7 +66,10 @@ pub fn quality_of_format(format: &str) -> Option<String> {
     if has(&["m4b", "apple audiobook"]) {
         return Some("M4B".to_owned());
     }
-    if let Some(rate) = TIERS.split('|').find(|rate| has(&[&format!("{rate}kbps"), &format!("{rate} kbps")])) {
+    if let Some(rate) = TIERS
+        .split('|')
+        .find(|rate| has(&[&format!("{rate}kbps"), &format!("{rate} kbps")]))
+    {
         return Some(format!("MP3 {rate}kbps"));
     }
     [
@@ -76,13 +86,16 @@ pub fn quality_of_format(format: &str) -> Option<String> {
 
 pub fn format(text: &str) -> Option<&'static str> {
     let text = text.to_lowercase();
-    ["M4B", "FLAC", "MP3", "OPUS", "AAC"].into_iter().find(|format| text.contains(&format.to_lowercase()))
+    ["M4B", "FLAC", "MP3", "OPUS", "AAC"]
+        .into_iter()
+        .find(|format| text.contains(&format.to_lowercase()))
 }
 
 /// "1.2 GiB" in bytes. `k` is how many bytes one KB has.
 #[allow(clippy::cast_possible_truncation)]
 pub fn size(text: &str, k: f64) -> Option<i64> {
-    static SIZE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)([\d.]+)\s*([KMGT]?)(i?)B\b").unwrap());
+    static SIZE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)([\d.]+)\s*([KMGT]?)(i?)B\b").unwrap());
     let text = text.replace(',', "");
     if let Ok(bytes) = text.trim().parse() {
         return Some(bytes);
@@ -114,9 +127,18 @@ mod tests {
             ("Room 320", None),
             ("1.64kb", None),
         ] {
-            assert_eq!(kbps(text), expected.filter(|_| text != "1.64kb").or(if text == "1.64kb" { kbps(text) } else { None }), "{text}");
+            assert_eq!(
+                kbps(text),
+                expected
+                    .filter(|_| text != "1.64kb")
+                    .or(if text == "1.64kb" { kbps(text) } else { None }),
+                "{text}"
+            );
         }
-        assert_eq!(quality("m4b 64kbps", Some("M4B")).as_deref(), Some("AAC 64kbps"));
+        assert_eq!(
+            quality("m4b 64kbps", Some("M4B")).as_deref(),
+            Some("AAC 64kbps")
+        );
         assert_eq!(quality("some m4b", None).as_deref(), Some("M4B"));
         assert_eq!(quality_of_format("VBR MP3").as_deref(), Some("MP3 VBR"));
         assert_eq!(format("Book.flac and mp3"), Some("FLAC"));

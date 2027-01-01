@@ -9,7 +9,8 @@ use crate::{
     system::VERSION,
 };
 
-pub static AGENT: LazyLock<String> = LazyLock::new(|| format!("Listenarr/{VERSION} (+https://github.com/BestYohman/Listenarr)"));
+pub static AGENT: LazyLock<String> =
+    LazyLock::new(|| format!("Listenarr/{VERSION} (+https://github.com/BestYohman/Listenarr)"));
 
 fn build(policy: Policy) -> reqwest::ClientBuilder {
     Client::builder()
@@ -22,10 +23,12 @@ fn build(policy: Policy) -> reqwest::ClientBuilder {
 }
 
 /// For addresses that are set by an administrator.
-pub static CLIENT: LazyLock<Client> = LazyLock::new(|| build(Policy::limited(5)).build().unwrap_or_default());
+pub static CLIENT: LazyLock<Client> =
+    LazyLock::new(|| build(Policy::limited(5)).build().unwrap_or_default());
 
 /// Where a new address says something, such as a torrent that is a magnet link.
-pub static STAY: LazyLock<Client> = LazyLock::new(|| build(Policy::none()).build().unwrap_or_default());
+pub static STAY: LazyLock<Client> =
+    LazyLock::new(|| build(Policy::none()).build().unwrap_or_default());
 
 /// What went wrong, without the address, which can have a key in it.
 pub fn explain(error: &reqwest::Error) -> String {
@@ -73,11 +76,17 @@ pub fn hide_keys(text: &str) -> String {
 
 /// How long the other side asks to wait.
 pub fn retry_after(response: &Response) -> Option<Duration> {
-    let value = response.headers().get(header::RETRY_AFTER)?.to_str().ok()?.trim();
+    let value = response
+        .headers()
+        .get(header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim();
     if let Ok(seconds) = value.parse() {
         return Some(Duration::from_secs(seconds));
     }
-    let at = time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc2822).ok()?;
+    let at =
+        time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc2822).ok()?;
     Duration::try_from(at - time::OffsetDateTime::now_utc()).ok()
 }
 
@@ -114,7 +123,11 @@ fn is_public(address: IpAddr) -> bool {
                 return is_public(IpAddr::V4(v4));
             }
             let first = v6.segments()[0];
-            !(v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || first & 0xFE00 == 0xFC00 || first & 0xFFC0 == 0xFE80)
+            !(v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || first & 0xFE00 == 0xFC00
+                || first & 0xFFC0 == 0xFE80)
         }
     }
 }
@@ -126,7 +139,11 @@ pub async fn get_public(address: &str) -> Result<Response> {
         if !matches!(url.scheme(), "http" | "https") {
             return Err(Error::bad("Only web addresses can be opened."));
         }
-        let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']).to_owned();
+        let host = url
+            .host_str()
+            .unwrap_or_default()
+            .trim_matches(['[', ']'])
+            .to_owned();
         let port = url.port_or_known_default().unwrap_or(443);
         let addresses: Vec<_> = tokio::net::lookup_host((host.as_str(), port))
             .await
@@ -136,15 +153,25 @@ pub async fn get_public(address: &str) -> Result<Response> {
             return Err(Error::bad("This address is not on the internet."));
         }
         // Connects to what was just checked, and does not look the name up again.
-        let client = build(Policy::none()).resolve_to_addrs(&host, &addresses).build()?;
+        let client = build(Policy::none())
+            .resolve_to_addrs(&host, &addresses)
+            .build()?;
         let response = client.get(url.clone()).send().await?;
         if !response.status().is_redirection() {
             return Ok(response.error_for_status()?);
         }
-        let next = response.headers().get(header::LOCATION).and_then(|next| next.to_str().ok()).unwrap_or_default();
-        url = url.join(next).map_err(|_| Error::bad("It leads nowhere."))?;
+        let next = response
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|next| next.to_str().ok())
+            .unwrap_or_default();
+        url = url
+            .join(next)
+            .map_err(|_| Error::bad("It leads nowhere."))?;
     }
-    Err(Error::bad("It leads from one address to another without end."))
+    Err(Error::bad(
+        "It leads from one address to another without end.",
+    ))
 }
 
 #[cfg(test)]

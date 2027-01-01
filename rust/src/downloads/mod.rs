@@ -21,7 +21,10 @@ use crate::{
     history::{self, Event},
     http,
     notify::{self, News},
-    search::{Who, choose, release::{Kind, Release}},
+    search::{
+        Who, choose,
+        release::{Kind, Release},
+    },
 };
 
 /// The client of the files that Listenarr downloads itself. The C# version has the same name for it.
@@ -37,11 +40,17 @@ pub struct Refused {
 
 impl Refused {
     pub fn later(text: impl Into<String>) -> Self {
-        Self { text: text.into(), is_gone: false }
+        Self {
+            text: text.into(),
+            is_gone: false,
+        }
     }
 
     pub fn gone(text: impl Into<String>) -> Self {
-        Self { text: text.into(), is_gone: true }
+        Self {
+            text: text.into(),
+            is_gone: true,
+        }
     }
 }
 
@@ -131,7 +140,8 @@ impl Download {
 
     /// Its number in the client.
     pub fn in_client(&self) -> Option<String> {
-        self.fact("ClientDownloadId").or_else(|| self.fact("TorrentHash"))
+        self.fact("ClientDownloadId")
+            .or_else(|| self.fact("TorrentHash"))
     }
 
     pub fn is_direct(&self) -> bool {
@@ -140,7 +150,9 @@ impl Download {
 
     pub fn identity(&self) -> Option<String> {
         self.fact("ReleaseIdentity").or_else(|| {
-            let size = self.expected_size.or(Some(self.size).filter(|size| *size > 0));
+            let size = self
+                .expected_size
+                .or(Some(self.size).filter(|size| *size > 0));
             crate::search::release::identity(
                 self.fact("TorrentHash").as_deref(),
                 Some(self.url.as_str()).filter(|url| !url.is_empty()),
@@ -151,14 +163,19 @@ impl Download {
     }
 
     pub fn status_name(&self) -> &'static str {
-        usize::try_from(self.status).ok().and_then(|status| status::NAMES.get(status)).copied().unwrap_or("Queued")
+        usize::try_from(self.status)
+            .ok()
+            .and_then(|status| status::NAMES.get(status))
+            .copied()
+            .unwrap_or("Queued")
     }
 
     /// Only when nobody else changed how far it is meanwhile.
     pub async fn save(&self, db: &mut SqliteConnection, was: i64) -> Result<bool> {
         // One book never has two downloads at once. The database sees to that.
         let is_active = [0, 1, 2, 3, 5, 6, 9].contains(&self.status);
-        let messages = (!self.block_messages.is_empty()).then(|| json!(self.block_messages).to_string());
+        let messages =
+            (!self.block_messages.is_empty()).then(|| json!(self.block_messages).to_string());
         let changed = sqlx::query(
             "UPDATE Downloads SET Status = ?, Progress = ?, TotalSize = ?, DownloadedSize = ?, DownloadPath = ?, CompletedAt = ?,
                 ErrorMessage = ?, Metadata = ?, ImportAttempts = ?, ImportBlockReason = ?, ImportBlockMessages = ?,
@@ -206,31 +223,62 @@ impl Download {
 }
 
 pub async fn one(db: &SqlitePool, id: &str) -> Result<Download> {
-    let row = sqlx::query("SELECT * FROM Downloads WHERE Id = ?").bind(id.to_lowercase()).fetch_optional(db).await?;
-    row.as_ref().map(Download::read).ok_or_else(|| Error::not_found("Download not found"))
+    let row = sqlx::query("SELECT * FROM Downloads WHERE Id = ?")
+        .bind(id.to_lowercase())
+        .fetch_optional(db)
+        .await?;
+    row.as_ref()
+        .map(Download::read)
+        .ok_or_else(|| Error::not_found("Download not found"))
 }
 
 pub async fn with_status(db: &SqlitePool, statuses: &[i64]) -> Result<Vec<Download>> {
-    let statuses = statuses.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
-    let rows = sqlx::query(&format!("SELECT * FROM Downloads WHERE Status IN ({statuses}) ORDER BY StartedAt")).fetch_all(db).await?;
+    let statuses = statuses
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rows = sqlx::query(&format!(
+        "SELECT * FROM Downloads WHERE Status IN ({statuses}) ORDER BY StartedAt"
+    ))
+    .fetch_all(db)
+    .await?;
     Ok(rows.iter().map(Download::read).collect())
 }
 
 pub async fn forget(db: &SqlitePool, id: &str) -> Result<()> {
-    sqlx::query("DELETE FROM Downloads WHERE Id = ?").bind(id).execute(db).await?;
+    sqlx::query("DELETE FROM Downloads WHERE Id = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
     Ok(())
 }
 
 async fn book_title(db: &SqlitePool, book: Option<i64>) -> Result<Option<String>> {
-    Ok(sqlx::query_scalar::<_, Option<String>>("SELECT Title FROM Audiobooks WHERE Id = ?").bind(book).fetch_optional(db).await?.flatten())
+    Ok(
+        sqlx::query_scalar::<_, Option<String>>("SELECT Title FROM Audiobooks WHERE Id = ?")
+            .bind(book)
+            .fetch_optional(db)
+            .await?
+            .flatten(),
+    )
 }
 
 /// Writes down what happened with a download.
-pub async fn write(app: &Shared, download: &Download, event: &str, outcome: &str, message: Option<&str>, data: Option<Value>) -> Result<()> {
+pub async fn write(
+    app: &Shared,
+    download: &Download,
+    event: &str,
+    outcome: &str,
+    message: Option<&str>,
+    data: Option<Value>,
+) -> Result<()> {
     let is_problem = outcome == "Failed";
     let event = Event {
         book: download.book,
-        book_title: book_title(&app.db, download.book).await?.or_else(|| Some(download.title.clone())),
+        book_title: book_title(&app.db, download.book)
+            .await?
+            .or_else(|| Some(download.title.clone())),
         source_title: Some(download.title.clone()),
         event,
         message: message.map(str::to_owned),
@@ -247,9 +295,16 @@ pub async fn write(app: &Shared, download: &Download, event: &str, outcome: &str
 }
 
 pub async fn news(app: &Shared, book: Option<i64>, title: &str, more: String) -> Result<News> {
-    let row = sqlx::query("SELECT * FROM Audiobooks WHERE Id = ?").bind(book).fetch_optional(&app.db).await?;
+    let row = sqlx::query("SELECT * FROM Audiobooks WHERE Id = ?")
+        .bind(book)
+        .fetch_optional(&app.db)
+        .await?;
     Ok(row.as_ref().map_or_else(
-        || News { title: title.to_owned(), more: more.clone(), ..News::default() },
+        || News {
+            title: title.to_owned(),
+            more: more.clone(),
+            ..News::default()
+        },
         |row| News {
             title: get::<Option<String>>(row, "Title").unwrap_or_else(|| title.to_owned()),
             author: list(get(row, "Authors")).unwrap_or_default().join(", "),
@@ -267,12 +322,26 @@ async fn nzb(app: &Shared, order: &Order) -> std::result::Result<String, Refused
     if release.implementation == "AbookLink" {
         return abook::fetch(app, order.errand, release).await;
     }
-    let url = release.url.as_deref().ok_or_else(|| Refused::gone("This release has no NZB file."))?;
-    let response = http::CLIENT.get(url).send().await.map_err(|error| Refused::later(http::explain(&error)))?;
+    let url = release
+        .url
+        .as_deref()
+        .ok_or_else(|| Refused::gone("This release has no NZB file."))?;
+    let response = http::CLIENT
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| Refused::later(http::explain(&error)))?;
     let status = response.status();
     if !status.is_success() {
-        let text = format!("The NZB file could not be fetched. {}", http::explain_status(status));
-        return Err(if matches!(status.as_u16(), 404 | 410) { Refused::gone(text) } else { Refused::later(text) });
+        let text = format!(
+            "The NZB file could not be fetched. {}",
+            http::explain_status(status)
+        );
+        return Err(if matches!(status.as_u16(), 404 | 410) {
+            Refused::gone(text)
+        } else {
+            Refused::later(text)
+        });
     }
     let bytes = http::read(response, 200 << 20).await?;
     if let Some(nzb) = Nzb::read(&bytes) {
@@ -280,8 +349,20 @@ async fn nzb(app: &Shared, order: &Order) -> std::result::Result<String, Refused
     }
     // Usually an error of the indexer, such as that it was asked too often today.
     let text = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).into_owned();
-    let said = crate::search::torznab::open(&text).and_then(|document| document.root_element().attribute("description").map(str::to_owned));
-    Err(Refused::later(format!("{}: {}", release.indexer_name, said.map_or_else(|| "It did not give an NZB file.".to_owned(), |said| http::hide_keys(&said)))))
+    let said = crate::search::torznab::open(&text).and_then(|document| {
+        document
+            .root_element()
+            .attribute("description")
+            .map(str::to_owned)
+    });
+    Err(Refused::later(format!(
+        "{}: {}",
+        release.indexer_name,
+        said.map_or_else(
+            || "It did not give an NZB file.".to_owned(),
+            |said| http::hide_keys(&said)
+        )
+    )))
 }
 
 /// Sends a release to the program that downloads it. Returns the number of the download.
@@ -305,14 +386,30 @@ pub async fn send(app: &Shared, order: Order) -> std::result::Result<String, Ref
     };
     match result {
         Ok(id) => {
-            tracing::info!("Sent \"{}\" to {}", release.title, client.map_or("Listenarr itself", |client| &client.name));
+            tracing::info!(
+                "Sent \"{}\" to {}",
+                release.title,
+                client.map_or("Listenarr itself", |client| &client.name)
+            );
             app.changed();
             Ok(id)
         }
         Err(refused) => {
-            tracing::warn!("\"{}\" could not be downloaded: {}", release.title, refused.text);
+            tracing::warn!(
+                "\"{}\" could not be downloaded: {}",
+                release.title,
+                refused.text
+            );
             if let (true, Some(identity)) = (refused.is_gone, release.identity()) {
-                blocklist::block(&app.db, order.book, &identity, &release.title, Some(release.size), &refused.text).await?;
+                blocklist::block(
+                    &app.db,
+                    order.book,
+                    &identity,
+                    &release.title,
+                    Some(release.size),
+                    &refused.text,
+                )
+                .await?;
                 app.changed();
             }
             Err(refused)
@@ -328,7 +425,13 @@ async fn is_busy(db: &SqlitePool, book: i64) -> Result<bool> {
 }
 
 /// Writes the download down before it starts, so that it can never run without Listenarr knowing.
-pub async fn insert(app: &Shared, order: &Order, client: &str, path: &str, hash: Option<&str>) -> Result<Download> {
+pub async fn insert(
+    app: &Shared,
+    order: &Order,
+    client: &str,
+    path: &str,
+    hash: Option<&str>,
+) -> Result<Download> {
     let release = &order.release;
     let mut download = Download {
         id: crate::settings::new_id(),
@@ -336,7 +439,10 @@ pub async fn insert(app: &Shared, order: &Order, client: &str, path: &str, hash:
         title: release.title.clone(),
         author: release.author.clone().unwrap_or_default(),
         // The address can have a key in it, and the page of the release says as much.
-        url: release.page.clone().unwrap_or_else(|| format!("{}#{}", release.indexer_name, release.id)),
+        url: release
+            .page
+            .clone()
+            .unwrap_or_else(|| format!("{}#{}", release.indexer_name, release.id)),
         size: release.size,
         path: path.to_owned(),
         started: dates::now(),
@@ -378,38 +484,75 @@ pub async fn insert(app: &Shared, order: &Order, client: &str, path: &str, hash:
     .execute(&app.db)
     .await;
     match result {
-        Err(sqlx::Error::Database(error)) if error.is_unique_violation() => Err(Error::conflict("This book is being downloaded already.")),
+        Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
+            Err(Error::conflict("This book is being downloaded already."))
+        }
         other => other.map(|_| download).map_err(Into::into),
     }
 }
 
-async fn give(app: &Shared, order: &Order, client: &clients::Client) -> std::result::Result<String, Refused> {
+async fn give(
+    app: &Shared,
+    order: &Order,
+    client: &clients::Client,
+) -> std::result::Result<String, Refused> {
     let release = &order.release;
     let title = release.title.clone();
     let parcel = match release.kind {
-        Kind::Usenet => Parcel::Nzb { text: nzb(app, order).await?, title },
+        Kind::Usenet => Parcel::Nzb {
+            text: nzb(app, order).await?,
+            title,
+        },
         _ => {
             let torrent = torrent::fetch(app, release).await?;
-            Parcel::Torrent { hash: torrent.hash, file: torrent.file, magnet: torrent.magnet, title }
+            Parcel::Torrent {
+                hash: torrent.hash,
+                file: torrent.file,
+                magnet: torrent.magnet,
+                title,
+            }
         }
     };
     let hash = match &parcel {
         Parcel::Torrent { hash, .. } => Some(hash.clone()),
         Parcel::Nzb { .. } => None,
     };
-    let mut download = insert(app, order, &client.id, &client.download_path, hash.as_deref()).await?;
+    let mut download = insert(
+        app,
+        order,
+        &client.id,
+        &client.download_path,
+        hash.as_deref(),
+    )
+    .await?;
     match work::add(client, &parcel).await {
         Ok(id) => {
             download.set("ClientDownloadId", id);
             let facts = Value::Object(download.facts.clone()).to_string();
-            sqlx::query("UPDATE Downloads SET Metadata = ? WHERE Id = ?").bind(facts).bind(&download.id).execute(&app.db).await.map_err(Error::from)?;
+            sqlx::query("UPDATE Downloads SET Metadata = ? WHERE Id = ?")
+                .bind(facts)
+                .bind(&download.id)
+                .execute(&app.db)
+                .await
+                .map_err(Error::from)?;
         }
         Err(error) => {
-            write(app, &download, "DownloadFailed", "Failed", Some(error.message()), None).await?;
+            write(
+                app,
+                &download,
+                "DownloadFailed",
+                "Failed",
+                Some(error.message()),
+                None,
+            )
+            .await?;
             forget(&app.db, &download.id).await?;
             // Nobody looks at it, so the same release would be tried again and again.
             let has_it = error.message().contains("already") && order.who == Who::Nobody;
-            return Err(Refused { text: error.message().to_owned(), is_gone: has_it });
+            return Err(Refused {
+                text: error.message().to_owned(),
+                is_gone: has_it,
+            });
         }
     }
     started(app, order, &download, &client.name).await?;
@@ -420,7 +563,14 @@ pub async fn started(app: &Shared, order: &Order, download: &Download, client: &
     let release = &order.release;
     let data = json!({ "Indexer": release.indexer_name, "Quality": release.quality, "Size": release.size, "Score": order.points });
     write(app, download, "Grabbed", "Succeeded", None, Some(data)).await?;
-    let more = format!("{} from {}, with {client}", release.title, release.indexer_name);
-    notify::tell(app, "book-downloading", news(app, download.book, &download.title, more).await?);
+    let more = format!(
+        "{} from {}, with {client}",
+        release.title, release.indexer_name
+    );
+    notify::tell(
+        app,
+        "book-downloading",
+        news(app, download.book, &download.title, more).await?,
+    );
     Ok(())
 }

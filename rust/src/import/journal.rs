@@ -85,13 +85,20 @@ impl Journal {
 
     async fn swap(&self) -> Result<()> {
         for old in &self.old {
-            tokio::fs::rename(&old.path, &old.temporary).await.map_err(|error| in_use(&old.path, &error))?;
+            tokio::fs::rename(&old.path, &old.temporary)
+                .await
+                .map_err(|error| in_use(&old.path, &error))?;
         }
         for new in &self.new {
             if tokio::fs::try_exists(&new.to).await? {
-                return Err(Error::conflict(format!("\"{}\" is there already.", new.to.display())));
+                return Err(Error::conflict(format!(
+                    "\"{}\" is there already.",
+                    new.to.display()
+                )));
             }
-            tokio::fs::rename(&new.temporary, &new.to).await.map_err(|error| in_use(&new.to, &error))?;
+            tokio::fs::rename(&new.temporary, &new.to)
+                .await
+                .map_err(|error| in_use(&new.to, &error))?;
         }
         Ok(())
     }
@@ -108,7 +115,10 @@ impl Journal {
         for old in &self.old {
             if tokio::fs::try_exists(&old.temporary).await? {
                 if tokio::fs::try_exists(&old.path).await? {
-                    return Err(Error::conflict(format!("\"{}\" cannot be put back, as another file is there.", old.path.display())));
+                    return Err(Error::conflict(format!(
+                        "\"{}\" cannot be put back, as another file is there.",
+                        old.path.display()
+                    )));
                 }
                 tokio::fs::rename(&old.temporary, &old.path).await?;
             }
@@ -119,8 +129,14 @@ impl Journal {
     /// Whether the file in the place of a new one is really the one that was put there. Every copy was complete before
     /// the first one got its name, so one without its other name has its final one.
     async fn is_ours(&self, new: &New) -> Result<bool> {
-        let is_old = self.old.iter().any(|old| old.path == new.to && !old.temporary.exists());
-        Ok(!is_old && tokio::fs::metadata(&new.to).await.is_ok_and(|placed| placed.len() == new.length))
+        let is_old = self
+            .old
+            .iter()
+            .any(|old| old.path == new.to && !old.temporary.exists());
+        Ok(!is_old
+            && tokio::fs::metadata(&new.to)
+                .await
+                .is_ok_and(|placed| placed.len() == new.length))
     }
 
     /// After the database knows the new files.
@@ -130,7 +146,10 @@ impl Journal {
 }
 
 fn in_use(path: &Path, error: &std::io::Error) -> Error {
-    Error::conflict(format!("\"{}\" could not be changed. Another program may be using it. ({error})", path.display()))
+    Error::conflict(format!(
+        "\"{}\" could not be changed. Another program may be using it. ({error})",
+        path.display()
+    ))
 }
 
 /// Copies a file completely, or makes it appear in a second place without using more room.
@@ -142,10 +161,13 @@ pub async fn copy(from: &Path, to: &Path, as_link: bool) -> Result<()> {
         return Ok(());
     }
     let expected = tokio::fs::metadata(from).await?.len();
-    if let Some((free, _)) = to.parent().and_then(crate::disk::room) {
-        if free < expected + (64 << 20) {
-            return Err(Error::conflict(format!("There is not enough room for it on the drive of \"{}\".", to.display())));
-        }
+    if let Some((free, _)) = to.parent().and_then(crate::disk::room)
+        && free < expected + (64 << 20)
+    {
+        return Err(Error::conflict(format!(
+            "There is not enough room for it on the drive of \"{}\".",
+            to.display()
+        )));
     }
     let copied = async {
         tokio::fs::copy(from, to).await?;
@@ -156,8 +178,14 @@ pub async fn copy(from: &Path, to: &Path, as_link: bool) -> Result<()> {
     .await;
     match copied {
         Ok(length) if length == expected => Ok(()),
-        Ok(_) => Err(Error::conflict(format!("\"{}\" was not copied completely.", from.display()))),
-        Err(error) => Err(Error::conflict(format!("\"{}\" could not be copied: {error}", from.display()))),
+        Ok(_) => Err(Error::conflict(format!(
+            "\"{}\" was not copied completely.",
+            from.display()
+        ))),
+        Err(error) => Err(Error::conflict(format!(
+            "\"{}\" could not be copied: {error}",
+            from.display()
+        ))),
     }
 }
 
@@ -167,32 +195,42 @@ pub async fn digest(path: &Path) -> Result<String> {
         let mut file = std::fs::File::open(path)?;
         let mut sum = Sha256::new();
         std::io::copy(&mut file, &mut sum)?;
-        Ok(sum.finalize().iter().map(|byte| format!("{byte:02X}")).collect())
+        Ok(sum
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02X}"))
+            .collect())
     })
     .await?
 }
 
 /// Finishes or undoes what was interrupted. Runs before anything else touches the library.
 pub async fn recover(app: &App) -> Result<()> {
-    let Ok(mut all) = tokio::fs::read_dir(folder(app)).await else { return Ok(()) };
+    let Ok(mut all) = tokio::fs::read_dir(folder(app)).await else {
+        return Ok(());
+    };
     while let Some(entry) = all.next_entry().await? {
         let path = entry.path();
         if path.extension().is_none_or(|kind| kind != "json") {
             continue;
         }
-        let Ok(journal) = serde_json::from_str::<Journal>(&tokio::fs::read_to_string(&path).await?) else {
+        let Ok(journal) = serde_json::from_str::<Journal>(&tokio::fs::read_to_string(&path).await?)
+        else {
             tracing::error!("The journal {} cannot be read", path.display());
             continue;
         };
-        let status: Option<i64> =
-            sqlx::query_scalar("SELECT Status FROM Downloads WHERE Id = ?").bind(&journal.download).fetch_optional(&app.db).await?;
+        let status: Option<i64> = sqlx::query_scalar("SELECT Status FROM Downloads WHERE Id = ?")
+            .bind(&journal.download)
+            .fetch_optional(&app.db)
+            .await?;
         // Files that were chosen by hand belong to no download. There the database knows the files themselves.
         let mut is_written = status == Some(crate::downloads::status::MOVED);
         if status.is_none() && !journal.new.is_empty() && journal.old.is_empty() {
-            let known: i64 = sqlx::query_scalar("SELECT count(*) FROM AudiobookFiles WHERE Path = ?")
-                .bind(journal.new[0].to.to_string_lossy())
-                .fetch_one(&app.db)
-                .await?;
+            let known: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM AudiobookFiles WHERE Path = ?")
+                    .bind(journal.new[0].to.to_string_lossy())
+                    .fetch_one(&app.db)
+                    .await?;
             is_written = known > 0;
         }
         if is_written {
@@ -204,7 +242,10 @@ pub async fn recover(app: &App) -> Result<()> {
                 tracing::info!("Undid an import that was interrupted");
                 journal.forget(app);
             }
-            Err(error) => tracing::error!("An interrupted import cannot be undone yet: {}", error.message()),
+            Err(error) => tracing::error!(
+                "An interrupted import cannot be undone yet: {}",
+                error.message()
+            ),
         }
     }
     Ok(())

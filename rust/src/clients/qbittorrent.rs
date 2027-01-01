@@ -1,8 +1,14 @@
 //! qBittorrent.
 
-use std::{collections::HashMap, sync::{LazyLock, Mutex}};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
 
-use reqwest::{RequestBuilder, Response, StatusCode, header, multipart::{Form, Part}};
+use reqwest::{
+    RequestBuilder, Response, StatusCode, header,
+    multipart::{Form, Part},
+};
 use serde_json::Value;
 use time::OffsetDateTime;
 
@@ -23,7 +29,12 @@ fn problem(client: &Client, text: &str) -> Error {
 }
 
 fn session_key(client: &Client) -> String {
-    format!("{}\n{}\n{}", client.address(), client.username, client.password)
+    format!(
+        "{}\n{}\n{}",
+        client.address(),
+        client.username,
+        client.password
+    )
 }
 
 async fn sign_in(client: &Client) -> Result<String> {
@@ -31,7 +42,10 @@ async fn sign_in(client: &Client) -> Result<String> {
     let response = HTTP
         .post(format!("{base}/api/v2/auth/login"))
         .header(header::REFERER, &base)
-        .form(&[("username", &client.username), ("password", &client.password)])
+        .form(&[
+            ("username", &client.username),
+            ("password", &client.password),
+        ])
         .send()
         .await
         .map_err(|error| problem(client, &http::explain(&error)))?;
@@ -45,16 +59,25 @@ async fn sign_in(client: &Client) -> Result<String> {
         .collect::<Vec<_>>()
         .join("; ");
     if status == StatusCode::FORBIDDEN {
-        return Err(problem(client, "It does not let Listenarr sign in for now, because of too many wrong passwords."));
+        return Err(problem(
+            client,
+            "It does not let Listenarr sign in for now, because of too many wrong passwords.",
+        ));
     }
     if status == StatusCode::NOT_FOUND {
         return Err(problem(client, "There is no qBittorrent at this address."));
     }
     let answer = response.text().await.unwrap_or_default();
-    if !status.is_success() || answer.trim() == "Fails." || cookie.is_empty() && status != StatusCode::NO_CONTENT && answer.trim() != "Ok." {
+    if !status.is_success()
+        || answer.trim() == "Fails."
+        || cookie.is_empty() && status != StatusCode::NO_CONTENT && answer.trim() != "Ok."
+    {
         return Err(problem(client, "It does not accept the name and password."));
     }
-    SESSIONS.lock().unwrap().insert(session_key(client), cookie.clone());
+    SESSIONS
+        .lock()
+        .unwrap()
+        .insert(session_key(client), cookie.clone());
     Ok(cookie)
 }
 
@@ -63,12 +86,24 @@ async fn send(client: &Client, request: impl Fn() -> RequestBuilder) -> Result<R
     let base = client.address();
     let with = |cookie: &str| {
         let request = request().header(header::REFERER, &base);
-        if cookie.is_empty() { request } else { request.header(header::COOKIE, cookie) }
+        if cookie.is_empty() {
+            request
+        } else {
+            request.header(header::COOKIE, cookie)
+        }
     };
     let explain = |error: reqwest::Error| problem(client, &http::explain(&error));
-    let known = SESSIONS.lock().unwrap().get(&session_key(client)).cloned().unwrap_or_default();
+    let known = SESSIONS
+        .lock()
+        .unwrap()
+        .get(&session_key(client))
+        .cloned()
+        .unwrap_or_default();
     let response = with(&known).send().await.map_err(explain)?;
-    if !matches!(response.status(), StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED) {
+    if !matches!(
+        response.status(),
+        StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED
+    ) {
         return Ok(response);
     }
     if client.username.is_empty() && client.password.is_empty() {
@@ -79,26 +114,46 @@ async fn send(client: &Client, request: impl Fn() -> RequestBuilder) -> Result<R
 }
 
 async fn get(client: &Client, path: &str, query: &[(&str, &str)]) -> Result<Value> {
-    let response = send(client, || HTTP.get(format!("{}/api/v2/{path}", client.address())).query(query)).await?;
+    let response = send(client, || {
+        HTTP.get(format!("{}/api/v2/{path}", client.address()))
+            .query(query)
+    })
+    .await?;
     if !response.status().is_success() {
         return Err(problem(client, &http::explain_status(response.status())));
     }
     let bytes = http::read(response, 64 << 20).await?;
-    serde_json::from_slice(&bytes).map_err(|_| problem(client, "It gave an answer that Listenarr does not understand."))
+    serde_json::from_slice(&bytes).map_err(|_| {
+        problem(
+            client,
+            "It gave an answer that Listenarr does not understand.",
+        )
+    })
 }
 
 async fn post(client: &Client, path: &str, fields: &[(&str, &str)]) -> Result<Response> {
-    send(client, || HTTP.post(format!("{}/api/v2/{path}", client.address())).form(fields)).await
+    send(client, || {
+        HTTP.post(format!("{}/api/v2/{path}", client.address()))
+            .form(fields)
+    })
+    .await
 }
 
 async fn post_checked(client: &Client, path: &str, fields: &[(&str, &str)]) -> Result<()> {
     let status = post(client, path, fields).await?.status();
-    if status.is_success() { Ok(()) } else { Err(problem(client, &http::explain_status(status))) }
+    if status.is_success() {
+        Ok(())
+    } else {
+        Err(problem(client, &http::explain_status(status)))
+    }
 }
 
 pub async fn test(client: &Client) -> Result<String> {
     SESSIONS.lock().unwrap().remove(&session_key(client));
-    let response = send(client, || HTTP.get(format!("{}/api/v2/app/version", client.address()))).await?;
+    let response = send(client, || {
+        HTTP.get(format!("{}/api/v2/app/version", client.address()))
+    })
+    .await?;
     if !response.status().is_success() {
         return Err(problem(client, &http::explain_status(response.status())));
     }
@@ -106,13 +161,29 @@ pub async fn test(client: &Client) -> Result<String> {
     if version.len() > 30 || version.contains('<') {
         return Err(problem(client, "Something else answers at this address."));
     }
-    Ok(format!("It works. qBittorrent {} answered.", version.trim()))
+    Ok(format!(
+        "It works. qBittorrent {} answered.",
+        version.trim()
+    ))
 }
 
-pub async fn add(client: &Client, hash: &str, file: Option<&[u8]>, magnet: Option<&str>, title: &str) -> Result<String> {
+pub async fn add(
+    client: &Client,
+    hash: &str,
+    file: Option<&[u8]>,
+    magnet: Option<&str>,
+    title: &str,
+) -> Result<String> {
     let has = |hash: &str| {
         let hash = hash.to_lowercase();
-        async move { Ok::<_, Error>(get(client, "torrents/info", &[("hashes", &hash)]).await?.as_array().is_some_and(|all| !all.is_empty())) }
+        async move {
+            Ok::<_, Error>(
+                get(client, "torrents/info", &[("hashes", &hash)])
+                    .await?
+                    .as_array()
+                    .is_some_and(|all| !all.is_empty()),
+            )
+        }
     };
     // One that is there for another reason is not taken over, as it would be removed after the import.
     if has(hash).await? {
@@ -133,7 +204,10 @@ pub async fn add(client: &Client, hash: &str, file: Option<&[u8]>, magnet: Optio
     };
     if let Some(stopped) = stopped {
         // The same for version 5 and for the ones before.
-        fields.extend([("stopped", stopped.to_owned()), ("paused", stopped.to_owned())]);
+        fields.extend([
+            ("stopped", stopped.to_owned()),
+            ("paused", stopped.to_owned()),
+        ]);
     }
     if setting("sequentialOrder") == "true" {
         fields.push(("sequentialDownload", "true".to_owned()));
@@ -149,13 +223,19 @@ pub async fn add(client: &Client, hash: &str, file: Option<&[u8]>, magnet: Optio
     }
     let name = format!("{}.torrent", crate::naming::safe(title));
     let response = send(client, || {
-        let mut form = fields.iter().fold(Form::new(), |form, (name, value)| form.text((*name).to_owned(), value.clone()));
+        let mut form = fields.iter().fold(Form::new(), |form, (name, value)| {
+            form.text((*name).to_owned(), value.clone())
+        });
         if let Some(file) = file {
-            form = form.part("torrents", Part::bytes(file.to_vec()).file_name(name.clone()));
+            form = form.part(
+                "torrents",
+                Part::bytes(file.to_vec()).file_name(name.clone()),
+            );
         } else {
             form = form.text("urls", magnet.unwrap_or_default().to_owned());
         }
-        HTTP.post(format!("{}/api/v2/torrents/add", client.address())).multipart(form)
+        HTTP.post(format!("{}/api/v2/torrents/add", client.address()))
+            .multipart(form)
     })
     .await?;
     let status = response.status();
@@ -167,15 +247,27 @@ pub async fn add(client: &Client, hash: &str, file: Option<&[u8]>, magnet: Optio
         return Err(problem(client, &http::explain_status(status)));
     }
     if initial == "forcestart" {
-        let _ = post(client, "torrents/setForceStart", &[("hashes", hash), ("value", "true")]).await;
+        let _ = post(
+            client,
+            "torrents/setForceStart",
+            &[("hashes", hash), ("value", "true")],
+        )
+        .await;
     }
     Ok(hash.to_owned())
 }
 
 fn state(name: &str, progress: f64) -> State {
     match name {
-        "uploading" | "stalledUP" | "checkingUP" | "forcedUP" | "queuedUP" | "pausedUP" | "stoppedUP" if progress >= 100.0 => State::Completed,
-        "pausedDL" | "stoppedDL" | "pausedUP" | "stoppedUP" | "error" | "missingFiles" => State::Paused,
+        "uploading" | "stalledUP" | "checkingUP" | "forcedUP" | "queuedUP" | "pausedUP"
+        | "stoppedUP"
+            if progress >= 100.0 =>
+        {
+            State::Completed
+        }
+        "pausedDL" | "stoppedDL" | "pausedUP" | "stoppedUP" | "error" | "missingFiles" => {
+            State::Paused
+        }
         "queuedDL" | "queuedUP" => State::Queued,
         _ => State::Downloading,
     }
@@ -208,16 +300,29 @@ fn is_shared_enough(torrent: &Value, limits: &Limits) -> bool {
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 fn item(torrent: &Value, limits: &Limits) -> Option<Item> {
-    let id = torrent["hash"].as_str().filter(|hash| !hash.is_empty())?.to_owned();
+    let id = torrent["hash"]
+        .as_str()
+        .filter(|hash| !hash.is_empty())?
+        .to_owned();
     let number = |name: &str| torrent[name].as_i64();
     let name = torrent["state"].as_str().unwrap_or_default();
     let progress = (torrent["progress"].as_f64().unwrap_or(0.0) * 100.0).clamp(0.0, 100.0);
     let size = number("size").unwrap_or(0);
     // "downloaded" also counts parts that were thrown away again.
-    let done = number("amount_left").filter(|left| *left >= 0).map_or((size as f64 * progress / 100.0) as i64, |left| (size - left).max(0));
-    let is_settled = !matches!(name, "moving" | "checkingDL" | "checkingResumeData" | "error" | "missingFiles");
+    let done = number("amount_left")
+        .filter(|left| *left >= 0)
+        .map_or((size as f64 * progress / 100.0) as i64, |left| {
+            (size - left).max(0)
+        });
+    let is_settled = !matches!(
+        name,
+        "moving" | "checkingDL" | "checkingResumeData" | "error" | "missingFiles"
+    );
     let state = state(name, progress);
-    let folder = torrent["save_path"].as_str().filter(|path| !path.is_empty()).map(str::to_owned);
+    let folder = torrent["save_path"]
+        .as_str()
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned);
     Some(Item {
         title: torrent["name"].as_str().unwrap_or_default().to_owned(),
         state,
@@ -246,7 +351,11 @@ fn item(torrent: &Value, limits: &Limits) -> Option<Item> {
 
 pub async fn list(client: &Client, which: Which<'_>) -> Result<Listing> {
     let ids = match which {
-        Which::Only(ids) => ids.iter().map(|id| id.to_lowercase()).collect::<Vec<_>>().join("|"),
+        Which::Only(ids) => ids
+            .iter()
+            .map(|id| id.to_lowercase())
+            .collect::<Vec<_>>()
+            .join("|"),
         Which::All => String::new(),
     };
     let category = client.category().unwrap_or_default();
@@ -256,19 +365,36 @@ pub async fn list(client: &Client, which: Which<'_>) -> Result<Listing> {
         Which::All => &[("category", &category)],
     };
     let torrents = get(client, "torrents/info", query).await?;
-    let torrents = torrents.as_array().ok_or_else(|| problem(client, "It gave an answer that Listenarr does not understand."))?;
-    let has_done = torrents.iter().any(|torrent| torrent["progress"] == 1 || torrent["progress"] == 1.0);
+    let torrents = torrents.as_array().ok_or_else(|| {
+        problem(
+            client,
+            "It gave an answer that Listenarr does not understand.",
+        )
+    })?;
+    let has_done = torrents
+        .iter()
+        .any(|torrent| torrent["progress"] == 1 || torrent["progress"] == 1.0);
     let limits = if has_done {
         let all = get(client, "app/preferences", &[]).await?;
         let is_on = |name: &str| all[name] == true;
         Limits {
-            ratio: all["max_ratio"].as_f64().filter(|ratio| is_on("max_ratio_enabled") && *ratio > 0.0),
-            minutes: all["max_seeding_time"].as_i64().filter(|minutes| is_on("max_seeding_time_enabled") && *minutes > 0),
+            ratio: all["max_ratio"]
+                .as_f64()
+                .filter(|ratio| is_on("max_ratio_enabled") && *ratio > 0.0),
+            minutes: all["max_seeding_time"]
+                .as_i64()
+                .filter(|minutes| is_on("max_seeding_time_enabled") && *minutes > 0),
         }
     } else {
-        Limits { ratio: None, minutes: None }
+        Limits {
+            ratio: None,
+            minutes: None,
+        }
     };
-    let mut listing = Listing { items: Vec::new(), is_complete: true };
+    let mut listing = Listing {
+        items: Vec::new(),
+        is_complete: true,
+    };
     for torrent in torrents {
         let Some(mut item) = item(torrent, &limits) else {
             listing.is_complete = false;
@@ -278,7 +404,9 @@ pub async fn list(client: &Client, which: Which<'_>) -> Result<Listing> {
             continue;
         }
         // Which files it has only matters for the import.
-        if let (Which::Only(_), State::Completed, Some(folder)) = (which, item.state, item.folder.clone()) {
+        if let (Which::Only(_), State::Completed, Some(folder)) =
+            (which, item.state, item.folder.clone())
+        {
             let files = get(client, "torrents/files", &[("hash", &item.id)]).await?;
             let names: Vec<String> = files
                 .as_array()
@@ -297,13 +425,27 @@ pub async fn list(client: &Client, which: Which<'_>) -> Result<Listing> {
 
 pub async fn remove(client: &Client, id: &str, with_files: bool) -> Result<()> {
     let files = if with_files { "true" } else { "false" };
-    post_checked(client, "torrents/delete", &[("hashes", &id.to_lowercase()), ("deleteFiles", files)]).await
+    post_checked(
+        client,
+        "torrents/delete",
+        &[("hashes", &id.to_lowercase()), ("deleteFiles", files)],
+    )
+    .await
 }
 
 pub async fn set_category(client: &Client, id: &str, category: &str) -> Result<()> {
-    let fields = [("hashes", id.to_lowercase()), ("category", category.to_owned())];
-    let fields = fields.each_ref().map(|(name, value)| (*name, value.as_str()));
-    if post(client, "torrents/setCategory", &fields).await?.status() == StatusCode::CONFLICT {
+    let fields = [
+        ("hashes", id.to_lowercase()),
+        ("category", category.to_owned()),
+    ];
+    let fields = fields
+        .each_ref()
+        .map(|(name, value)| (*name, value.as_str()));
+    if post(client, "torrents/setCategory", &fields)
+        .await?
+        .status()
+        == StatusCode::CONFLICT
+    {
         // It does not know the category yet.
         post_checked(client, "torrents/createCategory", &[("category", category)]).await?;
         return post_checked(client, "torrents/setCategory", &fields).await;
@@ -317,11 +459,17 @@ mod tests {
 
     #[test]
     fn reads_a_torrent() {
-        let none = Limits { ratio: None, minutes: None };
+        let none = Limits {
+            ratio: None,
+            minutes: None,
+        };
         let torrent = serde_json::json!({ "hash": "ab", "name": "A Book", "state": "stalledDL", "progress": 0.5, "size": 100,
             "amount_left": 40, "eta": 8_640_000, "save_path": "H:\\Downloads", "num_seeds": 0 });
         let read = item(&torrent, &none).unwrap();
-        assert_eq!((read.state, read.done, read.seconds_left, read.is_stalled), (State::Downloading, 60, None, true));
+        assert_eq!(
+            (read.state, read.done, read.seconds_left, read.is_stalled),
+            (State::Downloading, 60, None, true)
+        );
         for (name, progress, expected) in [
             ("stalledUP", 1.0, State::Completed),
             ("stoppedUP", 1.0, State::Completed),
@@ -337,14 +485,21 @@ mod tests {
 
     #[test]
     fn knows_when_it_was_shared_enough() {
-        let global = Limits { ratio: Some(1.0), minutes: Some(60) };
-        let torrent = |ratio: f64, seconds: i64, own: f64| {
-            serde_json::json!({ "ratio": ratio, "seeding_time": seconds, "ratio_limit": own, "seeding_time_limit": -2 })
+        let global = Limits {
+            ratio: Some(1.0),
+            minutes: Some(60),
         };
+        let torrent = |ratio: f64, seconds: i64, own: f64| serde_json::json!({ "ratio": ratio, "seeding_time": seconds, "ratio_limit": own, "seeding_time_limit": -2 });
         assert!(!is_shared_enough(&torrent(0.5, 60, -2.0), &global));
         assert!(is_shared_enough(&torrent(1.0, 60, -2.0), &global));
         assert!(is_shared_enough(&torrent(0.5, 3600, -2.0), &global));
         assert!(!is_shared_enough(&torrent(1.5, 60, 2.0), &global));
-        assert!(is_shared_enough(&torrent(0.0, 0, -2.0), &Limits { ratio: None, minutes: None }));
+        assert!(is_shared_enough(
+            &torrent(0.0, 0, -2.0),
+            &Limits {
+                ratio: None,
+                minutes: None
+            }
+        ));
     }
 }

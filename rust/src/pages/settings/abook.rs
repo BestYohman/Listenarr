@@ -6,7 +6,10 @@ use maud::{Markup, html};
 use super::super::{Frame, form, layout, time};
 use crate::{
     App, Shared,
-    abook::{budget::BOOK_REST, nzbking::{self, Account}},
+    abook::{
+        budget::BOOK_REST,
+        nzbking::{self, Account},
+    },
     dates::{self, Moment},
     error::{Error, Result},
     forms::{Fields, done, finish},
@@ -107,18 +110,33 @@ pub async fn show(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
             }
         }
     };
-    Ok(layout::page(&frame, "/settings/indexers", "abook.link", &html! {}, &body))
+    Ok(layout::page(
+        &frame,
+        "/settings/indexers",
+        "abook.link",
+        &html! {},
+        &body,
+    ))
 }
 
 pub async fn save(State(app): State<Shared>, fields: Fields) -> Response {
-    let account = || Account { feed_key: fields.filled("key"), user_name: fields.filled("name"), password: fields.filled("password") };
+    let account = || Account {
+        feed_key: fields.filled("key"),
+        user_name: fields.filled("name"),
+        password: fields.filled("password"),
+    };
     match fields.get("do").unwrap_or_default() {
         "next" => {
             app.abook.schedule.ask_now();
-            done(PAGE, "The next book is looked up within a minute, unless a limit is reached.")
+            done(
+                PAGE,
+                "The next book is looked up within a minute, unless a limit is reached.",
+            )
         }
         "forget" => {
-            let result = fields.number("id").map(|id| app.abook.not_found.forget(Some(id)));
+            let result = fields
+                .number("id")
+                .map(|id| app.abook.not_found.forget(Some(id)));
             finish(PAGE, result, |()| "Forgotten.".to_owned())
         }
         "forget-all" => {
@@ -129,7 +147,9 @@ pub async fn save(State(app): State<Shared>, fields: Fields) -> Response {
             app.abook.nzbking.save(&account());
             let problem = nzbking::find_problem(&app).await;
             let result = problem.map_or(Ok(()), |problem| Err(Error::bad(problem)));
-            finish(PAGE, result, |()| "NZBKing works. Listenarr can search it and sign in.".to_owned())
+            finish(PAGE, result, |()| {
+                "NZBKing works. Listenarr can search it and sign in.".to_owned()
+            })
         }
         _ => {
             app.abook.nzbking.save(&account());

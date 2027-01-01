@@ -3,12 +3,7 @@
 //! The site allows 30 requests an hour, 150 thanks a day and 50 unlocks a day. Listenarr stays far below that, and
 //! turns itself off as soon as the site does not like something.
 
-use std::{
-    collections::BTreeMap,
-    path::PathBuf,
-    sync::Mutex,
-    time::Duration,
-};
+use std::{collections::BTreeMap, path::PathBuf, sync::Mutex, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
@@ -86,7 +81,10 @@ impl Ledger {
     }
 
     fn in_burst(&self, now: Moment) -> usize {
-        self.requests.iter().filter(|at| at.is_within(5 * MINUTE, now)).count()
+        self.requests
+            .iter()
+            .filter(|at| at.is_within(5 * MINUTE, now))
+            .count()
     }
 
     fn pause(&mut self, wait: Duration, because: &str, now: Moment) {
@@ -98,9 +96,18 @@ impl Ledger {
     }
 
     fn no_unlocks_left(&self, now: Moment) -> Option<(String, Duration)> {
-        let first = self.unlocks.first().filter(|_| self.unlocks.len() >= MOST_UNLOCKS_A_DAY)?;
+        let first = self
+            .unlocks
+            .first()
+            .filter(|_| self.unlocks.len() >= MOST_UNLOCKS_A_DAY)?;
         let wait = until(*first + DAY, now);
-        Some((format!("Listenarr unlocks at most {MOST_UNLOCKS_A_DAY} books a day at abook.link. Try again {}.", in_words(wait)), wait))
+        Some((
+            format!(
+                "Listenarr unlocks at most {MOST_UNLOCKS_A_DAY} books a day at abook.link. Try again {}.",
+                in_words(wait)
+            ),
+            wait,
+        ))
     }
 }
 
@@ -111,7 +118,10 @@ fn growing(times: u32) -> Duration {
 
 impl Budget {
     pub fn new(file: PathBuf) -> Self {
-        Self { file, ledger: Mutex::default() }
+        Self {
+            file,
+            ledger: Mutex::default(),
+        }
     }
 
     fn load(&self, now: Moment) -> Ledger {
@@ -141,11 +151,15 @@ impl Budget {
     fn change<T>(&self, now: Moment, work: impl FnOnce(&mut Ledger) -> T) -> (T, bool) {
         self.with(now, |ledger| {
             let result = work(ledger);
-            let saved = serde_json::to_string(ledger).is_ok_and(|text| match write_whole(&self.file, &text) {
-                Ok(()) => true,
-                Err(error) => {
-                    tracing::error!("The count of requests to abook.link could not be saved: {error}");
-                    false
+            let saved = serde_json::to_string(ledger).is_ok_and(|text| {
+                match write_whole(&self.file, &text) {
+                    Ok(()) => true,
+                    Err(error) => {
+                        tracing::error!(
+                            "The count of requests to abook.link could not be saved: {error}"
+                        );
+                        false
+                    }
                 }
             });
             (result, saved)
@@ -168,7 +182,9 @@ impl Budget {
             most_unlocks_a_day: MOST_UNLOCKS_A_DAY,
             books_looked_up: ledger.looked_up.len(),
             paused_until: ledger.paused_until,
-            problem: ledger.paused_until.and_then(|_| ledger.paused_because.clone()),
+            problem: ledger
+                .paused_until
+                .and_then(|_| ledger.paused_because.clone()),
         })
     }
 
@@ -177,22 +193,28 @@ impl Budget {
             ledger.paused_until.is_none()
                 && ledger.unlocks.len() < MOST_UNLOCKS_A_DAY
                 && ledger.in_burst(now) + REQUESTS_FOR_A_BOOK <= MOST_IN_FIVE_MINUTES
-                && ledger.requests.len() + REQUESTS_FOR_A_BOOK <= MOST_REQUESTS_A_DAY - KEPT_FOR_UNLOCKS
+                && ledger.requests.len() + REQUESTS_FOR_A_BOOK
+                    <= MOST_REQUESTS_A_DAY - KEPT_FOR_UNLOCKS
         })
     }
 
     /// Has to be asked before every single request.
     pub fn take(&self, ask: Ask, now: Moment) -> Result<(), Trouble> {
-        let held_back = |reason: String, wait: Duration| Err(Trouble { kind: Kind::HeldBack, text: reason, wait: Some(wait) });
+        let held_back = |reason: String, wait: Duration| {
+            Err(Trouble {
+                kind: Kind::HeldBack,
+                text: reason,
+                wait: Some(wait),
+            })
+        };
         let (result, is_saved) = self.change(now, |ledger| {
             if let Some(paused) = ledger.paused_until {
                 return held_back(ledger.paused_because.clone().unwrap_or_default(), until(paused, now));
             }
-            if ask == Ask::Unlock {
-                if let Some((reason, wait)) = ledger.no_unlocks_left(now) {
+            if ask == Ask::Unlock
+                && let Some((reason, wait)) = ledger.no_unlocks_left(now) {
                     return held_back(reason, wait);
                 }
-            }
             let most = if ask == Ask::Lookup { MOST_REQUESTS_A_DAY - KEPT_FOR_UNLOCKS } else { MOST_REQUESTS_A_DAY };
             if ledger.requests.len() >= most {
                 let wait = until(ledger.requests[0] + DAY, now);
@@ -210,7 +232,11 @@ impl Budget {
             Ok(())
         });
         if result.is_ok() && !is_saved {
-            return held_back("Listenarr cannot write down how often it asks abook.link, so it does not ask.".into(), HOUR);
+            return held_back(
+                "Listenarr cannot write down how often it asks abook.link, so it does not ask."
+                    .into(),
+                HOUR,
+            );
         }
         result
     }
@@ -284,7 +310,11 @@ impl Budget {
 
     pub fn mark(&self, book: i64, is_looked_up: bool, now: Moment) {
         self.change(now, |ledger| {
-            if is_looked_up { ledger.looked_up.insert(book, now) } else { ledger.looked_up.remove(&book) };
+            if is_looked_up {
+                ledger.looked_up.insert(book, now)
+            } else {
+                ledger.looked_up.remove(&book)
+            };
         });
     }
 }
@@ -299,7 +329,11 @@ mod tests {
     }
 
     fn trouble(kind: Kind) -> Trouble {
-        Trouble { kind, text: "No.".into(), wait: None }
+        Trouble {
+            kind,
+            text: "No.".into(),
+            wait: None,
+        }
     }
 
     #[test]
@@ -309,7 +343,10 @@ mod tests {
         for _ in 0..MOST_IN_FIVE_MINUTES {
             budget.take(Ask::Lookup, start).unwrap();
         }
-        assert_eq!(budget.take(Ask::Unlock, start).unwrap_err().kind, Kind::HeldBack);
+        assert_eq!(
+            budget.take(Ask::Unlock, start).unwrap_err().kind,
+            Kind::HeldBack
+        );
         assert!(!budget.has_room_for_a_book(start));
         let mut now = start;
         let mut asked = MOST_IN_FIVE_MINUTES;
@@ -331,7 +368,10 @@ mod tests {
         assert_eq!(unlocked, MOST_UNLOCKS_A_DAY);
         assert!(budget.reason(now).unwrap().contains("25 books a day"));
         // It is still known after a restart.
-        assert_eq!(Budget::new(file.clone()).usage(now).unlocks_today, MOST_UNLOCKS_A_DAY);
+        assert_eq!(
+            Budget::new(file.clone()).usage(now).unlocks_today,
+            MOST_UNLOCKS_A_DAY
+        );
         assert!(Budget::new(file.clone()).reason(now + DAY).is_none());
         std::fs::remove_file(file).unwrap();
     }
@@ -340,12 +380,28 @@ mod tests {
     fn stops_when_the_site_does_not_like_it() {
         let (budget, file) = budget();
         let now = Moment::now();
-        assert_eq!(budget.refused(&trouble(Kind::TooManyRequests), Ask::Lookup, now), None);
+        assert_eq!(
+            budget.refused(&trouble(Kind::TooManyRequests), Ask::Lookup, now),
+            None
+        );
         assert!(budget.take(Ask::Lookup, now + 59 * MINUTE).is_err());
         assert!(budget.take(Ask::Lookup, now + 61 * MINUTE).is_ok());
-        assert!(budget.refused(&trouble(Kind::UnlockLimit), Ask::Unlock, now + 62 * MINUTE).unwrap().contains("twice"));
-        assert!(budget.refused(&trouble(Kind::KeyRefused), Ask::Lookup, now).is_some());
-        assert!(budget.refused(&trouble(Kind::KeyRefused), Ask::Check, now).is_none());
+        assert!(
+            budget
+                .refused(&trouble(Kind::UnlockLimit), Ask::Unlock, now + 62 * MINUTE)
+                .unwrap()
+                .contains("twice")
+        );
+        assert!(
+            budget
+                .refused(&trouble(Kind::KeyRefused), Ask::Lookup, now)
+                .is_some()
+        );
+        assert!(
+            budget
+                .refused(&trouble(Kind::KeyRefused), Ask::Check, now)
+                .is_none()
+        );
         std::fs::remove_file(&file).unwrap();
         let budget = Budget::new(file.clone());
         for time in 1..=5 {
@@ -373,7 +429,14 @@ mod tests {
         );
         std::fs::write(&file, text).unwrap();
         let usage = budget.usage(now);
-        assert_eq!((usage.requests_today, usage.unlocks_today, usage.books_looked_up), (1, 1, 1));
+        assert_eq!(
+            (
+                usage.requests_today,
+                usage.unlocks_today,
+                usage.books_looked_up
+            ),
+            (1, 1, 1)
+        );
         assert!(budget.was_looked_up(12, now) && !budget.was_looked_up(13, now));
         std::fs::remove_file(file).unwrap();
     }

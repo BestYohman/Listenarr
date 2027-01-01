@@ -23,7 +23,10 @@ pub struct Ask {
 
 #[cfg(windows)]
 fn tops() -> Vec<PathBuf> {
-    (b'A'..=b'Z').map(|letter| PathBuf::from(format!("{}:\\", char::from(letter)))).filter(|drive| drive.is_dir()).collect()
+    (b'A'..=b'Z')
+        .map(|letter| PathBuf::from(format!("{}:\\", char::from(letter))))
+        .filter(|drive| drive.is_dir())
+        .collect()
 }
 
 #[cfg(not(windows))]
@@ -39,20 +42,35 @@ fn list(path: &Path) -> std::io::Result<Vec<Value>> {
         .filter(|(name, _)| !name.starts_with(['.', '$']))
         .collect();
     found.sort_by_cached_key(|(name, _)| text::sort_key(name));
-    Ok(found.into_iter().map(|(name, path)| json!({ "name": name, "path": path, "isDirectory": true })).collect())
+    Ok(found
+        .into_iter()
+        .map(|(name, path)| json!({ "name": name, "path": path, "isDirectory": true }))
+        .collect())
 }
 
 pub async fn browse(Query(ask): Query<Ask>) -> Result<Json<Value>> {
     if ask.path.trim().is_empty() {
-        let items: Vec<Value> =
-            tops().iter().map(|path| json!({ "name": path.to_string_lossy(), "path": path, "isDirectory": true })).collect();
-        return Ok(Json(json!({ "currentPath": "", "parentPath": null, "items": items })));
+        let items: Vec<Value> = tops()
+            .iter()
+            .map(
+                |path| json!({ "name": path.to_string_lossy(), "path": path, "isDirectory": true }),
+            )
+            .collect();
+        return Ok(Json(
+            json!({ "currentPath": "", "parentPath": null, "items": items }),
+        ));
     }
     let path = paths::typed_folder(&ask.path).map_err(Error::bad)?;
     let folder = path.clone();
-    let items = tokio::task::spawn_blocking(move || list(&folder)).await?.map_err(|_| Error::bad("This folder cannot be opened."))?;
-    let parent = path.parent().map_or_else(|| Value::from(""), |parent| json!(parent));
-    Ok(Json(json!({ "currentPath": path, "parentPath": parent, "items": items })))
+    let items = tokio::task::spawn_blocking(move || list(&folder))
+        .await?
+        .map_err(|_| Error::bad("This folder cannot be opened."))?;
+    let parent = path
+        .parent()
+        .map_or_else(|| Value::from(""), |parent| json!(parent));
+    Ok(Json(
+        json!({ "currentPath": path, "parentPath": parent, "items": items }),
+    ))
 }
 
 pub async fn validate(Query(ask): Query<Ask>) -> Json<Value> {

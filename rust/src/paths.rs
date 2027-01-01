@@ -8,7 +8,11 @@ fn key(path: &Path) -> Vec<String> {
         .filter(|part| !matches!(part, Component::CurDir))
         .map(|part| {
             let text = part.as_os_str().to_string_lossy();
-            if cfg!(windows) { text.replace('/', "\\").to_lowercase() } else { text.into_owned() }
+            if cfg!(windows) {
+                text.replace('/', "\\").to_lowercase()
+            } else {
+                text.into_owned()
+            }
         })
         .collect()
 }
@@ -34,7 +38,10 @@ pub fn real(path: &Path) -> PathBuf {
     let mut known = path;
     loop {
         if let Ok(real) = dunce::canonicalize(known) {
-            return missing.iter().rev().fold(real, |path, name| path.join(name));
+            return missing
+                .iter()
+                .rev()
+                .fold(real, |path, name| path.join(name));
         }
         let (Some(parent), Some(name)) = (known.parent(), known.file_name()) else {
             return path.to_path_buf();
@@ -54,13 +61,19 @@ pub fn typed_folder(text: &str) -> Result<PathBuf, String> {
     if text.is_empty() {
         return Err("Choose a folder.".to_owned());
     }
-    let text = if cfg!(windows) { text.replace('/', "\\") } else { text.to_owned() };
+    let text = if cfg!(windows) {
+        text.replace('/', "\\")
+    } else {
+        text.to_owned()
+    };
     let path = Path::new(&text);
     if !path.is_absolute() {
         return Err(format!("\"{text}\" is not a full folder path."));
     }
     if path.components().any(|part| part == Component::ParentDir) {
-        return Err(format!("\"{text}\" goes back up with \"..\". Write the folder out."));
+        return Err(format!(
+            "\"{text}\" goes back up with \"..\". Write the folder out."
+        ));
     }
     // Puts the parts together again, which drops doubled and last slashes.
     Ok(path.components().collect())
@@ -78,7 +91,9 @@ pub fn bin_overlaps(bin: &Path, library: &Path) -> bool {
 }
 
 pub fn extension(path: &Path) -> String {
-    path.extension().map(|kind| kind.to_string_lossy().to_lowercase()).unwrap_or_default()
+    path.extension()
+        .map(|kind| kind.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -98,7 +113,10 @@ mod tests {
 
     #[test]
     fn reads_a_typed_folder() {
-        assert_eq!(typed_folder(" /books//new/ ").unwrap(), Path::new("/books/new"));
+        assert_eq!(
+            typed_folder(" /books//new/ ").unwrap(),
+            Path::new("/books/new")
+        );
         assert!(typed_folder("books").is_err());
         assert!(typed_folder("/books/../etc").is_err());
         assert!(typed_folder("").is_err());

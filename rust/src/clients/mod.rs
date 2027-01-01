@@ -24,7 +24,7 @@ use crate::{
     db::get,
     error::{Error, Result},
     indexers::is_secret,
-    json::{date, find},
+    json::date,
     settings::new_id,
 };
 
@@ -38,8 +38,11 @@ pub const KINDS: [(&str, &str, i64); 5] = [
 ];
 
 /// What happens with a download in the client once its book is in the library.
-pub const AFTERWARDS: [(&str, &str); 3] =
-    [("none", "Leave it there"), ("remove", "Remove it"), ("remove_and_delete", "Remove it and its files")];
+pub const AFTERWARDS: [(&str, &str); 3] = [
+    ("none", "Leave it there"),
+    ("remove", "Remove it"),
+    ("remove_and_delete", "Remove it and its files"),
+];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -111,7 +114,11 @@ impl Client {
     }
 
     pub fn setting(&self, name: &str) -> Option<String> {
-        let value = self.settings.iter().find(|(known, _)| known.eq_ignore_ascii_case(name))?.1;
+        let value = self
+            .settings
+            .iter()
+            .find(|(known, _)| known.eq_ignore_ascii_case(name))?
+            .1;
         let text = match value {
             Value::String(text) => text.trim().to_owned(),
             Value::Null => return None,
@@ -132,10 +139,24 @@ impl Client {
             Some((scheme, host)) => (scheme, host),
             None => (if self.use_ssl { "https" } else { "http" }, host),
         };
-        let (host, path) = host.split_once('/').map_or((host, String::new()), |(host, path)| (host, format!("/{path}")));
-        let base = self.setting("urlBase").map(|base| format!("/{}", base.trim_matches('/'))).unwrap_or_default();
-        let port = if self.port > 0 && !host.contains(':') { format!(":{}", self.port) } else { String::new() };
-        format!("{scheme}://{host}{port}{path}{}", if base == "/" { "" } else { &base })
+        let (host, path) = host
+            .split_once('/')
+            .map_or((host, String::new()), |(host, path)| {
+                (host, format!("/{path}"))
+            });
+        let base = self
+            .setting("urlBase")
+            .map(|base| format!("/{}", base.trim_matches('/')))
+            .unwrap_or_default();
+        let port = if self.port > 0 && !host.contains(':') {
+            format!(":{}", self.port)
+        } else {
+            String::new()
+        };
+        format!(
+            "{scheme}://{host}{port}{path}{}",
+            if base == "/" { "" } else { &base }
+        )
     }
 
     pub fn answer(&self) -> Value {
@@ -163,13 +184,20 @@ impl Client {
             }
         }
         for (name, value) in &saved.settings {
-            let new = self.settings.iter().find(|(known, _)| known.eq_ignore_ascii_case(name));
+            let new = self
+                .settings
+                .iter()
+                .find(|(known, _)| known.eq_ignore_ascii_case(name));
             let is_missing = match new {
                 None => is_secret(name),
-                Some((_, new)) => new == HIDDEN || is_secret(name) && new.as_str().is_some_and(|new| new.trim().is_empty()),
+                Some((_, new)) => {
+                    new == HIDDEN
+                        || is_secret(name) && new.as_str().is_some_and(|new| new.trim().is_empty())
+                }
             };
             if is_missing {
-                self.settings.retain(|known, _| !known.eq_ignore_ascii_case(name));
+                self.settings
+                    .retain(|known, _| !known.eq_ignore_ascii_case(name));
                 self.settings.insert(name.clone(), value.clone());
             }
         }
@@ -185,7 +213,9 @@ impl Client {
         }
         self.host = self.host.trim().to_owned();
         if self.host.is_empty() {
-            return Err(Error::bad("Say on which computer the program runs, such as localhost."));
+            return Err(Error::bad(
+                "Say on which computer the program runs, such as localhost.",
+            ));
         }
         if self.port == 0 {
             self.port = *port;
@@ -196,7 +226,10 @@ impl Client {
         if url::Url::parse(&self.address()).is_err() {
             return Err(Error::bad("The address of the program is not complete."));
         }
-        if !AFTERWARDS.iter().any(|(name, _)| *name == self.remove_completed_downloads) {
+        if !AFTERWARDS
+            .iter()
+            .any(|(name, _)| *name == self.remove_completed_downloads)
+        {
             self.remove_completed_downloads = "none".to_owned();
         }
         Ok(())
@@ -206,8 +239,12 @@ impl Client {
     pub async fn complete(mut self, db: &SqlitePool) -> Result<Self> {
         if let Some(saved) = one(db, &self.id).await? {
             // Nobody gets to send a saved password to another computer.
-            if !saved.host.eq_ignore_ascii_case(self.host.trim()) && self.password.trim().is_empty() {
-                self.restore(&Self { password: String::new(), ..saved });
+            if !saved.host.eq_ignore_ascii_case(self.host.trim()) && self.password.trim().is_empty()
+            {
+                self.restore(&Self {
+                    password: String::new(),
+                    ..saved
+                });
             } else {
                 self.restore(&saved);
             }
@@ -254,27 +291,43 @@ impl Client {
 }
 
 pub async fn all(db: &SqlitePool) -> Result<Vec<Client>> {
-    let rows = sqlx::query("SELECT * FROM DownloadClientConfigurations ORDER BY CreatedAt, Name").fetch_all(db).await?;
+    let rows = sqlx::query("SELECT * FROM DownloadClientConfigurations ORDER BY CreatedAt, Name")
+        .fetch_all(db)
+        .await?;
     Ok(rows.iter().map(Client::read).collect())
 }
 
 pub async fn one(db: &SqlitePool, id: &str) -> Result<Option<Client>> {
-    let row = sqlx::query("SELECT * FROM DownloadClientConfigurations WHERE Id = ?").bind(id).fetch_optional(db).await?;
+    let row = sqlx::query("SELECT * FROM DownloadClientConfigurations WHERE Id = ?")
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
     Ok(row.as_ref().map(Client::read))
 }
 
 pub async fn remove(db: &SqlitePool, id: &str) -> Result<bool> {
-    let removed = sqlx::query("DELETE FROM DownloadClientConfigurations WHERE Id = ?").bind(id).execute(db).await?;
-    sqlx::query("DELETE FROM RemotePathMappings WHERE DownloadClientId = ?").bind(id).execute(db).await?;
+    let removed = sqlx::query("DELETE FROM DownloadClientConfigurations WHERE Id = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM RemotePathMappings WHERE DownloadClientId = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
     Ok(removed.rows_affected() > 0)
 }
 
 pub async fn index(State(app): State<Shared>) -> Result<Json<Vec<Value>>> {
-    Ok(Json(all(&app.db).await?.iter().map(Client::answer).collect()))
+    Ok(Json(
+        all(&app.db).await?.iter().map(Client::answer).collect(),
+    ))
 }
 
 pub async fn show(State(app): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
-    one(&app.db, &id).await?.map(|client| Json(client.answer())).ok_or_else(|| Error::not_found("Download client not found"))
+    one(&app.db, &id)
+        .await?
+        .map(|client| Json(client.answer()))
+        .ok_or_else(|| Error::not_found("Download client not found"))
 }
 
 pub async fn save(State(app): State<Shared>, Json(client): Json<Client>) -> Result<Json<Value>> {
@@ -285,9 +338,24 @@ pub async fn delete(State(app): State<Shared>, Path(id): Path<String>) -> Result
     Ok(Json(remove(&app.db, &id).await?))
 }
 
-/// What one setting of a client is called, for reading JSON that other apps send.
-pub fn word<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
-    find(value, name)?.as_str().map(str::trim).filter(|word| !word.is_empty())
+/// For a client that is not saved yet, or whose changes are not.
+pub async fn test_typed(
+    State(app): State<Shared>,
+    Json(mut typed): Json<Client>,
+) -> Result<Json<Value>> {
+    if let Some(saved) = one(&app.db, &typed.id).await? {
+        typed.restore(&saved);
+    }
+    let result = match typed.check() {
+        Ok(()) => work::test(&typed).await,
+        Err(error) => Err(error),
+    };
+    let message = result
+        .as_ref()
+        .map_or_else(|error| error.message().to_owned(), ToString::to_string);
+    Ok(Json(
+        json!({ "success": result.is_ok(), "message": message, "client": typed.answer() }),
+    ))
 }
 
 #[cfg(test)]
@@ -301,11 +369,27 @@ mod tests {
             if let Some(base) = base {
                 settings.insert("urlBase".into(), base.into());
             }
-            Client { host: host.into(), port, use_ssl: ssl, settings, ..Client::default() }.address()
+            Client {
+                host: host.into(),
+                port,
+                use_ssl: ssl,
+                settings,
+                ..Client::default()
+            }
+            .address()
         };
-        assert_eq!(client("localhost", 8080, false, None), "http://localhost:8080");
-        assert_eq!(client("nas", 8080, true, Some("/sabnzbd/")), "https://nas:8080/sabnzbd");
-        assert_eq!(client("https://nas/sab/", 443, false, None), "https://nas:443/sab");
+        assert_eq!(
+            client("localhost", 8080, false, None),
+            "http://localhost:8080"
+        );
+        assert_eq!(
+            client("nas", 8080, true, Some("/sabnzbd/")),
+            "https://nas:8080/sabnzbd"
+        );
+        assert_eq!(
+            client("https://nas/sab/", 443, false, None),
+            "https://nas:443/sab"
+        );
         assert_eq!(client("nas:99", 8080, false, Some("/")), "http://nas:99");
     }
 }

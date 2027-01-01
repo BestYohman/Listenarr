@@ -52,13 +52,23 @@ pub struct Asked {
 fn series_of(book: &Book) -> String {
     book.series
         .iter()
-        .map(|series| series.position.as_ref().map_or_else(|| series.name.clone(), |place| format!("{} #{place}", series.name)))
+        .map(|series| {
+            series.position.as_ref().map_or_else(
+                || series.name.clone(),
+                |place| format!("{} #{place}", series.name),
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
 
 fn facts(book: &Book) -> Markup {
-    let narrators = book.narrators.iter().map(|narrator| narrator.name.as_str()).collect::<Vec<_>>().join(", ");
+    let narrators = book
+        .narrators
+        .iter()
+        .map(|narrator| narrator.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
     html! {
         strong { (book.title) @if let Some(subtitle) = &book.subtitle { span.quiet { ": " (subtitle) } } }
         div { (book.author()) }
@@ -76,12 +86,24 @@ fn cover(book: &Book) -> Markup {
     html! { div.cover { @if let Some(image) = &book.image { img src=(image) alt="" loading="lazy" referrerpolicy="no-referrer"; } @else { (icon(Icon::BookOpen)) } } }
 }
 
-pub async fn show(State(app): State<Shared>, frame: Frame, Query(asked): Query<Asked>) -> Result<Markup> {
+pub async fn show(
+    State(app): State<Shared>,
+    frame: Frame,
+    Query(asked): Query<Asked>,
+) -> Result<Markup> {
     let settings = Settings::load(&app.db).await?;
     let region = catalog::region(&app, Some(&asked.region)).await?;
-    let language = if asked.language.is_empty() { settings.default_search_language.clone() } else { asked.language.clone() };
+    let language = if asked.language.is_empty() {
+        settings.default_search_language.clone()
+    } else {
+        asked.language.clone()
+    };
     let is_asked = !asked.search.trim().is_empty();
-    let found = if is_asked { catalog::search(&app, &asked.search, &region, Some(&language)).await } else { Ok(Vec::new()) };
+    let found = if is_asked {
+        catalog::search(&app, &asked.search, &region, Some(&language)).await
+    } else {
+        Ok(Vec::new())
+    };
     let library = owned(&app).await?;
     let body = html! {
         form.filters.left.add action="/add-new" role="search" {
@@ -119,9 +141,20 @@ async fn options(app: &Shared, is_monitored: bool) -> Result<Markup> {
     let roots = folders::all(&app.db).await?;
     let mut profiles: Vec<_> = profiles::all(&app.db).await?.into_values().collect();
     profiles.sort_by_key(|profile| profile.name.to_lowercase());
-    let chosen = profiles::default_id(&app.db).await?.map(|id| id.to_string()).unwrap_or_default();
-    let profiles: Vec<(String, String)> = profiles.iter().map(|profile| (profile.id.to_string(), profile.name.clone())).collect();
-    let root = roots.iter().find(|root| root.is_default).or_else(|| roots.first()).map(|root| root.path.clone()).unwrap_or_default();
+    let chosen = profiles::default_id(&app.db)
+        .await?
+        .map(|id| id.to_string())
+        .unwrap_or_default();
+    let profiles: Vec<(String, String)> = profiles
+        .iter()
+        .map(|profile| (profile.id.to_string(), profile.name.clone()))
+        .collect();
+    let root = roots
+        .iter()
+        .find(|root| root.is_default)
+        .or_else(|| roots.first())
+        .map(|root| root.path.clone())
+        .unwrap_or_default();
     Ok(html! {
         @if roots.len() > 1 { (form::select("root", "Library folder", &root, roots.iter().map(|root| (root.path.as_str(), root.name.as_str())), "")) }
         (form::select("profile", "Quality profile", &chosen, profiles.iter().map(|(id, name)| (id.as_str(), name.as_str())), ""))
@@ -140,9 +173,16 @@ fn request(fields: &Fields, metadata: Metadata) -> Request {
     }
 }
 
-pub async fn one(State(app): State<Shared>, frame: Frame, Path(asin): Path<String>, Query(asked): Query<Asked>) -> Result<Markup> {
+pub async fn one(
+    State(app): State<Shared>,
+    frame: Frame,
+    Path(asin): Path<String>,
+    Query(asked): Query<Asked>,
+) -> Result<Markup> {
     let region = catalog::region(&app, Some(&asked.region)).await?;
-    let (book, _) = catalog::by_asin(&app, &asin, &region).await?.ok_or_else(|| Error::not_found("No shop knows this book."))?;
+    let (book, _) = catalog::by_asin(&app, &asin, &region)
+        .await?
+        .ok_or_else(|| Error::not_found("No shop knows this book."))?;
     let folder = add::destination(&app, &Metadata::from(&book), None, None).await;
     let body = html! {
         article.book {
@@ -163,18 +203,33 @@ pub async fn one(State(app): State<Shared>, frame: Frame, Path(asin): Path<Strin
             }
         }
     };
-    Ok(layout::page(&frame, "/add-new", &book.title, &html! {}, &body))
+    Ok(layout::page(
+        &frame,
+        "/add-new",
+        &book.title,
+        &html! {},
+        &body,
+    ))
 }
 
 pub async fn add(State(app): State<Shared>, Path(asin): Path<String>, fields: Fields) -> Response {
     let result: Result<Added> = async {
         let region = catalog::region(&app, fields.get("region")).await?;
-        let (book, _) = catalog::by_asin(&app, &asin, &region).await?.ok_or_else(|| Error::not_found("No shop knows this book."))?;
+        let (book, _) = catalog::by_asin(&app, &asin, &region)
+            .await?
+            .ok_or_else(|| Error::not_found("No shop knows this book."))?;
         add::add(&app, &request(&fields, Metadata::from(&book))).await
     }
     .await;
     match result {
-        Ok(Added::New(id)) => done(&format!("/audiobooks/{id}"), if fields.is_ticked("search") { "Added. Listenarr is looking for it." } else { "Added." }),
+        Ok(Added::New(id)) => done(
+            &format!("/audiobooks/{id}"),
+            if fields.is_ticked("search") {
+                "Added. Listenarr is looking for it."
+            } else {
+                "Added."
+            },
+        ),
         Ok(Added::Known(id)) => done(&format!("/audiobooks/{id}"), "You have this book already."),
         Err(error) => problem(&format!("/add-new/{asin}"), &error),
     }
@@ -182,7 +237,9 @@ pub async fn add(State(app): State<Shared>, Path(asin): Path<String>, fields: Fi
 
 pub async fn list(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
     let list = app.lists.now();
-    let count = |wanted: fn(&LineState) -> bool| list.lines.iter().filter(|(_, state)| wanted(state)).count();
+    let count = |wanted: fn(&LineState) -> bool| {
+        list.lines.iter().filter(|(_, state)| wanted(state)).count()
+    };
     let waiting = count(|state| *state == LineState::Waiting);
     let body = html! {
         @if list.lines.is_empty() {
@@ -231,7 +288,13 @@ pub async fn list(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
             }
         }
     };
-    Ok(layout::page(&frame, "/add-new", "Add a list", &html! {}, &body))
+    Ok(layout::page(
+        &frame,
+        "/add-new",
+        "Add a list",
+        &html! {},
+        &body,
+    ))
 }
 
 pub async fn change_list(State(app): State<Shared>, fields: Fields) -> Response {
@@ -239,7 +302,10 @@ pub async fn change_list(State(app): State<Shared>, fields: Fields) -> Response 
     match fields.get("do").unwrap_or_default() {
         "stop" => {
             app.lists.stop();
-            done(TO, "Stopped. You can go on later, as long as Listenarr is running.")
+            done(
+                TO,
+                "Stopped. You can go on later, as long as Listenarr is running.",
+            )
         }
         "again" => {
             booklist::again(&app);
@@ -253,10 +319,20 @@ pub async fn change_list(State(app): State<Shared>, fields: Fields) -> Response 
         _ => {
             let result = async {
                 let region = catalog::region(&app, None).await?;
-                booklist::start(&app, fields.get("list").unwrap_or_default(), request(&fields, Metadata::default()), region)
+                booklist::start(
+                    &app,
+                    fields.get("list").unwrap_or_default(),
+                    request(&fields, Metadata::default()),
+                    region,
+                )
             }
             .await;
-            finish(TO, result, |count| format!("{} on this list. You can close this page.", text::count(count, "book is", "books are")))
+            finish(TO, result, |count| {
+                format!(
+                    "{} on this list. You can close this page.",
+                    text::count(count, "book is", "books are")
+                )
+            })
         }
     }
 }
@@ -270,11 +346,28 @@ pub struct Which {
 
 impl Which {
     fn kind(&self) -> Kind {
-        if self.kind == "series" { Kind::Series } else { Kind::Author }
+        if self.kind == "series" {
+            Kind::Series
+        } else {
+            Kind::Author
+        }
     }
 
     fn address(&self) -> String {
-        address("/collection", &[("kind", if self.kind() == Kind::Series { "series" } else { "author" }), ("name", &self.name)])
+        address(
+            "/collection",
+            &[
+                (
+                    "kind",
+                    if self.kind() == Kind::Series {
+                        "series"
+                    } else {
+                        "author"
+                    },
+                ),
+                ("name", &self.name),
+            ],
+        )
     }
 }
 
@@ -290,7 +383,11 @@ async fn known_number(app: &Shared, kind: Kind, name: &str) -> Result<Option<Str
 }
 
 /// Every book of an author or a series, whether it is in the library or not.
-pub async fn collection(State(app): State<Shared>, frame: Frame, Query(which): Query<Which>) -> Result<Markup> {
+pub async fn collection(
+    State(app): State<Shared>,
+    frame: Frame,
+    Query(which): Query<Which>,
+) -> Result<Markup> {
     let kind = which.kind();
     let word = kind.word().to_lowercase();
     let followed = follow::find(&app, kind, &which.name, None, None).await?;
@@ -299,11 +396,15 @@ pub async fn collection(State(app): State<Shared>, frame: Frame, Query(which): Q
         None => catalog::region(&app, None).await?,
     };
     let settings = Settings::load(&app.db).await?;
-    let language = followed.as_ref().map_or_else(|| follow::clean_language(None, &settings.default_search_language), |followed| followed.language.clone());
+    let language = followed.as_ref().map_or_else(
+        || follow::clean_language(None, &settings.default_search_language),
+        |followed| followed.language.clone(),
+    );
     let found = async {
         let number = known_number(&app, kind, &which.name).await?;
         let shelf = shelf::load(&app, kind, &which.name, &region, number, false).await?;
-        let shelf = shelf.ok_or_else(|| Error::not_found(format!("Audible does not know this {word}.")))?;
+        let shelf =
+            shelf.ok_or_else(|| Error::not_found(format!("Audible does not know this {word}.")))?;
         let books = shelf::clean(&app, shelf.books, Some(&language)).await?;
         Ok::<_, Error>((shelf.entry, books))
     }
@@ -362,11 +463,19 @@ pub async fn collection(State(app): State<Shared>, frame: Frame, Query(which): Q
         a.button href=(address("/audiobooks", &[(if kind == Kind::Series { "series" } else { "author" }, &which.name)])) { "In your library" }
         form method="post" action=(to) { button.button name="do" value="renew" { "Ask Audible again" } }
     };
-    let path = if kind == Kind::Series { "/audiobooks?group=series" } else { "/audiobooks?group=authors" };
+    let path = if kind == Kind::Series {
+        "/audiobooks?group=series"
+    } else {
+        "/audiobooks?group=authors"
+    };
     Ok(layout::page(&frame, path, &which.name, &tools, &body))
 }
 
-pub async fn change_collection(State(app): State<Shared>, Query(which): Query<Which>, fields: Fields) -> Response {
+pub async fn change_collection(
+    State(app): State<Shared>,
+    Query(which): Query<Which>,
+    fields: Fields,
+) -> Response {
     let (kind, to) = (which.kind(), which.address());
     let result: Result<String> = async {
         match fields.get("do").unwrap_or_default() {
@@ -385,10 +494,15 @@ pub async fn change_collection(State(app): State<Shared>, Query(which): Query<Wh
                         tracing::error!("{}: {}", followed.name, error.message());
                     }
                 });
-                Ok("You follow it now. Its books are being added, which takes a moment.".to_owned())
+                Ok(
+                    "You follow it now. Its books are being added, which takes a moment."
+                        .to_owned(),
+                )
             }
             "sync" | "stop" => {
-                let followed = follow::find(&app, kind, &which.name, None, None).await?.ok_or_else(|| Error::not_found("You do not follow it."))?;
+                let followed = follow::find(&app, kind, &which.name, None, None)
+                    .await?
+                    .ok_or_else(|| Error::not_found("You do not follow it."))?;
                 if fields.get("do") == Some("stop") {
                     follow::stop(&app, kind, followed.id).await?;
                     return Ok("Not followed any more.".to_owned());
@@ -417,7 +531,10 @@ pub async fn change_collection(State(app): State<Shared>, Query(which): Query<Wh
                     }
                 }
                 let text = format!("{} added.", text::count(added, "book", "books"));
-                Ok(why.map_or_else(|| text.clone(), |why| format!("{text} Not all of them: {why}")))
+                Ok(why.map_or_else(
+                    || text.clone(),
+                    |why| format!("{text} Not all of them: {why}"),
+                ))
             }
             _ => Err(Error::bad("That cannot be done here.")),
         }

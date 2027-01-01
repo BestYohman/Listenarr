@@ -2,7 +2,9 @@
 
 use time::UtcOffset;
 
-use super::{Errand, Kind, Step, client::Entry, find, finder, lists::First, pause, release, with_details};
+use super::{
+    Errand, Kind, Step, client::Entry, find, finder, lists::First, pause, release, with_details,
+};
 use crate::{
     Shared,
     clients::{self, Client},
@@ -12,7 +14,11 @@ use crate::{
     error::{Error, Result},
     indexers::Indexer,
     matching,
-    search::{self, Who, choose, release::{Kind as Way, Release}, wanted::{self, Wanted}},
+    search::{
+        self, Who, choose,
+        release::{Kind as Way, Release},
+        wanted::{self, Wanted},
+    },
 };
 
 /// Something is still going on with these, or somebody has to decide about them.
@@ -25,8 +31,12 @@ pub fn here() -> UtcOffset {
 
 /// Runs every minute. Most of the time it is not yet time.
 pub async fn run(app: &Shared) -> Result<()> {
-    let Some(indexer) = super::indexer(&app.db).await?.filter(|indexer| indexer.api_key.as_deref().is_some_and(|key| !key.trim().is_empty()))
-    else {
+    let Some(indexer) = super::indexer(&app.db).await?.filter(|indexer| {
+        indexer
+            .api_key
+            .as_deref()
+            .is_some_and(|key| !key.trim().is_empty())
+    }) else {
         app.abook.schedule.stop();
         return Ok(());
     };
@@ -36,7 +46,9 @@ pub async fn run(app: &Shared) -> Result<()> {
     {
         return Ok(());
     }
-    let Some((book, first)) = next_book(app).await? else { return Ok(()) };
+    let Some((book, first)) = next_book(app).await? else {
+        return Ok(());
+    };
     fetch(app, &indexer, book, first).await;
     Ok(())
 }
@@ -62,12 +74,17 @@ async fn next_book(app: &Shared) -> Result<Option<(i64, Option<First>)>> {
         }
     }
     let now = Moment::now();
-    let next = missing.iter().find(|(id, is_searched, is_busy)| *is_searched && !is_busy && !app.abook.budget.was_looked_up(*id, now));
+    let next = missing.iter().find(|(id, is_searched, is_busy)| {
+        *is_searched && !is_busy && !app.abook.budget.was_looked_up(*id, now)
+    });
     Ok(next.map(|(id, ..)| (*id, None)))
 }
 
 async fn fetch(app: &Shared, indexer: &Indexer, book: i64, first: Option<First>) {
-    let errand = Errand { is_automatic: true, nzbking_first: first.is_some() };
+    let errand = Errand {
+        is_automatic: true,
+        nzbking_first: first.is_some(),
+    };
     app.abook.budget.mark(book, true, Moment::now());
     let mut title = format!("Book {book}");
     let result = async {
@@ -80,7 +97,9 @@ async fn fetch(app: &Shared, indexer: &Indexer, book: i64, first: Option<First>)
                 .await
                 .map_err(|error| Refused::later(Error::from(error).message()))?;
         }
-        let wanted = wanted::load(&app.db, book).await.map_err(|error| Refused::later(error.message()))?;
+        let wanted = wanted::load(&app.db, book)
+            .await
+            .map_err(|error| Refused::later(error.message()))?;
         title.clone_from(&wanted.title);
         look_up(app, errand, indexer, &wanted).await
     }
@@ -93,7 +112,9 @@ async fn fetch(app: &Shared, indexer: &Indexer, book: i64, first: Option<First>)
             if let Some(first) = &first {
                 app.abook.first.move_to_end(first);
             }
-            app.abook.schedule.report(&title, format!("Later. {}", refused.text));
+            app.abook
+                .schedule
+                .report(&title, format!("Later. {}", refused.text));
             return;
         }
     }
@@ -102,29 +123,46 @@ async fn fetch(app: &Shared, indexer: &Indexer, book: i64, first: Option<First>)
     }
 }
 
-async fn look_up(app: &Shared, errand: Errand, indexer: &Indexer, wanted: &Wanted) -> std::result::Result<String, Refused> {
+async fn look_up(
+    app: &Shared,
+    errand: Errand,
+    indexer: &Indexer,
+    wanted: &Wanted,
+) -> std::result::Result<String, Refused> {
     let query = matching::clean_query(&wanted.query());
     if query.is_empty() {
         return Ok("The book has no title to search for.".into());
     }
     let found: Vec<(Entry, Release)> = find(app, errand, indexer, &query)
         .await
-        .map_err(|trouble| Refused { text: trouble.text, is_gone: trouble.kind == Kind::ReleaseGone })?
+        .map_err(|trouble| Refused {
+            text: trouble.text,
+            is_gone: trouble.kind == Kind::ReleaseGone,
+        })?
         .into_iter()
         .filter_map(|entry| release(&entry, indexer).map(|release| (entry, release)))
         .collect();
     let later = |error: Error| Refused::later(error.message());
     let blocked = search::blocked(app, wanted.id).await.map_err(later)?;
     let indexers = search::by_id(app).await.map_err(later)?;
-    let mut left = choose::usable(wanted, found.iter().map(|(_, release)| release.clone()).collect(), &blocked);
+    let mut left = choose::usable(
+        wanted,
+        found.iter().map(|(_, release)| release.clone()).collect(),
+        &blocked,
+    );
     for _ in 0..MOST_PAGES {
         let all = choose::candidates(wanted, left.clone(), &indexers);
-        let Some(likeliest) = choose::best(wanted, &all) else { break };
+        let Some(likeliest) = choose::best(wanted, &all) else {
+            break;
+        };
         let id = likeliest.release.id.clone();
         left.retain(|release| release.id != id);
-        let Some((entry, known)) = found.iter().find(|(_, release)| release.id == id) else { break };
+        let Some((entry, known)) = found.iter().find(|(_, release)| release.id == id) else {
+            break;
+        };
         // The page says more about it, and may show that it is not the one after all.
-        let detailed = release(&with_details(app, errand, indexer, entry).await, indexer).unwrap_or_else(|| known.clone());
+        let detailed = release(&with_details(app, errand, indexer, entry).await, indexer)
+            .unwrap_or_else(|| known.clone());
         let all = choose::candidates(wanted, vec![detailed], &indexers);
         if let Some(best) = choose::best(wanted, &all) {
             return download(app, errand, wanted, best).await;
@@ -132,20 +170,41 @@ async fn look_up(app: &Shared, errand: Errand, indexer: &Indexer, wanted: &Wante
     }
     Ok(match found.len() {
         0 => "Not on abook.link.".into(),
-        count => format!("abook.link has {}, but none that fits this book.", crate::text::count(count, "release", "releases")),
+        count => format!(
+            "abook.link has {}, but none that fits this book.",
+            crate::text::count(count, "release", "releases")
+        ),
     })
 }
 
-async fn download(app: &Shared, errand: Errand, wanted: &Wanted, best: &choose::Candidate) -> std::result::Result<String, Refused> {
-    let clients: Vec<Client> = clients::all(&app.db).await.map_err(|error| Refused::later(error.message()))?;
-    let client = choose::client(&clients, Way::Usenet)
-        .ok_or_else(|| Refused::later("Books from abook.link need SABnzbd or NZBGet, and neither is set up."))?;
-    // An unlock is not used while nothing could download the book.
-    clients::work::test(client)
+async fn download(
+    app: &Shared,
+    errand: Errand,
+    wanted: &Wanted,
+    best: &choose::Candidate,
+) -> std::result::Result<String, Refused> {
+    let clients: Vec<Client> = clients::all(&app.db)
         .await
-        .map_err(|error| Refused::later(format!("{} does not answer: {}", client.name, error.message())))?;
+        .map_err(|error| Refused::later(error.message()))?;
+    let client = choose::client(&clients, Way::Usenet).ok_or_else(|| {
+        Refused::later("Books from abook.link need SABnzbd or NZBGet, and neither is set up.")
+    })?;
+    // An unlock is not used while nothing could download the book.
+    clients::work::test(client).await.map_err(|error| {
+        Refused::later(format!(
+            "{} does not answer: {}",
+            client.name,
+            error.message()
+        ))
+    })?;
     pause(app, errand, Step::Unlock).await;
-    let order = Order { release: best.release.clone(), book: wanted.id, points: best.score.points, who: Who::Nobody, errand };
+    let order = Order {
+        release: best.release.clone(),
+        book: wanted.id,
+        points: best.score.points,
+        who: Who::Nobody,
+        errand,
+    };
     downloads::send(app, order).await?;
     Ok(format!("Sent to {}.", client.name))
 }

@@ -32,12 +32,17 @@ impl Options {
         let mut port = None;
         let mut look = false;
         while let Some(argument) = args.next() {
-            let mut value = || args.next().with_context(|| format!("{argument} needs a value"));
+            let mut value = || {
+                args.next()
+                    .with_context(|| format!("{argument} needs a value"))
+            };
             match argument.as_str() {
                 "--data" => root = Some(value()?.into()),
                 "--port" => port = Some(value()?.parse().context("--port needs a number")?),
                 "--look" => look = true,
-                _ => bail!("Unknown option {argument}. Use --data <folder>, --port <number> and --look."),
+                _ => bail!(
+                    "Unknown option {argument}. Use --data <folder>, --port <number> and --look."
+                ),
             }
         }
         let root = match root {
@@ -60,7 +65,8 @@ pub struct Config {
 }
 
 fn place<'a>(file: &'a Map<String, Value>, name: &str) -> Option<(&'a String, &'a Value)> {
-    file.iter().find(|(known, _)| known.eq_ignore_ascii_case(name))
+    file.iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(name))
 }
 
 /// A word that is not understood must not open the app up, so only the known ones mean no.
@@ -106,7 +112,10 @@ impl Config {
                 // A broken file must not open the app up to the network.
                 tracing::error!("{error:#}. The copy next to it is used.");
                 let mut file = read(&path.with_extension("json.bak")).unwrap_or_else(|_| {
-                    json!({ "AuthenticationRequired": "true" }).as_object().cloned().unwrap_or_default()
+                    json!({ "AuthenticationRequired": "true" })
+                        .as_object()
+                        .cloned()
+                        .unwrap_or_default()
                 });
                 file.insert("AllowNetworkAccessWithoutLogin".to_owned(), false.into());
                 file
@@ -162,7 +171,8 @@ impl Config {
     }
 
     pub fn is_open_to_network(&self) -> bool {
-        place(&self.read(), "AllowNetworkAccessWithoutLogin").is_none_or(|(_, value)| value != &Value::Bool(false))
+        place(&self.read(), "AllowNetworkAccessWithoutLogin")
+            .is_none_or(|(_, value)| value != &Value::Bool(false))
     }
 
     /// Without a sign-in, other devices only get in when the settings say so.
@@ -178,7 +188,8 @@ impl Config {
     pub fn answer(&self) -> Value {
         let mut answer = Map::new();
         for (name, value) in &*self.read() {
-            let is_secret = name.eq_ignore_ascii_case("ApiKey") || name.eq_ignore_ascii_case("SslCertPassword");
+            let is_secret =
+                name.eq_ignore_ascii_case("ApiKey") || name.eq_ignore_ascii_case("SslCertPassword");
             let value = match value {
                 Value::Null => continue,
                 Value::String(word) if is_secret && !word.trim().is_empty() => HIDDEN.into(),
@@ -197,7 +208,9 @@ impl Config {
 
     /// Changes only what is named, and keeps the rest.
     pub fn change(&self, changes: &Value) -> anyhow::Result<()> {
-        let changes = changes.as_object().context("The settings must be an object")?;
+        let changes = changes
+            .as_object()
+            .context("The settings must be an object")?;
         let mut file = self.read().clone();
         for (name, value) in changes {
             if value.as_str() == Some(HIDDEN) {
@@ -207,7 +220,8 @@ impl Config {
             match (file.get_mut(&name), value) {
                 (Some(Value::Object(known)), Value::Object(new)) => {
                     for (name, value) in new {
-                        let name = place(known, name).map_or_else(|| name.clone(), |(known, _)| known.clone());
+                        let name = place(known, name)
+                            .map_or_else(|| name.clone(), |(known, _)| known.clone());
                         known.insert(name, value.clone());
                     }
                 }
@@ -233,8 +247,13 @@ impl Config {
 
     #[cfg(test)]
     pub fn for_test(root: PathBuf, file: Value) -> Self {
-        let Value::Object(file) = file else { panic!("The settings are an object") };
-        Self { root, file: RwLock::new(file) }
+        let Value::Object(file) = file else {
+            panic!("The settings are an object")
+        };
+        Self {
+            root,
+            file: RwLock::new(file),
+        }
     }
 }
 
@@ -251,7 +270,8 @@ pub fn write_whole(path: &Path, text: &str) -> anyhow::Result<()> {
     file.write_all(text.as_bytes())?;
     file.sync_all()?;
     drop(file);
-    std::fs::rename(&temporary, path).with_context(|| format!("{} could not be written", path.display()))
+    std::fs::rename(&temporary, path)
+        .with_context(|| format!("{} could not be written", path.display()))
 }
 
 #[cfg(test)]
@@ -273,14 +293,19 @@ mod tests {
 
     #[test]
     fn changes_only_what_is_named() {
-        let root = std::env::temp_dir().join(format!("listenarr-config-{:x}", rand::random::<u64>()));
+        let root =
+            std::env::temp_dir().join(format!("listenarr-config-{:x}", rand::random::<u64>()));
         let config = Config::for_test(
             root.clone(),
             json!({ "ApiKey": "secret", "Port": 5000, "Ffmpeg": { "Provider": "gyan", "Arch": null }, "New": [1] }),
         );
-        config.change(&json!({ "apiKey": HIDDEN, "port": 4545, "ffmpeg": { "arch": "x64" } })).unwrap();
-        let saved: Value =
-            serde_json::from_str(&std::fs::read_to_string(root.join("config/config.json")).unwrap()).unwrap();
+        config
+            .change(&json!({ "apiKey": HIDDEN, "port": 4545, "ffmpeg": { "arch": "x64" } }))
+            .unwrap();
+        let saved: Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join("config/config.json")).unwrap(),
+        )
+        .unwrap();
         assert_eq!(
             saved,
             json!({ "ApiKey": "secret", "Port": 4545, "Ffmpeg": { "Provider": "gyan", "Arch": "x64" }, "New": [1] })

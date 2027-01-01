@@ -13,7 +13,11 @@ pub mod schedule;
 
 use std::{sync::LazyLock, time::Duration};
 
-use axum::{Json, extract::{Query, State}, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Query, State},
+    http::StatusCode,
+};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -33,7 +37,10 @@ use crate::{
     downloads::Refused,
     error::Result,
     indexers::Indexer,
-    search::{Problem, release::{Kind as Way, Release}},
+    search::{
+        Problem,
+        release::{Kind as Way, Release},
+    },
     secrets::Secrets,
 };
 
@@ -58,7 +65,11 @@ pub struct Trouble {
 
 impl Trouble {
     pub fn new(kind: Kind, text: impl Into<String>) -> Self {
-        Self { kind, text: text.into(), wait: None }
+        Self {
+            kind,
+            text: text.into(),
+            wait: None,
+        }
     }
 }
 
@@ -102,7 +113,10 @@ impl Abook {
             budget: Budget::new(config.in_config("abook-link.json")),
             schedule: Schedule::default(),
             first: List::new(config.in_config("abook-link-first.json"), None),
-            not_found: List::new(config.in_config("abook-link-not-found.dat"), Some(secrets())),
+            not_found: List::new(
+                config.in_config("abook-link-not-found.dat"),
+                Some(secrets()),
+            ),
             nzbking: NzbKing::new(config.in_config("nzbking.dat"), secrets()),
             is_hurried: false,
         }
@@ -135,7 +149,11 @@ pub async fn pause(app: &App, errand: Errand, step: Step) {
         _ => (20, 90),
     };
     if !app.abook.is_hurried {
-        tokio::time::sleep(between(Duration::from_secs(shortest), Duration::from_secs(longest))).await;
+        tokio::time::sleep(between(
+            Duration::from_secs(shortest),
+            Duration::from_secs(longest),
+        ))
+        .await;
     }
 }
 
@@ -161,33 +179,55 @@ pub async fn turn_off(app: &App, reason: &str) {
 
 /// The number of a release, from the address of its page.
 pub fn read_id(url: &str) -> Option<i64> {
-    static PAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^https://abook\.link/d/([0-9]{1,12})(?:[^0-9]|$)").unwrap());
+    static PAGE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^https://abook\.link/d/([0-9]{1,12})(?:[^0-9]|$)").unwrap());
     PAGE.captures(url)?[1].parse().ok()
 }
 
 fn filled<'a>(texts: impl IntoIterator<Item = Option<&'a String>>) -> Option<String> {
-    texts.into_iter().flatten().map(|text| text.trim()).find(|text| !text.is_empty()).map(str::to_owned)
+    texts
+        .into_iter()
+        .flatten()
+        .map(|text| text.trim())
+        .find(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 /// Without the year, and without the series that some put in front.
 fn clean_title(title: &str) -> String {
-    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*\((?:19|20)[0-9]{2}(?:\s*[-/]\s*(?:19|20)[0-9]{2})?\)\s*$").unwrap());
-    static SERIES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^.+?\s#?[0-9]{1,3}(?:\.[0-9])?\s+-\s+(\S.*)$").unwrap());
-    static CAST: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)[(\[]\s*full[- ]cast(?:\s+audio)?(?:\s+edition)?\s*[)\]]").unwrap());
+    static YEAR: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\s*\((?:19|20)[0-9]{2}(?:\s*[-/]\s*(?:19|20)[0-9]{2})?\)\s*$").unwrap()
+    });
+    static SERIES: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^.+?\s#?[0-9]{1,3}(?:\.[0-9])?\s+-\s+(\S.*)$").unwrap());
+    static CAST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)[(\[]\s*full[- ]cast(?:\s+audio)?(?:\s+edition)?\s*[)\]]").unwrap()
+    });
     let title = YEAR.replace(title.trim(), "").into_owned();
-    let title = SERIES.captures(&title).map_or(title.clone(), |found| found[1].to_owned());
+    let title = SERIES
+        .captures(&title)
+        .map_or(title.clone(), |found| found[1].to_owned());
     CAST.replace_all(&title, "(Full-Cast Edition)").into_owned()
 }
 
 /// "12:30:00" or "12 hrs 30 mins" in seconds.
 fn seconds(text: &str) -> Option<f64> {
-    static CLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([0-9]{1,3}):([0-9]{2})(?::([0-9]{2}))?$").unwrap());
-    static HOURS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)([0-9]{1,3})\s*(?:h|hrs?|hours?)(?:[^a-z]|$)").unwrap());
-    static MINUTES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)([0-9]{1,4})\s*(?:m|mins?|minutes?)(?:[^a-z]|$)").unwrap());
-    let number = |found: Option<regex::Match>| found.and_then(|found| found.as_str().parse::<f64>().ok()).unwrap_or(0.0);
+    static CLOCK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^([0-9]{1,3}):([0-9]{2})(?::([0-9]{2}))?$").unwrap());
+    static HOURS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)([0-9]{1,3})\s*(?:h|hrs?|hours?)(?:[^a-z]|$)").unwrap());
+    static MINUTES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)([0-9]{1,4})\s*(?:m|mins?|minutes?)(?:[^a-z]|$)").unwrap()
+    });
+    let number = |found: Option<regex::Match>| {
+        found
+            .and_then(|found| found.as_str().parse::<f64>().ok())
+            .unwrap_or(0.0)
+    };
     if let Some(found) = CLOCK.captures(text.trim()) {
-        return Some(number(found.get(1)) * 3600.0 + number(found.get(2)) * 60.0 + number(found.get(3)));
+        return Some(
+            number(found.get(1)) * 3600.0 + number(found.get(2)) * 60.0 + number(found.get(3)),
+        );
     }
     let part = |regex: &Regex| number(regex.captures(text).and_then(|found| found.get(1)));
     Some(part(&HOURS) * 3600.0 + part(&MINUTES) * 60.0).filter(|seconds| *seconds > 0.0)
@@ -214,16 +254,35 @@ fn estimate(format: Option<&str>, size: i64, seconds: Option<f64>) -> Option<Str
 }
 
 fn release(entry: &Entry, indexer: &Indexer) -> Option<Release> {
-    static BETWEEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s*(?:,|;|&|\band\b)\s*").unwrap());
+    static BETWEEN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\s*(?:,|;|&|\band\b)\s*").unwrap());
     let id: i64 = entry.id.parse().ok().filter(|id| *id > 0)?;
-    let subject = entry.subject.as_deref().map(str::trim).filter(|subject| !subject.is_empty())?;
-    let (book, details) = (entry.book.clone().unwrap_or_default(), entry.details.clone().unwrap_or_default());
+    let subject = entry
+        .subject
+        .as_deref()
+        .map(str::trim)
+        .filter(|subject| !subject.is_empty())?;
+    let (book, details) = (
+        entry.book.clone().unwrap_or_default(),
+        entry.details.clone().unwrap_or_default(),
+    );
     let format = filled([details.format.as_ref(), book.format.as_ref()]);
     let size = details.size_bytes.unwrap_or(0).max(0);
-    let is_abridged = book.abridged.as_deref().is_some_and(|text| text.eq_ignore_ascii_case("yes"));
-    let note = if is_abridged && !subject.to_lowercase().contains("abridged") { " (Abridged)" } else { "" };
+    let is_abridged = book
+        .abridged
+        .as_deref()
+        .is_some_and(|text| text.eq_ignore_ascii_case("yes"));
+    let note = if is_abridged && !subject.to_lowercase().contains("abridged") {
+        " (Abridged)"
+    } else {
+        ""
+    };
     let mut authors: Vec<String> = Vec::new();
-    for name in BETWEEN.split(book.author.as_deref().unwrap_or_default()).map(str::trim).filter(|name| name.chars().count() > 1) {
+    for name in BETWEEN
+        .split(book.author.as_deref().unwrap_or_default())
+        .map(str::trim)
+        .filter(|name| name.chars().count() > 1)
+    {
         if !authors.iter().any(|known| known.eq_ignore_ascii_case(name)) {
             authors.push(name.to_owned());
         }
@@ -232,13 +291,22 @@ fn release(entry: &Entry, indexer: &Indexer) -> Option<Release> {
     Some(Release {
         id: format!("abook-link-{id}"),
         title: format!("{subject}{note}"),
-        name: Some(format!("{}{note}", clean_title(&filled([book.title.as_ref()]).unwrap_or_else(|| subject.to_owned())))),
+        name: Some(format!(
+            "{}{note}",
+            clean_title(&filled([book.title.as_ref()]).unwrap_or_else(|| subject.to_owned()))
+        )),
         author: filled([book.author.as_ref()]),
         authors,
         narrator: filled([details.narrator.as_ref(), book.narrator.as_ref()]),
         size,
         published: entry.created_at.as_deref().and_then(dates::read),
-        quality: estimate(format.as_deref(), size, filled([details.duration.as_ref(), book.duration.as_ref()]).as_deref().and_then(seconds)),
+        quality: estimate(
+            format.as_deref(),
+            size,
+            filled([details.duration.as_ref(), book.duration.as_ref()])
+                .as_deref()
+                .and_then(seconds),
+        ),
         format,
         kind: Way::Usenet,
         url: Some(page.clone()),
@@ -251,7 +319,12 @@ fn release(entry: &Entry, indexer: &Indexer) -> Option<Release> {
 }
 
 /// Looks for a book, and once more without the words that are often written in another way.
-pub async fn find(app: &App, errand: Errand, indexer: &Indexer, query: &str) -> std::result::Result<Vec<Entry>, Trouble> {
+pub async fn find(
+    app: &App,
+    errand: Errand,
+    indexer: &Indexer,
+    query: &str,
+) -> std::result::Result<Vec<Entry>, Trouble> {
     let words: Vec<&str> = query.split_whitespace().collect();
     let found = client::find(app, indexer.api_key.as_deref(), &words.join(" ")).await?;
     if !found.is_empty() {
@@ -260,7 +333,13 @@ pub async fn find(app: &App, errand: Errand, indexer: &Indexer, query: &str) -> 
     let reliable: Vec<&str> = words
         .iter()
         .copied()
-        .filter(|word| word.chars().filter(|letter| letter.is_alphanumeric()).count() > 2 && !word.ends_with(['s', 'S']))
+        .filter(|word| {
+            word.chars()
+                .filter(|letter| letter.is_alphanumeric())
+                .count()
+                > 2
+                && !word.ends_with(['s', 'S'])
+        })
         .collect();
     if reliable.len() == words.len() || !reliable.iter().any(|word| word.chars().count() > 3) {
         return Ok(found);
@@ -273,21 +352,34 @@ pub async fn find(app: &App, errand: Errand, indexer: &Indexer, query: &str) -> 
 
 /// The size, length and narrator are only on the page of a release. Without them it is still a release.
 pub async fn with_details(app: &App, errand: Errand, indexer: &Indexer, entry: &Entry) -> Entry {
-    let Ok(id) = entry.id.parse() else { return entry.clone() };
+    let Ok(id) = entry.id.parse() else {
+        return entry.clone();
+    };
     if errand.is_automatic {
         pause(app, errand, Step::OpenPage).await;
     }
     match client::details(app, indexer.api_key.as_deref(), id).await {
-        Ok(page) => Entry { book: page.book.or_else(|| entry.book.clone()), details: page.details, ..entry.clone() },
+        Ok(page) => Entry {
+            book: page.book.or_else(|| entry.book.clone()),
+            details: page.details,
+            ..entry.clone()
+        },
         Err(trouble) => {
-            tracing::warn!("The details of a release on abook.link could not be read: {}", trouble.text);
+            tracing::warn!(
+                "The details of a release on abook.link could not be read: {}",
+                trouble.text
+            );
             entry.clone()
         }
     }
 }
 
 /// For somebody who searches by hand.
-pub async fn search(app: &App, indexer: &Indexer, query: &str) -> std::result::Result<Vec<Release>, Problem> {
+pub async fn search(
+    app: &App,
+    indexer: &Indexer,
+    query: &str,
+) -> std::result::Result<Vec<Release>, Problem> {
     const MOST_DETAILS: usize = 2;
     if let Some(reason) = app.abook.budget.reason(Moment::now()) {
         return Err(Problem::new(reason));
@@ -295,28 +387,52 @@ pub async fn search(app: &App, indexer: &Indexer, query: &str) -> std::result::R
     let errand = Errand::default();
     let mut found = find(app, errand, indexer, query).await.map_err(|trouble| {
         let asks_for_rest = matches!(trouble.kind, Kind::TooManyRequests | Kind::UnlockLimit);
-        Problem { text: trouble.text, rest: asks_for_rest.then_some(trouble.wait) }
+        Problem {
+            text: trouble.text,
+            rest: asks_for_rest.then_some(trouble.wait),
+        }
     })?;
     let wanted: Vec<String> = query.split_whitespace().map(nzb::letters).collect();
     found.sort_by_key(|entry| {
         let subject = entry.subject.as_deref().unwrap_or_default();
         let letters = nzb::letters(subject);
-        (std::cmp::Reverse(wanted.iter().filter(|word| letters.contains(word.as_str())).count()), subject.len())
+        (
+            std::cmp::Reverse(
+                wanted
+                    .iter()
+                    .filter(|word| letters.contains(word.as_str()))
+                    .count(),
+            ),
+            subject.len(),
+        )
     });
     let mut releases = Vec::new();
     for (place, entry) in found.iter().enumerate() {
-        let entry = if place < MOST_DETAILS { with_details(app, errand, indexer, entry).await } else { entry.clone() };
+        let entry = if place < MOST_DETAILS {
+            with_details(app, errand, indexer, entry).await
+        } else {
+            entry.clone()
+        };
         releases.extend(release(&entry, indexer));
     }
     Ok(releases)
 }
 
 /// Unlocks a release and finds its files, as the text of an NZB file.
-pub async fn fetch(app: &App, errand: Errand, wanted: &Release) -> std::result::Result<String, Refused> {
+pub async fn fetch(
+    app: &App,
+    errand: Errand,
+    wanted: &Release,
+) -> std::result::Result<String, Refused> {
     let id = wanted.url.as_deref().and_then(read_id);
-    let indexer = crate::indexers::one(&app.db, wanted.indexer).await.ok().filter(|indexer| indexer.is("AbookLink"));
+    let indexer = crate::indexers::one(&app.db, wanted.indexer)
+        .await
+        .ok()
+        .filter(|indexer| indexer.is("AbookLink"));
     let (Some(id), Some(indexer)) = (id, indexer) else {
-        return Err(Refused::later("This release no longer belongs to an abook.link indexer."));
+        return Err(Refused::later(
+            "This release no longer belongs to an abook.link indexer.",
+        ));
     };
     if !indexer.is_enabled {
         return Err(Refused::later("abook.link is turned off in Listenarr."));
@@ -331,8 +447,13 @@ pub async fn fetch(app: &App, errand: Errand, wanted: &Release) -> std::result::
     if let Some(nzb) = outcome.nzb {
         app.abook.budget.files_looked_for(true, Moment::now());
         app.abook.not_found.forget(Some(id));
-        let password = password.as_deref().map(str::trim).filter(|password| !password.is_empty());
-        return Ok(password.map_or_else(|| nzb.text.clone(), |password| nzb.with_password(password)));
+        let password = password
+            .as_deref()
+            .map(str::trim)
+            .filter(|password| !password.is_empty());
+        return Ok(
+            password.map_or_else(|| nzb.text.clone(), |password| nzb.with_password(password))
+        );
     }
     app.abook.not_found.add(NotFound {
         id,
@@ -344,8 +465,14 @@ pub async fn fetch(app: &App, errand: Errand, wanted: &Release) -> std::result::
         report: outcome.report.clone(),
     });
     if let Some(sites) = outcome.unanswered {
-        let reason = format!("The release was unlocked, but {sites} could not be searched for its files. Try again later.");
-        if let Some(stop) = app.abook.budget.files_cannot_be_found(&reason, Moment::now()) {
+        let reason = format!(
+            "The release was unlocked, but {sites} could not be searched for its files. Try again later."
+        );
+        if let Some(stop) = app
+            .abook
+            .budget
+            .files_cannot_be_found(&reason, Moment::now())
+        {
             turn_off(app, &stop).await;
         }
         return Err(Refused::later(reason));
@@ -360,8 +487,18 @@ pub async fn fetch(app: &App, errand: Errand, wanted: &Release) -> std::result::
 }
 
 /// What the release is called on Usenet, and its password. One that was unlocked before is not unlocked again.
-async fn unlock(app: &App, indexer: &Indexer, id: i64) -> std::result::Result<(String, Option<String>), Refused> {
-    if let Some(known) = app.abook.not_found.current().into_iter().find(|item| item.id == id) {
+async fn unlock(
+    app: &App,
+    indexer: &Indexer,
+    id: i64,
+) -> std::result::Result<(String, Option<String>), Refused> {
+    if let Some(known) = app
+        .abook
+        .not_found
+        .current()
+        .into_iter()
+        .find(|item| item.id == id)
+    {
         return Ok((known.search_string, known.password));
     }
     if let Some(reason) = app.abook.budget.reason(Moment::now()) {
@@ -369,8 +506,12 @@ async fn unlock(app: &App, indexer: &Indexer, id: i64) -> std::result::Result<(S
     }
     match client::unlock(app, indexer.api_key.as_deref(), id).await {
         Ok(unlocked) => {
-            let words = unlocked.search_string.filter(|words| !words.trim().is_empty());
-            words.map(|words| (words, unlocked.password)).ok_or_else(|| Refused::gone("abook.link gives no search string for this release."))
+            let words = unlocked
+                .search_string
+                .filter(|words| !words.trim().is_empty());
+            words
+                .map(|words| (words, unlocked.password))
+                .ok_or_else(|| Refused::gone("abook.link gives no search string for this release."))
         }
         Err(trouble) if trouble.kind == Kind::ReleaseGone => {
             if let Some(stop) = app.abook.budget.files_looked_for(false, Moment::now()) {
@@ -384,7 +525,9 @@ async fn unlock(app: &App, indexer: &Indexer, id: i64) -> std::result::Result<(S
 
 pub async fn indexer(db: &SqlitePool) -> Result<Option<Indexer>> {
     let all = crate::indexers::all(db).await?;
-    Ok(all.into_iter().find(|indexer| indexer.is_enabled && indexer.enable_automatic_search && indexer.is("AbookLink")))
+    Ok(all.into_iter().find(|indexer| {
+        indexer.is_enabled && indexer.enable_automatic_search && indexer.is("AbookLink")
+    }))
 }
 
 #[derive(Serialize)]
@@ -421,7 +564,10 @@ pub async fn show(State(app): State<Shared>) -> Json<Overview> {
     Json(overview(&app))
 }
 
-pub async fn save_account(State(app): State<Shared>, Json(account): Json<nzbking::Account>) -> Json<Overview> {
+pub async fn save_account(
+    State(app): State<Shared>,
+    Json(account): Json<nzbking::Account>,
+) -> Json<Overview> {
     app.abook.nzbking.save(&account);
     Json(overview(&app))
 }

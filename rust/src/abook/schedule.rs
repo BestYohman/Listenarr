@@ -47,9 +47,14 @@ pub struct Schedule(Mutex<Plan>);
 fn after_midnight(at: OffsetDateTime, offset: UtcOffset) -> OffsetDateTime {
     let latest = at + TOO_LATE;
     let local = latest.to_offset(offset);
-    let since = Duration::try_from(local - local.replace_time(time::Time::MIDNIGHT)).unwrap_or_default();
+    let since =
+        Duration::try_from(local - local.replace_time(time::Time::MIDNIGHT)).unwrap_or_default();
     let quiet = between(SHORTEST_QUIET, LONGEST_QUIET);
-    if since < quiet + TOO_LATE { latest - since + quiet } else { at }
+    if since < quiet + TOO_LATE {
+        latest - since + quiet
+    } else {
+        at
+    }
 }
 
 fn choose(now: Moment, shortest: Duration, here: UtcOffset) -> Moment {
@@ -70,7 +75,14 @@ impl Schedule {
         let result = result.into();
         tracing::info!("abook.link, {title}: {result}");
         let mut plan = self.0.lock().unwrap();
-        plan.latest.insert(0, Outcome { at: Moment::now(), title: title.to_owned(), result });
+        plan.latest.insert(
+            0,
+            Outcome {
+                at: Moment::now(),
+                title: title.to_owned(),
+                result,
+            },
+        );
         plan.latest.truncate(MOST_RESULTS);
     }
 

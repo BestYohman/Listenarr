@@ -161,7 +161,12 @@ pub struct StepDraft {
 
 impl Default for Draft {
     fn default() -> Self {
-        let words = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>();
+        let words = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
         Self {
             id: 0,
             name: String::new(),
@@ -218,7 +223,10 @@ pub const STEPS: [(&str, &str, Option<i64>); 14] = [
 impl Draft {
     /// What is saved, as it can be changed and saved again.
     pub async fn load(db: &SqlitePool, id: i64) -> Result<Self> {
-        let row = sqlx::query("SELECT * FROM QualityProfiles WHERE Id = ?").bind(id).fetch_optional(db).await?;
+        let row = sqlx::query("SELECT * FROM QualityProfiles WHERE Id = ?")
+            .bind(id)
+            .fetch_optional(db)
+            .await?;
         let row = row.ok_or_else(|| Error::not_found("Quality profile not found"))?;
         Ok(serde_json::from_value(answer(&row))?)
     }
@@ -226,7 +234,9 @@ impl Draft {
     fn check(&mut self) -> Result<()> {
         self.name = self.name.trim().to_owned();
         if self.name.is_empty() || self.name.chars().count() > 100 {
-            return Err(Error::bad("Give the profile a name of at most 100 characters."));
+            return Err(Error::bad(
+                "Give the profile a name of at most 100 characters.",
+            ));
         }
         self.qualities.sort_by_key(|step| step.priority);
         for (place, step) in self.qualities.iter_mut().enumerate() {
@@ -235,13 +245,29 @@ impl Draft {
         if !self.qualities.iter().any(|step| step.allowed) {
             return Err(Error::bad("Tick at least one quality."));
         }
-        self.cutoff_quality = self.cutoff_quality.take().filter(|cutoff| !cutoff.trim().is_empty());
-        if let Some(cutoff) = &self.cutoff_quality {
-            if !self.qualities.iter().any(|step| step.quality == *cutoff && step.allowed) {
-                return Err(Error::bad("The quality to stop at must be one that is ticked."));
-            }
+        self.cutoff_quality = self
+            .cutoff_quality
+            .take()
+            .filter(|cutoff| !cutoff.trim().is_empty());
+        if let Some(cutoff) = &self.cutoff_quality
+            && !self
+                .qualities
+                .iter()
+                .any(|step| step.quality == *cutoff && step.allowed)
+        {
+            return Err(Error::bad(
+                "The quality to stop at must be one that is ticked.",
+            ));
         }
-        if [self.minimum_size, self.maximum_size, self.minimum_seeders, self.maximum_age].iter().any(|number| *number < 0) {
+        if [
+            self.minimum_size,
+            self.maximum_size,
+            self.minimum_seeders,
+            self.maximum_age,
+        ]
+        .iter()
+        .any(|number| *number < 0)
+        {
             return Err(Error::bad("The numbers cannot be below 0."));
         }
         if self.maximum_size > 0 && self.maximum_size < self.minimum_size {
@@ -277,18 +303,26 @@ impl Draft {
             self.id
         };
         let was_default: Option<bool> =
-            sqlx::query_scalar("SELECT IsDefault FROM QualityProfiles WHERE Id = ?").bind(id).fetch_optional(&mut *change).await?;
+            sqlx::query_scalar("SELECT IsDefault FROM QualityProfiles WHERE Id = ?")
+                .bind(id)
+                .fetch_optional(&mut *change)
+                .await?;
         let Some(was_default) = was_default else {
             return Err(Error::not_found("Quality profile not found"));
         };
-        let has_other: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM QualityProfiles WHERE IsDefault AND Id <> ?)")
-            .bind(id)
-            .fetch_one(&mut *change)
-            .await?;
+        let has_other: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM QualityProfiles WHERE IsDefault AND Id <> ?)",
+        )
+        .bind(id)
+        .fetch_one(&mut *change)
+        .await?;
         // There is always one, so the tick can only be given to another profile, not taken away.
         let is_default = self.is_default || was_default || !has_other;
         if self.is_default {
-            sqlx::query("UPDATE QualityProfiles SET IsDefault = 0 WHERE Id <> ?").bind(id).execute(&mut *change).await?;
+            sqlx::query("UPDATE QualityProfiles SET IsDefault = 0 WHERE Id <> ?")
+                .bind(id)
+                .execute(&mut *change)
+                .await?;
         }
         sqlx::query(
             "UPDATE QualityProfiles SET Name = ?, Description = ?, CutoffQuality = ?, MinimumSize = ?, MaximumSize = ?,
@@ -319,41 +353,77 @@ impl Draft {
         .execute(&mut *change)
         .await?;
         // What was good enough before may not be now.
-        sqlx::query("UPDATE Audiobooks SET LastSearchTime = NULL WHERE QualityProfileId = ?").bind(id).execute(&mut *change).await?;
+        sqlx::query("UPDATE Audiobooks SET LastSearchTime = NULL WHERE QualityProfileId = ?")
+            .bind(id)
+            .execute(&mut *change)
+            .await?;
         change.commit().await?;
         Ok(id)
     }
 }
 
 pub async fn default_id(db: &SqlitePool) -> Result<Option<i64>> {
-    Ok(sqlx::query_scalar("SELECT Id FROM QualityProfiles ORDER BY IsDefault DESC, Id LIMIT 1").fetch_optional(db).await?)
+    Ok(
+        sqlx::query_scalar("SELECT Id FROM QualityProfiles ORDER BY IsDefault DESC, Id LIMIT 1")
+            .fetch_optional(db)
+            .await?,
+    )
 }
 
 pub async fn remove(db: &SqlitePool, id: i64) -> Result<()> {
     let found: Option<(String, bool)> =
-        sqlx::query_as("SELECT Name, IsDefault FROM QualityProfiles WHERE Id = ?").bind(id).fetch_optional(db).await?;
+        sqlx::query_as("SELECT Name, IsDefault FROM QualityProfiles WHERE Id = ?")
+            .bind(id)
+            .fetch_optional(db)
+            .await?;
     let (name, is_default) = found.ok_or_else(|| Error::not_found("Quality profile not found"))?;
     if is_default {
-        return Err(Error::bad("This is the profile for new books. Make another one that first."));
+        return Err(Error::bad(
+            "This is the profile for new books. Make another one that first.",
+        ));
     }
-    let books: i64 = sqlx::query_scalar("SELECT count(*) FROM Audiobooks WHERE QualityProfileId = ?").bind(id).fetch_one(db).await?;
+    let books: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM Audiobooks WHERE QualityProfileId = ?")
+            .bind(id)
+            .fetch_one(db)
+            .await?;
     if books > 0 {
         let books = crate::text::count(usize::try_from(books)?, "book", "books");
-        return Err(Error::bad(format!("\"{name}\" is used by {books}. Give them another profile first.")));
+        return Err(Error::bad(format!(
+            "\"{name}\" is used by {books}. Give them another profile first."
+        )));
     }
     for table in ["MonitoredAuthors", "MonitoredSeries"] {
-        sqlx::query(&format!("UPDATE {table} SET QualityProfileId = NULL WHERE QualityProfileId = ?")).bind(id).execute(db).await?;
+        sqlx::query(&format!(
+            "UPDATE {table} SET QualityProfileId = NULL WHERE QualityProfileId = ?"
+        ))
+        .bind(id)
+        .execute(db)
+        .await?;
     }
-    sqlx::query("DELETE FROM QualityProfiles WHERE Id = ?").bind(id).execute(db).await?;
+    sqlx::query("DELETE FROM QualityProfiles WHERE Id = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
     Ok(())
 }
 
-pub async fn create(State(app): State<Shared>, Json(draft): Json<Draft>) -> Result<(axum::http::StatusCode, Json<Value>)> {
+pub async fn create(
+    State(app): State<Shared>,
+    Json(draft): Json<Draft>,
+) -> Result<(axum::http::StatusCode, Json<Value>)> {
     let id = Draft { id: 0, ..draft }.save(&app.db).await?;
-    Ok((axum::http::StatusCode::CREATED, show(State(app), Path(id)).await?))
+    Ok((
+        axum::http::StatusCode::CREATED,
+        show(State(app), Path(id)).await?,
+    ))
 }
 
-pub async fn update(State(app): State<Shared>, Path(id): Path<i64>, Json(draft): Json<Draft>) -> Result<Json<Value>> {
+pub async fn update(
+    State(app): State<Shared>,
+    Path(id): Path<i64>,
+    Json(draft): Json<Draft>,
+) -> Result<Json<Value>> {
     if draft.id != id {
         return Err(Error::bad("ID mismatch"));
     }
@@ -363,5 +433,7 @@ pub async fn update(State(app): State<Shared>, Path(id): Path<i64>, Json(draft):
 
 pub async fn delete(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
     remove(&app.db, id).await?;
-    Ok(Json(json!({ "message": "Quality profile deleted successfully", "id": id })))
+    Ok(Json(
+        json!({ "message": "Quality profile deleted successfully", "id": id }),
+    ))
 }

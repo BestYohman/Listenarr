@@ -6,18 +6,31 @@ use reqwest::{RequestBuilder, Response};
 use roxmltree::{Document, Node, ParsingOptions};
 use time::{OffsetDateTime, format_description::well_known::Rfc2822};
 
-use super::{Problem, release::{Kind, Release}, words};
+use super::{
+    Problem,
+    release::{Kind, Release},
+    words,
+};
 use crate::{dates, http, indexers::Indexer, matching::languages};
 
 const NO_LIST: &str = "Its answer is not a list of releases. Check its address in the settings.";
 
 fn address(indexer: &Indexer) -> String {
     let url = indexer.url.trim_end_matches('/');
-    if url.to_lowercase().ends_with("/api") { url.to_owned() } else { format!("{url}/api") }
+    if url.to_lowercase().ends_with("/api") {
+        url.to_owned()
+    } else {
+        format!("{url}/api")
+    }
 }
 
 fn with_key(request: RequestBuilder, indexer: &Indexer) -> RequestBuilder {
-    match indexer.api_key.as_deref().map(str::trim).filter(|key| !key.is_empty()) {
+    match indexer
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+    {
         Some(key) => request.query(&[("apikey", key)]),
         None => request,
     }
@@ -27,27 +40,56 @@ async fn read(response: Result<Response, reqwest::Error>) -> Result<String, Prob
     let response = response.map_err(|error| Problem::new(http::explain(&error)))?;
     match response.status().as_u16() {
         200..=299 => {}
-        429 => return Err(Problem { text: "It asks Listenarr to slow down.".into(), rest: Some(http::retry_after(&response)) }),
+        429 => {
+            return Err(Problem {
+                text: "It asks Listenarr to slow down.".into(),
+                rest: Some(http::retry_after(&response)),
+            });
+        }
         401 | 403 => return Err(Problem::new("It does not accept the API key.")),
         code => return Err(Problem::new(format!("It answered with an error ({code})."))),
     }
-    let bytes = http::read(response, 32 << 20).await.map_err(|error| Problem::new(error.message()))?;
-    Ok(String::from_utf8_lossy(&bytes).trim_start_matches('\u{FEFF}').to_owned())
+    let bytes = http::read(response, 32 << 20)
+        .await
+        .map_err(|error| Problem::new(error.message()))?;
+    Ok(String::from_utf8_lossy(&bytes)
+        .trim_start_matches('\u{FEFF}')
+        .to_owned())
 }
 
 pub fn open(text: &str) -> Option<Document<'_>> {
-    Document::parse_with_options(text, ParsingOptions { allow_dtd: true, ..ParsingOptions::default() }).ok()
+    Document::parse_with_options(
+        text,
+        ParsingOptions {
+            allow_dtd: true,
+            ..ParsingOptions::default()
+        },
+    )
+    .ok()
 }
 
 pub async fn search(indexer: &Indexer, query: &str) -> Result<Vec<Release>, Problem> {
     let mut request = http::CLIENT
         .get(address(indexer))
-        .query(&[("t", "search"), ("q", query), ("limit", "100"), ("extended", "1")])
+        .query(&[
+            ("t", "search"),
+            ("q", query),
+            ("limit", "100"),
+            ("extended", "1"),
+        ])
         .timeout(Duration::from_secs(60));
-    if let Some(categories) = indexer.categories.as_deref().map(str::trim).filter(|text| !text.is_empty()) {
+    if let Some(categories) = indexer
+        .categories
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
         request = request.query(&[("cat", categories)]);
     }
-    parse(&read(with_key(request, indexer).send().await).await?, indexer)
+    parse(
+        &read(with_key(request, indexer).send().await).await?,
+        indexer,
+    )
 }
 
 /// Asks for one release, which shows whether the address and the key are right.
@@ -58,35 +100,58 @@ pub async fn test(indexer: &Indexer) -> Result<String, Problem> {
         .timeout(Duration::from_secs(30));
     let text = read(with_key(request, indexer).send().await).await?;
     let found = parse(&text, indexer)?.len();
-    Ok(if found == 0 { "It works, but has nothing new right now.".into() } else { "It works.".into() })
+    Ok(if found == 0 {
+        "It works, but has nothing new right now.".into()
+    } else {
+        "It works.".into()
+    })
 }
 
 fn child<'a>(item: Node<'a, '_>, name: &str) -> Option<&'a str> {
-    item.children().find(|node| node.has_tag_name(name))?.text().map(str::trim).filter(|text| !text.is_empty())
+    item.children()
+        .find(|node| node.has_tag_name(name))?
+        .text()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
 }
 
 fn published(text: &str) -> Option<OffsetDateTime> {
-    OffsetDateTime::parse(text, &Rfc2822).ok().or_else(|| dates::read(text))
+    OffsetDateTime::parse(text, &Rfc2822)
+        .ok()
+        .or_else(|| dates::read(text))
 }
 
 pub fn parse(text: &str, indexer: &Indexer) -> Result<Vec<Release>, Problem> {
     let document = open(text).ok_or_else(|| Problem::new(NO_LIST))?;
     let root = document.root_element();
     let Some(channel) = root.children().find(|node| node.has_tag_name("channel")) else {
-        let error = document.descendants().find(|node| node.tag_name().name().eq_ignore_ascii_case("error"));
+        let error = document
+            .descendants()
+            .find(|node| node.tag_name().name().eq_ignore_ascii_case("error"));
         return Err(error.map_or_else(
             || Problem::new(NO_LIST),
             |error| {
                 let code = error.attribute("code").unwrap_or_default();
-                let text = error.attribute("description").or_else(|| error.text()).map(str::trim).unwrap_or_default();
-                let text = if text.is_empty() { format!("error {code}") } else { http::hide_keys(text) };
+                let text = error
+                    .attribute("description")
+                    .or_else(|| error.text())
+                    .map(str::trim)
+                    .unwrap_or_default();
+                let text = if text.is_empty() {
+                    format!("error {code}")
+                } else {
+                    http::hide_keys(text)
+                };
                 let text = match indexer.api_key.as_deref().filter(|key| key.len() > 4) {
                     Some(key) => text.replace(key, "hidden"),
                     None => text,
                 };
                 // 500 and 501 are for a key that was used as often as it may be today.
                 let rest = matches!(code, "429" | "500" | "501").then_some(None);
-                Problem { text: format!("It answered: {text}"), rest }
+                Problem {
+                    text: format!("It answered: {text}"),
+                    rest,
+                }
             },
         ));
     };
@@ -100,15 +165,27 @@ fn release(item: Node, indexer: &Indexer) -> Option<Release> {
     let mut release = Release {
         id: child(item, "guid").map_or_else(crate::settings::new_id, str::to_owned),
         published: child(item, "pubDate").and_then(published),
-        kind: if is_usenet { Kind::Usenet } else { Kind::Torrent },
+        kind: if is_usenet {
+            Kind::Usenet
+        } else {
+            Kind::Torrent
+        },
         indexer: indexer.id,
         indexer_name: indexer.name.clone(),
         implementation: indexer.implementation.clone(),
         ..Release::default()
     };
     let mut peers = None;
-    for attribute in item.children().filter(|node| node.tag_name().name() == "attr") {
-        let (Some(name), Some(value)) = (attribute.attribute("name"), attribute.attribute("value").map(str::trim)) else { continue };
+    for attribute in item
+        .children()
+        .filter(|node| node.tag_name().name() == "attr")
+    {
+        let (Some(name), Some(value)) = (
+            attribute.attribute("name"),
+            attribute.attribute("value").map(str::trim),
+        ) else {
+            continue;
+        };
         let number = || value.parse::<i64>().ok();
         match name.to_lowercase().as_str() {
             _ if value.is_empty() => {}
@@ -120,12 +197,18 @@ fn release(item: Node, indexer: &Indexer) -> Option<Release> {
             "filetype" | "format" => {
                 release.format = words::format(value).map(str::to_owned).or(release.format);
                 if release.quality.is_none() {
-                    release.quality = words::bitrate(value, release.format.as_deref())
-                        .or_else(|| (release.format.as_deref() == Some("M4B")).then(|| "M4B".to_owned()));
+                    release.quality =
+                        words::bitrate(value, release.format.as_deref()).or_else(|| {
+                            (release.format.as_deref() == Some("M4B")).then(|| "M4B".to_owned())
+                        });
                 }
             }
             "lang_code" | "language_code" | "lang" | "language" => {
-                let language = if value == "1" { Some("English") } else { languages::from_code(value).or_else(|| languages::in_text(value)) };
+                let language = if value == "1" {
+                    Some("English")
+                } else {
+                    languages::from_code(value).or_else(|| languages::in_text(value))
+                };
                 if let Some(language) = language {
                     release.language = Some(language.to_owned());
                     release.language_is_certain = true;
@@ -136,16 +219,24 @@ fn release(item: Node, indexer: &Indexer) -> Option<Release> {
             }
             "files" => release.files = number().unwrap_or(0),
             "usenetdate" => {
-                let at = number().and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok());
+                let at =
+                    number().and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok());
                 release.published = at.or_else(|| published(value)).or(release.published);
             }
             _ => {}
         }
     }
     if let Some(enclosure) = item.children().find(|node| node.has_tag_name("enclosure")) {
-        release.url = enclosure.attribute("url").map(str::trim).filter(|url| !url.is_empty()).map(str::to_owned);
+        release.url = enclosure
+            .attribute("url")
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            .map(str::to_owned);
         if release.size == 0 {
-            release.size = enclosure.attribute("length").and_then(|length| words::size(length, 1024.0)).unwrap_or(0);
+            release.size = enclosure
+                .attribute("length")
+                .and_then(|length| words::size(length, 1024.0))
+                .unwrap_or(0);
         }
     }
     if let Some(link) = child(item, "link") {
@@ -168,7 +259,10 @@ fn release(item: Node, indexer: &Indexer) -> Option<Release> {
         [child(item, "comments"), child(item, "guid")]
             .into_iter()
             .flatten()
-            .find(|link| (link.starts_with("http://") || link.starts_with("https://")) && http::hide_keys(link) == *link)
+            .find(|link| {
+                (link.starts_with("http://") || link.starts_with("https://"))
+                    && http::hide_keys(link) == *link
+            })
             .map(|link| link.split('#').next().unwrap_or(link).to_owned())
     });
     // Some links to a torrent are a magnet link with another name.
@@ -182,14 +276,21 @@ fn release(item: Node, indexer: &Indexer) -> Option<Release> {
     }
     if release.quality.is_none() {
         let guess = words::quality(&both, release.format.as_deref());
-        let is_other = declared && matches!(guess.as_deref(), Some("FLAC" | "M4B")) && guess != release.format;
-        release.quality = if is_other { words::bitrate(&both, release.format.as_deref()) } else { guess };
+        let is_other =
+            declared && matches!(guess.as_deref(), Some("FLAC" | "M4B")) && guess != release.format;
+        release.quality = if is_other {
+            words::bitrate(&both, release.format.as_deref())
+        } else {
+            guess
+        };
     }
     if release.language.is_none() {
         release.language = languages::in_text(&both).map(str::to_owned);
     }
     if release.leechers.is_none() {
-        release.leechers = peers.zip(release.seeders).map(|(peers, seeders)| (peers - seeders).max(0));
+        release.leechers = peers
+            .zip(release.seeders)
+            .map(|(peers, seeders)| (peers - seeders).max(0));
     }
     release.title = title;
     release.has_link().then_some(release)
@@ -200,7 +301,13 @@ mod tests {
     use super::*;
 
     fn indexer(kind: &str) -> Indexer {
-        Indexer { id: 3, name: "Test".into(), kind: kind.into(), api_key: Some("topsecret".into()), ..Indexer::default() }
+        Indexer {
+            id: 3,
+            name: "Test".into(),
+            kind: kind.into(),
+            api_key: Some("topsecret".into()),
+            ..Indexer::default()
+        }
     }
 
     #[test]
@@ -214,13 +321,21 @@ mod tests {
               <newznab:attr name="grabs" value="12"/><newznab:attr name="usenetdate" value="Mon, 30 Nov 2026 10:00:00 +0000"/>
             </item></channel></rss>"#;
         let found = parse(text, &indexer("Usenet")).unwrap();
-        let [release] = found.as_slice() else { panic!("{found:?}") };
+        let [release] = found.as_slice() else {
+            panic!("{found:?}")
+        };
         assert_eq!(release.kind, Kind::Usenet);
         assert_eq!((release.size, release.grabs), (250_000_000, 12));
         assert_eq!(release.quality.as_deref(), Some("AAC 64kbps"));
         assert_eq!(release.language.as_deref(), Some("German"));
-        assert_eq!(release.page.as_deref(), Some("https://example.org/details/1"));
-        assert_eq!(dates::stored(release.published.unwrap()).get(..10), Some("2026-11-30"));
+        assert_eq!(
+            release.page.as_deref(),
+            Some("https://example.org/details/1")
+        );
+        assert_eq!(
+            dates::stored(release.published.unwrap()).get(..10),
+            Some("2026-11-30")
+        );
         assert!(!release.answer().to_string().contains("topsecret"));
     }
 
@@ -231,17 +346,37 @@ mod tests {
             <torznab:attr name="seeders" value="4"/><torznab:attr name="peers" value="6"/>
             <torznab:attr name="size" value="1.5 GB"/></item><item><title>No link</title></item></channel></rss>"#;
         let found = parse(text, &indexer("Torrent")).unwrap();
-        let [release] = found.as_slice() else { panic!("{found:?}") };
-        assert_eq!((release.seeders, release.leechers, release.size), (Some(4), Some(2), 1_610_612_736));
+        let [release] = found.as_slice() else {
+            panic!("{found:?}")
+        };
+        assert_eq!(
+            (release.seeders, release.leechers, release.size),
+            (Some(4), Some(2), 1_610_612_736)
+        );
         assert!(release.url.is_some() && release.page.is_none());
     }
 
     #[test]
     fn says_what_is_wrong() {
-        let problem = parse(r#"<error code="100" description="Bad key topsecret"/>"#, &indexer("Usenet")).unwrap_err();
+        let problem = parse(
+            r#"<error code="100" description="Bad key topsecret"/>"#,
+            &indexer("Usenet"),
+        )
+        .unwrap_err();
         assert_eq!(problem.text, "It answered: Bad key hidden");
         assert!(problem.rest.is_none());
-        assert_eq!(parse("<html></html>", &indexer("Usenet")).unwrap_err().text, NO_LIST);
-        assert!(parse(r#"<error code="500" description="Limit reached"/>"#, &indexer("Usenet")).unwrap_err().rest.is_some());
+        assert_eq!(
+            parse("<html></html>", &indexer("Usenet")).unwrap_err().text,
+            NO_LIST
+        );
+        assert!(
+            parse(
+                r#"<error code="500" description="Limit reached"/>"#,
+                &indexer("Usenet")
+            )
+            .unwrap_err()
+            .rest
+            .is_some()
+        );
     }
 }

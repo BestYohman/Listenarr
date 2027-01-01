@@ -64,6 +64,10 @@ jobs:
           restore-keys: rust-windows-
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --locked
+      # The same program with a lower number, to test an update from it.
+      - run: cargo build --release --locked && Copy-Item target\release\listenarr.exe $env:RUNNER_TEMP\old.exe
+        env:
+          LISTENARR_BUILD: '1'
       - run: cargo build --release --locked
       - name: Check that it starts, and how much memory it needs
         run: |
@@ -71,7 +75,7 @@ jobs:
           New-Item -ItemType Directory "$data\config\database" | Out-Null
           Copy-Item reference\recorded\config.json "$data\config\"
           Copy-Item reference\recorded\test.db "$data\config\database\listenarr.db"
-          $process = Start-Process target\release\listenarr.exe -ArgumentList '--data', $data, '--port', '4546' -PassThru -NoNewWindow
+          $process = Start-Process target\release\listenarr.exe -ArgumentList '--data', $data, '--port', '4546', '--look' -PassThru -NoNewWindow
           $ok = $false
           for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
             Start-Sleep 1
@@ -80,7 +84,7 @@ jobs:
           if (-not $ok) { throw 'It did not start' }
           $process.Refresh()
           "Memory when started: {0:N0} MB" -f ($process.WorkingSet64 / 1MB)
-          foreach ($page in 'audiobooks', 'audiobooks/1', 'history', 'blocklist', 'wanted', 'system', 'api/v1/library') {
+          foreach ($page in 'audiobooks', 'audiobooks/1', 'activity', 'history', 'blocklist', 'wanted', 'calendar', 'library-import', 'system', 'system/updates', 'logs', 'settings/indexers', 'settings/general', 'api/v1/library', 'api/v1/downloads') {
             $answer = Invoke-WebRequest "http://127.0.0.1:4546/$page"
             if ($answer.StatusCode -ne 200) { throw "$page answered $($answer.StatusCode)" }
           }
@@ -90,9 +94,41 @@ jobs:
           "Memory after opening the pages: {0:N0} MB, and it says {1}" -f ($process.WorkingSet64 / 1MB), $info.memory.usedFormatted
           "Program size: {0:N1} MB" -f ((Get-Item target\release\listenarr.exe).Length / 1MB)
           Stop-Process $process.Id
+      - name: Update from an older build, and go back from one that does not start
+        timeout-minutes: 10
+        run: ./tools/test-update.ps1 -Old "$env:RUNNER_TEMP\old.exe" -New target\release\listenarr.exe -NewBuild $env:LISTENARR_BUILD -WorkFolder "$env:RUNNER_TEMP\update-test"
       - uses: actions/upload-artifact@v4
         with:
           name: listenarr-windows
           path: rust/target/release/listenarr.exe
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    name: Publish the download
+    # Installed copies fetch a release by themselves, so nothing is published that failed a test.
+    needs: windows
+    if: ${{ contains(github.event.head_commit.message, '[release]') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: listenarr-windows
+          path: out
+      - name: Create the download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          cd out
+          mv listenarr.exe listenarr-rust-win-x64.exe
+          sha256sum listenarr-rust-win-x64.exe > listenarr-rust-win-x64.exe.sha256
+          # Not the latest one: that is the C# version as long as both are there.
+          gh release create "rust-$BUILD" listenarr-rust-win-x64.exe listenarr-rust-win-x64.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Listenarr in Rust, build $BUILD" --notes-file ../rust/WHATS-NEW.md

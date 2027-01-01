@@ -66,14 +66,22 @@ fn text<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::
 
 /// Two words of the same length at most, as the site allows no more.
 fn shorten(words: &str) -> &str {
-    let Some((end, _)) = words.char_indices().nth(120) else { return words };
+    let Some((end, _)) = words.char_indices().nth(120) else {
+        return words;
+    };
     let start = &words[..end];
-    start.rfind(' ').filter(|end| *end > 0).map_or(start, |end| &start[..end])
+    start
+        .rfind(' ')
+        .filter(|end| *end > 0)
+        .map_or(start, |end| &start[..end])
 }
 
 pub async fn find(app: &App, key: Option<&str>, words: &str) -> Result<Vec<Entry>, Trouble> {
     let path = format!("/books?limit=50&q={}", urlencoding::encode(shorten(words)));
-    Ok(send::<Page>(app, Ask::Lookup, Method::GET, &path, key).await?.items.unwrap_or_default())
+    Ok(send::<Page>(app, Ask::Lookup, Method::GET, &path, key)
+        .await?
+        .items
+        .unwrap_or_default())
 }
 
 pub async fn details(app: &App, key: Option<&str>, id: i64) -> Result<Entry, Trouble> {
@@ -81,14 +89,22 @@ pub async fn details(app: &App, key: Option<&str>, id: i64) -> Result<Entry, Tro
 }
 
 pub async fn unlock(app: &App, key: Option<&str>, id: i64) -> Result<Unlocked, Trouble> {
-    send(app, Ask::Unlock, Method::POST, &format!("/books/{id}/unlock"), key).await
+    send(
+        app,
+        Ask::Unlock,
+        Method::POST,
+        &format!("/books/{id}/unlock"),
+        key,
+    )
+    .await
 }
 
 pub async fn find_problem(app: &App, key: Option<&str>) -> Option<String> {
     match send::<Value>(app, Ask::Check, Method::GET, "/capabilities", key).await {
         Ok(answer) => {
             let scopes = answer.get("scopes").and_then(Value::as_array);
-            let is_missing = scopes.is_some_and(|scopes| !scopes.iter().any(|scope| scope == "releases:unlock"));
+            let is_missing =
+                scopes.is_some_and(|scopes| !scopes.iter().any(|scope| scope == "releases:unlock"));
             is_missing.then(|| "This key can look books up but not unlock them. Make a key of the kind \"Look up and unlock\".".to_owned())
         }
         Err(trouble) => Some(trouble.text),
@@ -96,10 +112,19 @@ pub async fn find_problem(app: &App, key: Option<&str>) -> Option<String> {
 }
 
 /// Every request goes through here, and so through the budget.
-async fn send<T: DeserializeOwned>(app: &App, ask: Ask, method: Method, path: &str, key: Option<&str>) -> Result<T, Trouble> {
+async fn send<T: DeserializeOwned>(
+    app: &App,
+    ask: Ask,
+    method: Method,
+    path: &str,
+    key: Option<&str>,
+) -> Result<T, Trouble> {
     let key = key.unwrap_or_default().trim();
     if key.is_empty() || !key.chars().all(|letter| letter.is_ascii_graphic()) {
-        return Err(Trouble::new(Kind::KeyRefused, "Enter your abook.link API key."));
+        return Err(Trouble::new(
+            Kind::KeyRefused,
+            "Enter your abook.link API key.",
+        ));
     }
     app.abook.budget.take(ask, Moment::now())?;
     let result = send_once(app, method, path, key).await;
@@ -114,11 +139,23 @@ async fn send<T: DeserializeOwned>(app: &App, ask: Ask, method: Method, path: &s
     result
 }
 
-async fn send_once<T: DeserializeOwned>(app: &App, method: Method, path: &str, key: &str) -> Result<T, Trouble> {
-    let unreachable =
-        || Trouble::new(Kind::Unreachable, "abook.link could not be reached, or gave an answer Listenarr does not understand.");
+async fn send_once<T: DeserializeOwned>(
+    app: &App,
+    method: Method,
+    path: &str,
+    key: &str,
+) -> Result<T, Trouble> {
+    let unreachable = || {
+        Trouble::new(
+            Kind::Unreachable,
+            "abook.link could not be reached, or gave an answer Listenarr does not understand.",
+        )
+    };
     let response = http::STAY
-        .request(method, format!("{}/api/abook/v1{path}", app.abook.sites.abook))
+        .request(
+            method,
+            format!("{}/api/abook/v1{path}", app.abook.sites.abook),
+        )
         .bearer_auth(key)
         .timeout(Duration::from_secs(60))
         .send()
@@ -126,12 +163,18 @@ async fn send_once<T: DeserializeOwned>(app: &App, method: Method, path: &str, k
         .map_err(|_| unreachable())?;
     let status = response.status();
     let wait = http::retry_after(&response);
-    let bytes = http::read(response, 8 << 20).await.map_err(|_| unreachable())?;
+    let bytes = http::read(response, 8 << 20)
+        .await
+        .map_err(|_| unreachable())?;
     if status.is_success() {
         return serde_json::from_slice(&bytes).map_err(|_| unreachable());
     }
     let answer: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    Err(problem(status, answer["error"]["code"].as_str().unwrap_or_default(), wait))
+    Err(problem(
+        status,
+        answer["error"]["code"].as_str().unwrap_or_default(),
+        wait,
+    ))
 }
 
 fn problem(status: StatusCode, code: &str, wait: Option<Duration>) -> Trouble {

@@ -20,46 +20,82 @@ fn row(name: &str, label: &str, help: &str, field: &Markup) -> Markup {
 }
 
 pub fn text(name: &str, label: &str, value: &str, help: &str) -> Markup {
-    row(name, label, help, &html! {
-        input id=(name) name=(name) value=(value) aria-describedby=[help_id(name, help)] spellcheck="false" autocomplete="off";
-    })
+    row(
+        name,
+        label,
+        help,
+        &html! {
+            input id=(name) name=(name) value=(value) aria-describedby=[help_id(name, help)] spellcheck="false" autocomplete="off";
+        },
+    )
 }
 
 /// A folder, with a button to look for it.
 pub fn folder(name: &str, label: &str, value: &str, help: &str) -> Markup {
-    row(name, label, help, &html! {
-        div.browse data-browse=(name) {
-            input id=(name) name=(name) value=(value) aria-describedby=[help_id(name, help)] spellcheck="false" autocomplete="off";
-        }
-    })
+    row(
+        name,
+        label,
+        help,
+        &html! {
+            div.browse data-browse=(name) {
+                input id=(name) name=(name) value=(value) aria-describedby=[help_id(name, help)] spellcheck="false" autocomplete="off";
+            }
+        },
+    )
 }
 
 /// Never shows what is saved: an empty field keeps it.
 pub fn secret(name: &str, label: &str, has_one: bool, help: &str) -> Markup {
-    row(name, label, help, &html! {
-        input type="password" id=(name) name=(name) aria-describedby=[help_id(name, help)] autocomplete="new-password"
-            placeholder=[has_one.then_some("Saved. Leave empty to keep it.")];
-    })
+    row(
+        name,
+        label,
+        help,
+        &html! {
+            input type="password" id=(name) name=(name) aria-describedby=[help_id(name, help)] autocomplete="new-password"
+                placeholder=[has_one.then_some("Saved. Leave empty to keep it.")];
+        },
+    )
 }
 
 pub fn number(name: &str, label: &str, value: i64, help: &str) -> Markup {
-    row(name, label, help, &html! {
-        input type="number" id=(name) name=(name) value=(value) aria-describedby=[help_id(name, help)];
-    })
+    row(
+        name,
+        label,
+        help,
+        &html! {
+            input type="number" id=(name) name=(name) value=(value) aria-describedby=[help_id(name, help)];
+        },
+    )
 }
 
 pub fn area(name: &str, label: &str, value: &str, help: &str) -> Markup {
-    row(name, label, help, &html! {
-        textarea id=(name) name=(name) rows="4" aria-describedby=[help_id(name, help)] { (value) }
-    })
+    row(
+        name,
+        label,
+        help,
+        &html! {
+            textarea id=(name) name=(name) rows="4" aria-describedby=[help_id(name, help)] { (value) }
+        },
+    )
 }
 
-pub fn select<'a>(name: &str, label: &str, value: &str, all: impl IntoIterator<Item = (&'a str, &'a str)>, help: &str) -> Markup {
-    row(name, label, help, &html! {
-        select id=(name) name=(name) aria-describedby=[help_id(name, help)] {
-            @for (item, shown) in all { option value=(item) selected[item == value] { (shown) } }
-        }
-    })
+pub fn select<'a>(
+    name: &str,
+    label: &str,
+    value: &str,
+    all: impl IntoIterator<Item = (&'a str, &'a str)>,
+    help: &str,
+) -> Markup {
+    row(
+        name,
+        label,
+        help,
+        &html! {
+            select id=(name) name=(name) aria-describedby=[help_id(name, help)] {
+                @for (item, shown) in all { option value=(item) selected[item == value] { (shown) } }
+            }
+        },
+    )
 }
 
 pub fn tick(name: &str, label: &str, is_ticked: bool, help: &str) -> Markup {

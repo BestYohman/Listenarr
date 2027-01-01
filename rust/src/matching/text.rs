@@ -99,11 +99,14 @@ fn person_key(name: &str, join_initials: bool) -> String {
 }
 
 pub fn same_person(a: &str, b: &str) -> bool {
-    same(&person_key(a, false), &person_key(b, false)) || same(&person_key(a, true), &person_key(b, true))
+    same(&person_key(a, false), &person_key(b, false))
+        || same(&person_key(a, true), &person_key(b, true))
 }
 
 pub fn is_name(name: &str) -> bool {
-    !name.is_empty() && !name.eq_ignore_ascii_case("unknown author") && !name.eq_ignore_ascii_case("unknown")
+    !name.is_empty()
+        && !name.eq_ignore_ascii_case("unknown author")
+        && !name.eq_ignore_ascii_case("unknown")
 }
 
 fn is_word_part(letter: char) -> bool {
@@ -122,12 +125,25 @@ fn is_scene_dot(text: &[char], at: usize) -> bool {
 
 pub fn is_scene(release: &str) -> bool {
     let text: Vec<char> = release.chars().collect();
-    (1..text.len().saturating_sub(1)).filter(|at| is_scene_dot(&text, *at)).nth(1).is_some()
+    (1..text.len().saturating_sub(1))
+        .filter(|at| is_scene_dot(&text, *at))
+        .nth(1)
+        .is_some()
 }
 
 pub fn scene_words(text: &str) -> String {
     let text: Vec<char> = presentation(text).chars().collect();
-    let spaced: String = text.iter().enumerate().map(|(at, letter)| if is_scene_dot(&text, at) { ' ' } else { *letter }).collect();
+    let spaced: String = text
+        .iter()
+        .enumerate()
+        .map(|(at, letter)| {
+            if is_scene_dot(&text, at) {
+                ' '
+            } else {
+                *letter
+            }
+        })
+        .collect();
     canonical(&spaced)
 }
 
@@ -153,7 +169,11 @@ impl View {
                 at += 1;
             }
             let element: String = original[start..at].iter().collect();
-            let mut value = if element.trim().is_empty() { " ".to_owned() } else { canonical(&element) };
+            let mut value = if element.trim().is_empty() {
+                " ".to_owned()
+            } else {
+                canonical(&element)
+            };
             if presentation {
                 value = value.replace('\'', "").replace('-', " ");
             }
@@ -165,19 +185,25 @@ impl View {
                     space = Some((space.map_or(start, |(start, _)| start), at));
                     continue;
                 }
-                if let Some((start, end)) = space.take() {
-                    if !text.is_empty() {
-                        text.push(' ');
-                        starts.push(start);
-                        ends.push(end);
-                    }
+                if let Some((start, end)) = space.take()
+                    && !text.is_empty()
+                {
+                    text.push(' ');
+                    starts.push(start);
+                    ends.push(end);
                 }
                 text.push(letter);
                 starts.push(start);
                 ends.push(at);
             }
         }
-        Self { original, text, starts, ends, is_scene: scene }
+        Self {
+            original,
+            text,
+            starts,
+            ends,
+            is_scene: scene,
+        }
     }
 
     pub fn part(&self, start: usize, end: usize) -> String {
@@ -196,11 +222,18 @@ impl View {
 
     /// The last letter of the original before a part, without the spaces.
     pub fn letter_before(&self, start: usize) -> Option<char> {
-        self.original[..self.starts[start]].iter().rev().find(|letter| !letter.is_whitespace()).copied()
+        self.original[..self.starts[start]]
+            .iter()
+            .rev()
+            .find(|letter| !letter.is_whitespace())
+            .copied()
     }
 
     pub fn letter_after(&self, end: usize) -> Option<char> {
-        self.original[self.ends[end - 1]..].iter().find(|letter| !letter.is_whitespace()).copied()
+        self.original[self.ends[end - 1]..]
+            .iter()
+            .find(|letter| !letter.is_whitespace())
+            .copied()
     }
 }
 
@@ -220,6 +253,9 @@ mod tests {
     fn sees_dots_as_spaces() {
         assert!(is_scene("The.Quiet.Harbor.2019"));
         assert!(!is_scene("Vol. 1.5 of it"));
-        assert_eq!(scene_words("The.Quiet-Harbor.v1.5"), "The Quiet Harbor v1.5");
+        assert_eq!(
+            scene_words("The.Quiet-Harbor.v1.5"),
+            "The Quiet Harbor v1.5"
+        );
     }
 }

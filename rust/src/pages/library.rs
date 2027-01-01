@@ -4,17 +4,18 @@ use std::collections::BTreeMap;
 
 use axum::{
     extract::{Query, State},
+    http::{HeaderMap, HeaderValue, header},
+    response::{IntoResponse, Response},
 };
-use axum::response::Response;
 use maud::{Markup, html};
 use serde::Deserialize;
 
 use super::{Frame, address, empty, layout};
 use crate::{
-    edit::{self, Change},
-    forms::{Fields, finish},
     Shared,
+    edit::{self, Change},
     error::{Error, Result},
+    forms::{Fields, finish},
     icons::{Icon, icon},
     library::{self, Book},
     quality::Status,
@@ -31,7 +32,18 @@ pub struct View {
     author: String,
     series: String,
     choose: bool,
+    /// How the books are shown. Kept in a cookie.
+    look: String,
 }
+
+const LOOKS: [(&str, &str); 5] = [
+    ("covers", "Covers"),
+    ("small", "Small covers"),
+    ("large", "Large covers"),
+    ("overview", "Overview"),
+    ("table", "Table"),
+];
+const COOKIE: &str = "listenarr_look";
 
 pub fn label(status: Status) -> &'static str {
     match status {
@@ -129,6 +141,7 @@ impl View {
             ("search", &self.search),
             ("show", &self.show),
             ("sort", &self.sort),
+            ("look", ""),
         ];
         for (name, value) in changes {
             if let Some(known) = values.iter_mut().find(|(known, _)| known == name) {
@@ -197,6 +210,77 @@ fn choice(book: &Book) -> Markup {
 fn card(book: &Book) -> Markup {
     html! {
         li { a.card.{ "is-" (book.status.name()) } href={ "/audiobooks/" (book.id) } { (inside(book)) } }
+    }
+}
+
+fn series_of(book: &Book) -> String {
+    names_of_series(book)
+        .next()
+        .map_or_else(String::new, |(name, number)| {
+            number.map_or_else(|| name.to_owned(), |number| format!("{name} #{number}"))
+        })
+}
+
+fn year(book: &Book) -> &str {
+    book.publish_year
+        .as_deref()
+        .or_else(|| book.published_date.as_deref()?.get(..4))
+        .unwrap_or_default()
+}
+
+fn profile_of<'a>(book: &Book, profiles: &'a BTreeMap<i64, String>) -> &'a str {
+    book.profile_id
+        .and_then(|id| profiles.get(&id))
+        .map_or("", String::as_str)
+}
+
+fn overview(books: &[Book], profiles: &BTreeMap<i64, String>) -> Markup {
+    html! {
+        ul.rows {
+            @for book in books {
+                li.row.{ "is-" (book.status.name()) } {
+                    a href={ "/audiobooks/" (book.id) } { (cover(book.image.as_deref())) }
+                    div {
+                        h2 { a href={ "/audiobooks/" (book.id) } { (book.title()) } }
+                        p { (book.author()) @if let Some(people) = &book.narrators { @if !people.is_empty() { span.quiet { " · read by " (people.join(", ")) } } } }
+                        p.quiet {
+                            @let parts = [series_of(book), year(book).to_owned(), book.publisher.clone().unwrap_or_default(), book.runtime.map(text::minutes).unwrap_or_default()];
+                            (parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · "))
+                        }
+                        p.quiet {
+                            (label(book.status)) @if !book.monitored { ", not monitored" }
+                            @if let Some(quality) = &book.quality { " · " (quality) }
+                            @if let Some(size) = book.file_size.filter(|size| *size > 0) { " · " (text::size(size)) }
+                            @let profile = profile_of(book, profiles);
+                            @if !profile.is_empty() { " · " (profile) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn table(books: &[Book], profiles: &BTreeMap<i64, String>) -> Markup {
+    html! {
+        div.table { table {
+            thead { tr { th { "Status" } th { "Title" } th { "Author" } th { "Series" } th { "Narrator" } th { "Year" } th { "Quality" } th { "Size" } th { "Profile" } } }
+            tbody {
+                @for book in books {
+                    tr {
+                        td.state { span.dot.{ "is-" (book.status.name()) } {} (label(book.status)) @if !book.monitored { div.quiet { "Not monitored" } } }
+                        td { a href={ "/audiobooks/" (book.id) } { (book.title()) } }
+                        td { (book.author()) }
+                        td { (series_of(book)) }
+                        td { (book.narrators.as_ref().map(|people| people.join(", ")).unwrap_or_default()) }
+                        td { (year(book)) }
+                        td { (book.quality.as_deref().unwrap_or_default()) }
+                        td.date { (book.file_size.filter(|size| *size > 0).map(text::size).unwrap_or_default()) }
+                        td { (profile_of(book, profiles)) }
+                    }
+                }
+            }
+        } }
     }
 }
 
@@ -290,11 +374,15 @@ fn group_list(groups: &[(String, Group)], name: &str) -> Markup {
 }
 
 fn with_choice(address: &str) -> String {
-    format!("{address}{}choose=true", if address.contains('?') { '&' } else { '?' })
+    format!(
+        "{address}{}choose=true",
+        if address.contains('?') { '&' } else { '?' }
+    )
 }
 
 /// The books with boxes, and what to do with the ticked ones.
 async fn choose(db: &sqlx::SqlitePool, books: &[Book], back: &str) -> Result<Markup> {
+    let roots = crate::folders::all(db).await?;
     let mut profiles: Vec<_> = crate::profiles::all(db).await?.into_values().collect();
     profiles.sort_by_key(|profile| profile.name.to_lowercase());
     Ok(html! {
@@ -309,6 +397,13 @@ async fn choose(db: &sqlx::SqlitePool, books: &[Book], back: &str) -> Result<Mar
                     @for profile in &profiles { option value=(profile.id) { (profile.name) } }
                 } }
                 button.button.primary name="do" value="change" { "Change" }
+                @if roots.len() > 1 {
+                    label { "Folder " select name="root" {
+                        option value="" { "The same" }
+                        @for root in &roots { option value=(root.path) { (root.name) } }
+                    } }
+                }
+                button.button name="do" value="organize" data-ask="Move and rename the files of the ticked books as the settings say?" { "Organize" }
                 button.button name="do" value="search" { "Search" }
                 button.button.danger name="do" value="remove" data-ask="Remove the ticked books from Listenarr? Their files stay on the disk." { "Remove" }
             }
@@ -326,7 +421,29 @@ pub async fn change(State(app): State<Shared>, fields: Fields) -> Response {
         if fields.get("do") == Some("search") {
             let count = ids.len();
             crate::search::automatic::several(&app, ids.clone());
-            return Ok(format!("Listenarr is looking for {}. The queue shows what it finds.", text::count(count, "book", "books")));
+            return Ok(format!(
+                "Listenarr is looking for {}. The queue shows what it finds.",
+                text::count(count, "book", "books")
+            ));
+        }
+        if fields.get("do") == Some("organize") {
+            let root = match fields.filled("root") {
+                Some(path) => Some(
+                    crate::folders::all(&app.db)
+                        .await?
+                        .into_iter()
+                        .find(|root| root.path == path)
+                        .ok_or_else(|| Error::bad("This is not one of your library folders."))?
+                        .path,
+                ),
+                None => None,
+            };
+            let count = ids.len();
+            crate::organize::several(&app, ids.clone(), root.map(std::path::PathBuf::from));
+            return Ok(format!(
+                "{} being organized, one after the other.",
+                text::count(count, "book is", "books are")
+            ));
         }
         let (mut done, mut problem) = (0, None);
         let change = Change {
@@ -340,7 +457,9 @@ pub async fn change(State(app): State<Shared>, fields: Fields) -> Response {
         };
         for id in &ids {
             let result = match fields.get("do") {
-                Some("remove") => edit::remove(&app, *id, edit::HowToRemove::default()).await.map(|_| ()),
+                Some("remove") => edit::remove(&app, *id, edit::HowToRemove::default())
+                    .await
+                    .map(|_| ()),
                 Some("change") => edit::change(&app, *id, &change).await,
                 _ => return Err(Error::bad("That cannot be done here.")),
             };
@@ -349,9 +468,16 @@ pub async fn change(State(app): State<Shared>, fields: Fields) -> Response {
                 Err(error) => problem = Some(error.message().to_owned()),
             }
         }
-        let what = if fields.get("do") == Some("remove") { "removed" } else { "changed" };
+        let what = if fields.get("do") == Some("remove") {
+            "removed"
+        } else {
+            "changed"
+        };
         let text = format!("{} {what}.", text::count(done, "book", "books"));
-        Ok(problem.map_or_else(|| text.clone(), |problem| format!("{text} Not all of them: {problem}")))
+        Ok(problem.map_or_else(
+            || text.clone(),
+            |problem| format!("{text} Not all of them: {problem}"),
+        ))
     }
     .await;
     finish(&back, result, |text| text)
@@ -360,8 +486,19 @@ pub async fn change(State(app): State<Shared>, fields: Fields) -> Response {
 pub async fn show(
     State(app): State<Shared>,
     frame: Frame,
-    Query(view): Query<View>,
-) -> Result<Markup> {
+    headers: HeaderMap,
+    Query(mut view): Query<View>,
+) -> Result<Response> {
+    let is_look = |look: &str| LOOKS.iter().any(|(known, _)| *known == look);
+    let chosen = Some(view.look.clone()).filter(|look| is_look(look));
+    view.look = chosen
+        .clone()
+        .or_else(|| {
+            crate::auth::cookie(&headers, COOKIE)
+                .filter(|look| is_look(look))
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "covers".to_owned());
     let all = library::all(&app.db).await?;
     let is_empty = all.is_empty();
     let mut books: Vec<Book> = all.into_iter().filter(|book| view.matches(book)).collect();
@@ -409,7 +546,19 @@ pub async fn show(
     } else if view.choose {
         choose(&app.db, &books, &view.address(&[])).await?
     } else {
-        html! { ul.cards { @for book in &books { (card(book)) } } (legend(&books)) }
+        let profiles: BTreeMap<i64, String> = crate::profiles::all(&app.db)
+            .await?
+            .into_iter()
+            .map(|(id, profile)| (id, profile.name))
+            .collect();
+        html! {
+            @match view.look.as_str() {
+                "overview" => (overview(&books, &profiles)),
+                "table" => (table(&books, &profiles)),
+                size => ul.cards.(size) { @for book in &books { (card(book)) } },
+            }
+            (legend(&books))
+        }
     };
     let tools = html! {
         @if !view.search.is_empty() {
@@ -423,6 +572,7 @@ pub async fn show(
                 (icon(Icon::CheckSquare)) span { @if view.choose { "Stop choosing" } @else { "Choose books" } }
             }
         }
+        @if !is_group && !view.choose { (choices("View", Icon::Books, "look", &view.look, &LOOKS, &view)) }
         (choices("Filter", Icon::Funnel, "show", &view.show, &SHOWS, &view))
         @if !is_group && view.series.is_empty() {
             (choices("Sort", Icon::SortAscending, "sort", &view.sort, &SORTS, &view))
@@ -435,7 +585,14 @@ pub async fn show(
         _ if !view.series.is_empty() => "/audiobooks?group=series",
         _ => "/audiobooks",
     };
-    Ok(layout::page(&frame, path, title, &tools, &body))
+    let mut response = layout::page(&frame, path, title, &tools, &body).into_response();
+    if let Some(look) = chosen {
+        let cookie = format!("{COOKIE}={look}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax");
+        if let Ok(cookie) = HeaderValue::from_str(&cookie) {
+            response.headers_mut().append(header::SET_COOKIE, cookie);
+        }
+    }
+    Ok(response)
 }
 
 #[cfg(test)]

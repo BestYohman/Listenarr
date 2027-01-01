@@ -7,8 +7,7 @@ use crate::{
     Shared,
     downloads::{Download, cleanup, status},
     error::Result,
-    import, library,
-    paths,
+    import, library, paths,
 };
 
 pub struct Imported {
@@ -22,44 +21,81 @@ pub async fn run(app: &Shared, root: &Path, source: &str, deletes: bool) -> Resu
     let mut done: Vec<Imported> = Vec::new();
     for download in rows.iter().map(Download::read) {
         let path = PathBuf::from(&download.path);
-        let is_ours = download.fact("Source").as_deref() == Some(source) && paths::is_in(&path, root) && path.exists();
+        let is_ours = download.fact("Source").as_deref() == Some(source)
+            && paths::is_in(&path, root)
+            && path.exists();
         if !is_ours || done.iter().any(|known| known.path == path) {
             continue;
         }
         let (is_deleted, message) = if deletes {
             match delete(app, root, &path, &download).await {
                 Ok(None) => (true, "Imported, and the original was deleted.".to_owned()),
-                Ok(Some(reason)) => (false, format!("Imported. The original was kept, because {reason}.")),
+                Ok(Some(reason)) => (
+                    false,
+                    format!("Imported. The original was kept, because {reason}."),
+                ),
                 Err(error) => {
-                    tracing::warn!("\"{}\" could not be deleted: {}", path.display(), error.message());
+                    tracing::warn!(
+                        "\"{}\" could not be deleted: {}",
+                        path.display(),
+                        error.message()
+                    );
                     (false, "Imported. The original could not be deleted yet, so Listenarr will try again.".to_owned())
                 }
             }
         } else {
             (false, "Imported.".to_owned())
         };
-        let line = Line { name: download.title.clone(), message, choose_id: None, title: None, author: None };
-        done.push(Imported { path, is_deleted, line });
+        let line = Line {
+            name: download.title.clone(),
+            message,
+            choose_id: None,
+            title: None,
+            author: None,
+        };
+        done.push(Imported {
+            path,
+            is_deleted,
+            line,
+        });
     }
     Ok(done)
 }
 
 /// Nothing when it is gone, and otherwise why it stays.
-async fn delete(app: &Shared, root: &Path, path: &Path, download: &Download) -> Result<Option<String>> {
+async fn delete(
+    app: &Shared,
+    root: &Path,
+    path: &Path,
+    download: &Download,
+) -> Result<Option<String>> {
     if paths::is_in(root, path) {
         return Ok(Some("it is the watched folder itself".into()));
     }
-    let Some(book) = download.book else { return Ok(Some("its book is gone".into())) };
-    let files = library::details(&app.db, book).await?.map(|book| book.files).unwrap_or_default();
+    let Some(book) = download.book else {
+        return Ok(Some("its book is gone".into()));
+    };
+    let files = library::details(&app.db, book)
+        .await?
+        .map(|book| book.files)
+        .unwrap_or_default();
     if let Some(reason) = cleanup::reason_to_keep(app, Some(&download.id), path, &files).await? {
         return Ok(Some(reason));
     }
-    let mut copies: Vec<u64> = files.iter().filter_map(|file| std::fs::metadata(file.path.as_deref()?).ok()).map(|file| file.len()).collect();
+    let mut copies: Vec<u64> = files
+        .iter()
+        .filter_map(|file| std::fs::metadata(file.path.as_deref()?).ok())
+        .map(|file| file.len())
+        .collect();
     for file in import::walk(path)? {
         if import::is_leftover(&file) {
             continue;
         }
-        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let name = file
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         if !import::is_audio(&file) {
             return Ok(Some(format!("it also holds {name}")));
         }
@@ -68,14 +104,31 @@ async fn delete(app: &Shared, root: &Path, path: &Path, download: &Download) -> 
             Some(place) => {
                 copies.swap_remove(place);
             }
-            None => return Ok(Some(format!("{name} has no copy of the same size in the library"))),
+            None => {
+                return Ok(Some(format!(
+                    "{name} has no copy of the same size in the library"
+                )));
+            }
         }
     }
-    if path.is_file() { std::fs::remove_file(path)? } else { std::fs::remove_dir_all(path)? }
-    tracing::info!("Deleted \"{}\", which is in the library now", path.display());
+    if path.is_file() {
+        std::fs::remove_file(path)?
+    } else {
+        std::fs::remove_dir_all(path)?
+    }
+    tracing::info!(
+        "Deleted \"{}\", which is in the library now",
+        path.display()
+    );
     // The folder of the author is of no use without books.
-    for parent in path.ancestors().skip(1).take_while(|parent| paths::is_in(parent, root) && !paths::is_same(parent, root)) {
-        let is_empty = std::fs::read_dir(parent)?.flatten().all(|entry| entry.path().is_file() && import::is_leftover(&entry.path()));
+    for parent in path
+        .ancestors()
+        .skip(1)
+        .take_while(|parent| paths::is_in(parent, root) && !paths::is_same(parent, root))
+    {
+        let is_empty = std::fs::read_dir(parent)?
+            .flatten()
+            .all(|entry| entry.path().is_file() && import::is_leftover(&entry.path()));
         if !is_empty {
             break;
         }

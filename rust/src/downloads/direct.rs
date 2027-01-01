@@ -1,6 +1,11 @@
 //! Files that Listenarr downloads itself, such as the ones of the Internet Archive.
 
-use std::{collections::HashMap, path::{Path, PathBuf}, sync::Mutex, time::Duration};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Duration,
+};
 
 use serde_json::json;
 use tokio::io::AsyncWriteExt;
@@ -20,18 +25,34 @@ const TRIES: u32 = 5;
 #[derive(Default)]
 pub struct Running(Mutex<HashMap<String, tokio::task::AbortHandle>>);
 
+impl Running {
+    pub fn is_busy(&self) -> bool {
+        !self.0.lock().unwrap().is_empty()
+    }
+}
+
 fn folder(app: &Shared, id: &str) -> PathBuf {
     app.config.in_config("downloads").join(id)
 }
 
 pub async fn start(app: &Shared, order: &Order) -> std::result::Result<String, Refused> {
     let release = &order.release;
-    if release.parts.is_empty() || !release.parts.iter().all(|part| part.url.starts_with("https://archive.org/download/")) {
-        return Err(Refused::gone("Listenarr does not download files from there."));
+    if release.parts.is_empty()
+        || !release
+            .parts
+            .iter()
+            .all(|part| part.url.starts_with("https://archive.org/download/"))
+    {
+        return Err(Refused::gone(
+            "Listenarr does not download files from there.",
+        ));
     }
     let download = insert(app, order, DIRECT, "", None).await?;
     let folder = folder(app, &download.id);
-    let mut download = Download { path: folder.to_string_lossy().into_owned(), ..download };
+    let mut download = Download {
+        path: folder.to_string_lossy().into_owned(),
+        ..download
+    };
     download.set("DirectDownloadParts", json!(release.parts));
     download.set("ClientContentPath", download.path.clone());
     sqlx::query("UPDATE Downloads SET Metadata = ?, DownloadPath = ? WHERE Id = ?")
@@ -48,7 +69,12 @@ pub async fn start(app: &Shared, order: &Order) -> std::result::Result<String, R
 
 /// Goes on with what was running when Listenarr stopped.
 pub async fn go_on(app: &Shared) -> Result<()> {
-    for download in with_status(&app.db, &[status::QUEUED, status::DOWNLOADING, status::PAUSED]).await? {
+    for download in with_status(
+        &app.db,
+        &[status::QUEUED, status::DOWNLOADING, status::PAUSED],
+    )
+    .await?
+    {
         if download.is_direct() {
             run(app, download.id);
         }
@@ -102,9 +128,25 @@ async fn finish(app: &Shared, id: &str, result: Result<()>) -> Result<()> {
             download.problem = Some(error.message().to_owned());
             if download.save(&mut *app.db.acquire().await?, was).await? {
                 let reason = error.message();
-                write(app, &download, "DownloadFailed", "Failed", Some(reason), None).await?;
+                write(
+                    app,
+                    &download,
+                    "DownloadFailed",
+                    "Failed",
+                    Some(reason),
+                    None,
+                )
+                .await?;
                 if let (Some(book), Some(identity)) = (download.book, download.identity()) {
-                    crate::blocklist::block(&app.db, book, &identity, &download.title, download.expected_size, reason).await?;
+                    crate::blocklist::block(
+                        &app.db,
+                        book,
+                        &identity,
+                        &download.title,
+                        download.expected_size,
+                        reason,
+                    )
+                    .await?;
                 }
                 let _ = tokio::fs::remove_dir_all(folder(app, id)).await;
             }
@@ -116,10 +158,16 @@ async fn finish(app: &Shared, id: &str, result: Result<()>) -> Result<()> {
 #[allow(clippy::cast_precision_loss)]
 async fn fetch_all(app: &Shared, id: &str) -> Result<()> {
     let download = one(&app.db, id).await?;
-    let parts: Vec<Part> =
-        download.facts.get("DirectDownloadParts").cloned().and_then(|parts| serde_json::from_value(parts).ok()).unwrap_or_default();
+    let parts: Vec<Part> = download
+        .facts
+        .get("DirectDownloadParts")
+        .cloned()
+        .and_then(|parts| serde_json::from_value(parts).ok())
+        .unwrap_or_default();
     if parts.is_empty() {
-        return Err(Error::bad("Listenarr does not know any more which files belong to it."));
+        return Err(Error::bad(
+            "Listenarr does not know any more which files belong to it.",
+        ));
     }
     let folder = folder(app, id);
     tokio::fs::create_dir_all(&folder).await?;
@@ -151,15 +199,29 @@ async fn fetch_all(app: &Shared, id: &str) -> Result<()> {
 
 /// Goes on where an earlier try stopped.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_wrap)]
-async fn fetch_one(app: &Shared, id: &str, part: &Part, path: &Path, before: i64, all: i64) -> Result<()> {
-    if tokio::fs::metadata(path).await.is_ok_and(|known| part.size <= 0 || known.len() as i64 == part.size) {
+async fn fetch_one(
+    app: &Shared,
+    id: &str,
+    part: &Part,
+    path: &Path,
+    before: i64,
+    all: i64,
+) -> Result<()> {
+    if tokio::fs::metadata(path)
+        .await
+        .is_ok_and(|known| part.size <= 0 || known.len() as i64 == part.size)
+    {
         return Ok(());
     }
     let mut name = path.as_os_str().to_owned();
     name.push(".part");
     let temporary = PathBuf::from(name);
-    let mut have = tokio::fs::metadata(&temporary).await.map_or(0, |known| known.len());
-    let mut request = http::CLIENT.get(&part.url).timeout(Duration::from_secs(6 * 3600));
+    let mut have = tokio::fs::metadata(&temporary)
+        .await
+        .map_or(0, |known| known.len());
+    let mut request = http::CLIENT
+        .get(&part.url)
+        .timeout(Duration::from_secs(6 * 3600));
     if have > 0 {
         request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
@@ -175,23 +237,36 @@ async fn fetch_one(app: &Shared, id: &str, part: &Part, path: &Path, before: i64
     if status != reqwest::StatusCode::PARTIAL_CONTENT {
         have = 0;
     }
-    let mut file = tokio::fs::OpenOptions::new().create(true).write(true).append(have > 0).truncate(have == 0).open(&temporary).await?;
+    let mut file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(have > 0)
+        .truncate(have == 0)
+        .open(&temporary)
+        .await?;
     let mut told = std::time::Instant::now();
     loop {
-        let next = tokio::time::timeout(Duration::from_secs(60), response.chunk()).await.map_err(|_| Error::bad("It stopped sending."))??;
+        let next = tokio::time::timeout(Duration::from_secs(60), response.chunk())
+            .await
+            .map_err(|_| Error::bad("It stopped sending."))??;
         let Some(bytes) = next else { break };
         file.write_all(&bytes).await?;
         have += bytes.len() as u64;
         if told.elapsed() > Duration::from_secs(5) {
             told = std::time::Instant::now();
             let done = before + have as i64;
-            sqlx::query("UPDATE Downloads SET Status = ?, DownloadedSize = ?, Progress = ? WHERE Id = ?")
-                .bind(status::DOWNLOADING)
-                .bind(done)
-                .bind(format!("{:.2}", (done as f64 * 100.0 / all as f64).clamp(0.0, 99.9)))
-                .bind(id)
-                .execute(&app.db)
-                .await?;
+            sqlx::query(
+                "UPDATE Downloads SET Status = ?, DownloadedSize = ?, Progress = ? WHERE Id = ?",
+            )
+            .bind(status::DOWNLOADING)
+            .bind(done)
+            .bind(format!(
+                "{:.2}",
+                (done as f64 * 100.0 / all as f64).clamp(0.0, 99.9)
+            ))
+            .bind(id)
+            .execute(&app.db)
+            .await?;
             app.changed();
         }
     }

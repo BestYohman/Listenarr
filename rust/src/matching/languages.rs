@@ -45,21 +45,33 @@ fn all() -> impl Iterator<Item = (&'static str, &'static str, bool)> {
 
 pub fn from_code(code: &str) -> Option<&'static str> {
     let code = code.trim().to_lowercase();
-    all().find(|(known, ..)| known.to_lowercase() == code).map(|(_, name, _)| name)
+    all()
+        .find(|(known, ..)| known.to_lowercase() == code)
+        .map(|(_, name, _)| name)
 }
 
 fn pattern(with_words: bool) -> String {
-    let mut codes: Vec<&str> = all().filter(|(.., is_word)| with_words || !is_word).map(|(code, ..)| code).collect();
+    let mut codes: Vec<&str> = all()
+        .filter(|(.., is_word)| with_words || !is_word)
+        .map(|(code, ..)| code)
+        .collect();
     codes.sort_by_key(|code| std::cmp::Reverse(code.chars().count()));
     codes.join("|")
 }
 
 /// The language that a release name says it is in.
 pub fn in_text(text: &str) -> Option<&'static str> {
-    static BRACKET: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i)[\[\(]\s*({})\b", pattern(true))).unwrap());
-    static TAG: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(&format!(r"(?i)[-._]({})[-._](?:19|20)\d{{2}}(?:\b|[-._ ])", pattern(true))).unwrap());
-    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i)\b({})\b", pattern(false))).unwrap());
+    static BRACKET: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!(r"(?i)[\[\(]\s*({})\b", pattern(true))).unwrap());
+    static TAG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"(?i)[-._]({})[-._](?:19|20)\d{{2}}(?:\b|[-._ ])",
+            pattern(true)
+        ))
+        .unwrap()
+    });
+    static WORD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!(r"(?i)\b({})\b", pattern(false))).unwrap());
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let found = |regex: &Regex| regex.captures(&text).map(|found| found[1].to_owned());
     if let Some(code) = found(&BRACKET).or_else(|| found(&TAG)) {
@@ -68,7 +80,11 @@ pub fn in_text(text: &str) -> Option<&'static str> {
     // "de" and "no" are words of other languages, so short codes must be in capitals.
     WORD.captures_iter(&text)
         .map(|found| found[1].to_owned())
-        .find(|code| code.chars().count() > 3 || *code == code.to_uppercase() || code.eq_ignore_ascii_case("eng"))
+        .find(|code| {
+            code.chars().count() > 3
+                || *code == code.to_uppercase()
+                || code.eq_ignore_ascii_case("eng")
+        })
         .and_then(|code| from_code(&code))
 }
 
@@ -76,22 +92,36 @@ pub fn in_text(text: &str) -> Option<&'static str> {
 pub fn normal(language: &str) -> Option<String> {
     let language = language.trim();
     if language.is_empty()
-        || ["unknown", "unspecified", "und", "mul", "any", "all"].iter().any(|word| language.eq_ignore_ascii_case(word))
+        || ["unknown", "unspecified", "und", "mul", "any", "all"]
+            .iter()
+            .any(|word| language.eq_ignore_ascii_case(word))
     {
         return None;
     }
     let first = language.split(['-', '_']).next().unwrap_or(language);
-    let first = if matches!(first.len(), 2 | 3) { first } else { language };
-    Some(from_code(language).or_else(|| from_code(first)).map_or_else(|| language.to_lowercase(), str::to_lowercase))
+    let first = if matches!(first.len(), 2 | 3) {
+        first
+    } else {
+        language
+    };
+    Some(
+        from_code(language)
+            .or_else(|| from_code(first))
+            .map_or_else(|| language.to_lowercase(), str::to_lowercase),
+    )
 }
 
 pub fn is_same(one: &str, other: &str) -> bool {
-    one.trim().eq_ignore_ascii_case(other.trim()) || normal(one).is_some_and(|one| normal(other) == Some(one))
+    one.trim().eq_ignore_ascii_case(other.trim())
+        || normal(one).is_some_and(|one| normal(other) == Some(one))
 }
 
 pub fn several(languages: &str) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
-    for language in languages.split([';', ',', '/', '|', '+']).filter_map(normal) {
+    for language in languages
+        .split([';', ',', '/', '|', '+'])
+        .filter_map(normal)
+    {
         if !all.contains(&language) {
             all.push(language);
         }

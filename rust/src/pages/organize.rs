@@ -2,7 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-use axum::{extract::{Path as Address, Query, State}, response::Response};
+use axum::{
+    extract::{Path as Address, Query, State},
+    response::{IntoResponse, Response},
+};
 use maud::{Markup, html};
 use serde::Deserialize;
 
@@ -11,9 +14,8 @@ use crate::{
     Shared,
     error::{Error, Result},
     folders,
-    forms::{Fields, finish},
-    library, organize,
-    text,
+    forms::{Fields, done, finish},
+    import, library, organize, text,
 };
 
 #[derive(Default, Deserialize)]
@@ -26,13 +28,27 @@ fn short<'a>(path: &'a Path, base: &Path) -> std::borrow::Cow<'a, str> {
     path.strip_prefix(base).unwrap_or(path).to_string_lossy()
 }
 
-pub async fn show(State(app): State<Shared>, frame: Frame, Address(id): Address<i64>, Query(asked): Query<Asked>) -> Result<Markup> {
-    let book = library::details(&app.db, id).await?.ok_or_else(|| Error::not_found("This book is not in your library."))?;
+pub async fn show(
+    State(app): State<Shared>,
+    frame: Frame,
+    Address(id): Address<i64>,
+    Query(asked): Query<Asked>,
+) -> Result<Markup> {
+    let book = library::details(&app.db, id)
+        .await?
+        .ok_or_else(|| Error::not_found("This book is not in your library."))?;
     let roots = folders::all(&app.db).await?;
-    let root = Some(PathBuf::from(&asked.root)).filter(|_| !asked.root.is_empty());
+    let root = (!asked.root.is_empty()).then(|| PathBuf::from(&asked.root));
     let plan = organize::plan(&app, &book, root.as_deref()).await;
-    let own = book.text("BasePath").and_then(|base| folders::of(&roots, Path::new(&base)).map(|root| root.path.clone())).unwrap_or_default();
-    let chosen = if asked.root.is_empty() { own } else { asked.root.clone() };
+    let own = book
+        .text("BasePath")
+        .and_then(|base| folders::of(&roots, Path::new(&base)).map(|root| root.path.clone()))
+        .unwrap_or_default();
+    let chosen = if asked.root.is_empty() {
+        own
+    } else {
+        asked.root.clone()
+    };
     let to = format!("/audiobooks/{id}/organize");
     let body = html! {
         p { a href={ "/audiobooks/" (id) } { "Back to " (book.text("Title").unwrap_or_default()) } }
@@ -64,14 +80,30 @@ pub async fn show(State(app): State<Shared>, frame: Frame, Address(id): Address<
         }
         p.quiet.spaced { "The names come from " a href="/settings/general#names" { "Settings, General" } "." }
     };
-    Ok(layout::page(&frame, "/audiobooks/0", "Organize", &html! {}, &body))
+    Ok(layout::page(
+        &frame,
+        "/audiobooks/0",
+        "Organize",
+        &html! {},
+        &body,
+    ))
 }
 
 pub async fn act(State(app): State<Shared>, Address(id): Address<i64>, fields: Fields) -> Response {
     let root = fields.filled("root").map(PathBuf::from);
     let result = organize::organize(&app, id, root.as_deref()).await;
-    let to = if result.is_ok() { format!("/audiobooks/{id}") } else { format!("/audiobooks/{id}/organize") };
-    finish(&to, result, |count| if count == 0 { "Nothing had to be moved.".to_owned() } else { format!("{} moved.", text::count(count, "file is", "files are")) })
+    let to = if result.is_ok() {
+        format!("/audiobooks/{id}")
+    } else {
+        format!("/audiobooks/{id}/organize")
+    };
+    finish(&to, result, |count| {
+        if count == 0 {
+            "Nothing had to be moved.".to_owned()
+        } else {
+            format!("{} moved.", text::count(count, "file is", "files are"))
+        }
+    })
 }
 
 /// The choice of another library folder for everything in one.
@@ -89,4 +121,93 @@ pub fn move_all(to: &str, roots: &[folders::Root], id: i64) -> Markup {
             }
         }
     }
+}
+
+fn files_page(
+    frame: &Frame,
+    id: i64,
+    title: &str,
+    fields: &Fields,
+    problem: Option<&str>,
+) -> Markup {
+    let to = format!("/audiobooks/{id}/import");
+    layout::page(
+        frame,
+        "/audiobooks/0",
+        "Import files",
+        &html! {},
+        &html! {
+            form.settings-form method="post" action=(to) {
+                (form::problem(problem))
+                p { "For " strong { (title) } ". Every audiobook file in the folder is taken." }
+                (form::folder("from", "Folder", &fields.text("from"), "Where the files of this book are now."))
+                (form::select("how", "Then", fields.get("how").unwrap_or("move"), [("move", "Move the files"), ("copy", "Leave them there, and copy or link them")], ""))
+                div.buttons {
+                    button.button.primary { "Import" }
+                    a.button href={ "/audiobooks/" (id) } { "Cancel" }
+                }
+            }
+        },
+    )
+}
+
+async fn title_of(app: &Shared, id: i64) -> Result<String> {
+    let book = library::details(&app.db, id)
+        .await?
+        .ok_or_else(|| Error::not_found("This book is not in your library."))?;
+    Ok(book.text("Title").unwrap_or_default())
+}
+
+/// Files that somebody has for a book already.
+pub async fn ask_files(
+    State(app): State<Shared>,
+    frame: Frame,
+    Address(id): Address<i64>,
+) -> Result<Markup> {
+    Ok(files_page(
+        &frame,
+        id,
+        &title_of(&app, id).await?,
+        &Fields::default(),
+        None,
+    ))
+}
+
+pub async fn take_files(
+    State(app): State<Shared>,
+    frame: Frame,
+    Address(id): Address<i64>,
+    fields: Fields,
+) -> Result<Response> {
+    let title = title_of(&app, id).await?;
+    let result = async {
+        let from = fields
+            .filled("from")
+            .map(PathBuf::from)
+            .ok_or_else(|| Error::bad("Choose the folder with the files."))?;
+        if let Some(root) = folders::all(&app.db)
+            .await?
+            .iter()
+            .find(|root| root.folder() == from || root.folder().starts_with(&from))
+        {
+            return Err(Error::bad(format!(
+                "This is your whole library folder \"{}\". Choose the folder of one book.",
+                root.name
+            )));
+        }
+        let files = tokio::task::spawn_blocking(move || import::walk(&from))
+            .await
+            .map_err(|_| Error::bad("The folder could not be read."))?
+            .map_err(|_| Error::bad("This folder cannot be opened."))?;
+        import::by_hand(&app, id, &files, fields.get("how") != Some("copy")).await
+    };
+    Ok(match result.await {
+        Ok(count) => done(
+            &format!("/audiobooks/{id}"),
+            format!("{} imported.", text::count(count, "file", "files")),
+        ),
+        Err(error) => {
+            files_page(&frame, id, &title, &fields, Some(error.message())).into_response()
+        }
+    })
 }

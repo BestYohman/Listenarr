@@ -2,14 +2,20 @@
 
 use std::collections::HashMap;
 
-use axum::{Json, extract::{Path, Query, State}};
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{DIRECT, Download, forget, one, status, with_status, write};
 use crate::{
     Shared, blocklist,
-    clients::{self, Client, work::{self, Which}},
+    clients::{
+        self, Client,
+        work::{self, Which},
+    },
     db::get,
     error::{Error, Result},
     settings::Settings,
@@ -56,10 +62,21 @@ fn name(status: i64) -> &'static str {
     }
 }
 
-fn line(app: &Shared, download: &Download, clients: &[Client], books: &HashMap<i64, String>) -> Line {
+fn line(
+    app: &Shared,
+    download: &Download,
+    clients: &[Client],
+    books: &HashMap<i64, String>,
+) -> Line {
     let client = clients.iter().find(|client| client.id == download.client);
     let item = app.monitor.item(&download.id).unwrap_or_default();
-    let messages = || download.block_messages.last().cloned().or_else(|| download.block_reason.clone());
+    let messages = || {
+        download
+            .block_messages
+            .last()
+            .cloned()
+            .or_else(|| download.block_reason.clone())
+    };
     Line {
         id: download.id.clone(),
         audiobook_id: download.book,
@@ -75,12 +92,25 @@ fn line(app: &Shared, download: &Download, clients: &[Client], books: &HashMap<i
         leechers: item.leechers,
         quality: download.fact("Quality"),
         indexer: download.fact("Source"),
-        download_client: if download.is_direct() { "Listenarr".to_owned() } else { client.map_or_else(|| "Gone".to_owned(), |client| client.name.clone()) },
+        download_client: if download.is_direct() {
+            "Listenarr".to_owned()
+        } else {
+            client.map_or_else(|| "Gone".to_owned(), |client| client.name.clone())
+        },
         download_client_id: download.client.clone(),
-        download_client_type: if download.is_direct() { DIRECT.to_owned() } else { client.map(|client| client.kind.clone()).unwrap_or_default() },
+        download_client_type: if download.is_direct() {
+            DIRECT.to_owned()
+        } else {
+            client.map(|client| client.kind.clone()).unwrap_or_default()
+        },
         added_at: crate::json::utc_date(&download.started),
-        error_message: if download.status == status::IMPORT_BLOCKED { messages() } else { download.problem.clone() },
-        can_be_approved: download.status == status::IMPORT_BLOCKED && download.fact("ReplacementReview").is_some(),
+        error_message: if download.status == status::IMPORT_BLOCKED {
+            messages()
+        } else {
+            download.problem.clone()
+        },
+        can_be_approved: download.status == status::IMPORT_BLOCKED
+            && download.fact("ReplacementReview").is_some(),
         is_external: false,
     }
 }
@@ -88,7 +118,16 @@ fn line(app: &Shared, download: &Download, clients: &[Client], books: &HashMap<i
 pub async fn lines(app: &Shared) -> Result<Vec<Line>> {
     let downloads = with_status(
         &app.db,
-        &[status::QUEUED, status::DOWNLOADING, status::PAUSED, status::COMPLETED, status::PROCESSING, status::READY, status::IMPORT_BLOCKED, status::IMPORT_PENDING],
+        &[
+            status::QUEUED,
+            status::DOWNLOADING,
+            status::PAUSED,
+            status::COMPLETED,
+            status::PROCESSING,
+            status::READY,
+            status::IMPORT_BLOCKED,
+            status::IMPORT_PENDING,
+        ],
     )
     .await?;
     let clients = clients::all(&app.db).await?;
@@ -100,8 +139,15 @@ pub async fn lines(app: &Shared) -> Result<Vec<Line>> {
     .iter()
     .map(|row| (get(row, "Id"), get::<Option<String>>(row, "Title").unwrap_or_default()))
     .collect();
-    let mut lines: Vec<Line> = downloads.iter().rev().map(|download| line(app, download, &clients, &books)).collect();
-    if Settings::load(&app.db).await?.show_completed_external_downloads {
+    let mut lines: Vec<Line> = downloads
+        .iter()
+        .rev()
+        .map(|download| line(app, download, &clients, &books))
+        .collect();
+    if Settings::load(&app.db)
+        .await?
+        .show_completed_external_downloads
+    {
         lines.extend(external(app, &clients).await?);
     }
     Ok(lines)
@@ -118,7 +164,14 @@ async fn external(app: &Shared, clients: &[Client]) -> Result<Vec<Line>> {
     let mut lines = Vec::new();
     for client in clients.iter().filter(|client| client.is_enabled) {
         // A client that does not answer has nothing to show.
-        let Ok(Ok(listing)) = tokio::time::timeout(std::time::Duration::from_secs(5), work::list(client, Which::All)).await else { continue };
+        let Ok(Ok(listing)) = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            work::list(client, Which::All),
+        )
+        .await
+        else {
+            continue;
+        };
         for item in listing.items {
             if item.state != work::State::Completed || known.contains(&item.id.to_lowercase()) {
                 continue;
@@ -141,7 +194,10 @@ async fn external(app: &Shared, clients: &[Client]) -> Result<Vec<Line>> {
                 download_client: client.name.clone(),
                 download_client_id: client.id.clone(),
                 download_client_type: client.kind.clone(),
-                added_at: item.added.map(|at| crate::json::utc_date(&crate::dates::stored(at))).unwrap_or_default(),
+                added_at: item
+                    .added
+                    .map(|at| crate::json::utc_date(&crate::dates::stored(at)))
+                    .unwrap_or_default(),
                 error_message: None,
                 can_be_approved: false,
                 is_external: true,
@@ -163,19 +219,43 @@ pub struct HowToRemove {
 pub async fn remove(app: &Shared, id: &str, how: HowToRemove) -> Result<Download> {
     let download = one(&app.db, id).await?;
     if matches!(download.status, status::PROCESSING) {
-        return Err(Error::conflict("Its files are being imported right now. Try again in a moment."));
+        return Err(Error::conflict(
+            "Its files are being imported right now. Try again in a moment.",
+        ));
     }
     if download.is_direct() {
         super::direct::stop(app, &download).await;
-    } else if let (false, Some(in_client)) = (how.keep_in_client, download.in_client()) {
-        if let Some(client) = clients::one(&app.db, &download.client).await?.filter(|client| client.is_enabled) {
-            work::remove(&client, &in_client, how.with_files).await?;
-        }
+    } else if let (false, Some(in_client)) = (how.keep_in_client, download.in_client())
+        && let Some(client) = clients::one(&app.db, &download.client)
+            .await?
+            .filter(|client| client.is_enabled)
+    {
+        work::remove(&client, &in_client, how.with_files).await?;
     }
     if let (true, Some(book), Some(identity)) = (how.block, download.book, download.identity()) {
-        blocklist::block(&app.db, book, &identity, &download.title, download.expected_size, "You removed it from the queue.").await?;
+        blocklist::block(
+            &app.db,
+            book,
+            &identity,
+            &download.title,
+            download.expected_size,
+            "You removed it from the queue.",
+        )
+        .await?;
     }
-    write(app, &download, "Removed", "Succeeded", Some(if how.block { "Removed from the queue and blocked." } else { "Removed from the queue." }), None).await?;
+    write(
+        app,
+        &download,
+        "Removed",
+        "Succeeded",
+        Some(if how.block {
+            "Removed from the queue and blocked."
+        } else {
+            "Removed from the queue."
+        }),
+        None,
+    )
+    .await?;
     forget(&app.db, &download.id).await?;
     app.changed();
     Ok(download)
@@ -185,11 +265,20 @@ pub async fn remove(app: &Shared, id: &str, how: HowToRemove) -> Result<Download
 pub async fn import_again(app: &Shared, id: &str, approve: bool) -> Result<()> {
     let mut download = one(&app.db, id).await?;
     let was = download.status;
-    if !matches!(was, status::IMPORT_BLOCKED | status::COMPLETED | status::IMPORT_PENDING | status::QUALITY_SKIPPED | status::FAILED) {
+    if !matches!(
+        was,
+        status::IMPORT_BLOCKED
+            | status::COMPLETED
+            | status::IMPORT_PENDING
+            | status::QUALITY_SKIPPED
+            | status::FAILED
+    ) {
         return Err(Error::conflict("There is nothing to import yet."));
     }
     if approve {
-        let question = download.fact("ReplacementReview").ok_or_else(|| Error::conflict("This download does not need your approval."))?;
+        let question = download
+            .fact("ReplacementReview")
+            .ok_or_else(|| Error::conflict("This download does not need your approval."))?;
         download.set("ReplacementApproved", question);
     }
     download.facts.remove("ReplacementReview");
@@ -199,11 +288,20 @@ pub async fn import_again(app: &Shared, id: &str, approve: bool) -> Result<()> {
     download.block_reason = None;
     download.block_messages.clear();
     download.problem = None;
-    let saved = download.save(&mut *app.db.acquire().await?, was).await.map_err(|error| {
-        if error.message().contains("UNIQUE") { Error::conflict("Another download of this book is running.") } else { error }
-    })?;
+    let saved = download
+        .save(&mut *app.db.acquire().await?, was)
+        .await
+        .map_err(|error| {
+            if error.message().contains("UNIQUE") {
+                Error::conflict("Another download of this book is running.")
+            } else {
+                error
+            }
+        })?;
     if !saved {
-        return Err(Error::conflict("The download changed meanwhile. Look again."));
+        return Err(Error::conflict(
+            "The download changed meanwhile. Look again.",
+        ));
     }
     app.imports.notify_one();
     app.changed();
@@ -235,23 +333,62 @@ pub struct RemoveQuery {
     block: bool,
 }
 
-pub async fn delete(State(app): State<Shared>, Path(id): Path<String>, Query(how): Query<RemoveQuery>) -> Result<Json<Value>> {
-    let removed = remove(&app, &id, HowToRemove { block: how.block, keep_in_client: how.force, with_files: false }).await?;
-    Ok(Json(json!({ "message": "Removed from the queue", "id": removed.id })))
+pub async fn delete(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Query(how): Query<RemoveQuery>,
+) -> Result<Json<Value>> {
+    let removed = remove(
+        &app,
+        &id,
+        HowToRemove {
+            block: how.block,
+            keep_in_client: how.force,
+            with_files: false,
+        },
+    )
+    .await?;
+    Ok(Json(
+        json!({ "message": "Removed from the queue", "id": removed.id }),
+    ))
 }
 
 pub async fn all(State(app): State<Shared>) -> Result<Json<Vec<Value>>> {
     // Ones of a program that is switched off or gone are of no use to anybody.
-    let clients: Vec<String> = clients::all(&app.db).await?.into_iter().filter(|client| client.is_enabled).map(|client| client.id).collect();
-    let rows = sqlx::query("SELECT * FROM Downloads ORDER BY StartedAt DESC").fetch_all(&app.db).await?;
+    let clients: Vec<String> = clients::all(&app.db)
+        .await?
+        .into_iter()
+        .filter(|client| client.is_enabled)
+        .map(|client| client.id)
+        .collect();
+    let rows = sqlx::query("SELECT * FROM Downloads ORDER BY StartedAt DESC")
+        .fetch_all(&app.db)
+        .await?;
     let is_shown = |download: &Download| {
-        download.is_direct() || matches!(download.status, status::IMPORT_BLOCKED | status::QUALITY_SKIPPED) || clients.contains(&download.client)
+        download.is_direct()
+            || matches!(
+                download.status,
+                status::IMPORT_BLOCKED | status::QUALITY_SKIPPED
+            )
+            || clients.contains(&download.client)
     };
-    Ok(Json(rows.iter().map(Download::read).filter(is_shown).map(|download| download.answer()).collect()))
+    Ok(Json(
+        rows.iter()
+            .map(Download::read)
+            .filter(is_shown)
+            .map(|download| download.answer())
+            .collect(),
+    ))
 }
 
 pub async fn active(State(app): State<Shared>) -> Result<Json<Vec<Value>>> {
-    Ok(Json(with_status(&app.db, &status::ACTIVE).await?.iter().map(Download::answer).collect()))
+    Ok(Json(
+        with_status(&app.db, &status::ACTIVE)
+            .await?
+            .iter()
+            .map(Download::answer)
+            .collect(),
+    ))
 }
 
 pub async fn show(State(app): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
@@ -262,13 +399,21 @@ pub async fn forget_one(State(app): State<Shared>, Path(id): Path<String>) -> Re
     let download = one(&app.db, &id).await?;
     forget(&app.db, &download.id).await?;
     app.changed();
-    Ok(Json(json!({ "message": "Download deleted successfully", "id": download.id })))
+    Ok(Json(
+        json!({ "message": "Download deleted successfully", "id": download.id }),
+    ))
 }
 
 async fn forget_with(app: &Shared, status: i64) -> Result<Json<Value>> {
-    let gone = sqlx::query("DELETE FROM Downloads WHERE Status = ?").bind(status).execute(&app.db).await?.rows_affected();
+    let gone = sqlx::query("DELETE FROM Downloads WHERE Status = ?")
+        .bind(status)
+        .execute(&app.db)
+        .await?
+        .rows_affected();
     app.changed();
-    Ok(Json(json!({ "message": format!("{gone} removed"), "count": gone })))
+    Ok(Json(
+        json!({ "message": format!("{gone} removed"), "count": gone }),
+    ))
 }
 
 pub async fn forget_done(State(app): State<Shared>) -> Result<Json<Value>> {
@@ -285,9 +430,15 @@ pub struct Again {
     approve: bool,
 }
 
-pub async fn retry(State(app): State<Shared>, Path(id): Path<String>, Query(again): Query<Again>) -> Result<Json<Value>> {
+pub async fn retry(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Query(again): Query<Again>,
+) -> Result<Json<Value>> {
     import_again(&app, &id, again.approve).await?;
-    Ok(Json(json!({ "message": "The import is tried again", "id": id })))
+    Ok(Json(
+        json!({ "message": "The import is tried again", "id": id }),
+    ))
 }
 
 #[derive(Default, Deserialize)]
@@ -299,9 +450,13 @@ pub struct Send {
 
 /// Starts the download of a release that a search showed.
 pub async fn send(State(app): State<Shared>, Json(send): Json<Send>) -> Result<Json<Value>> {
-    let book = send.audiobook_id.ok_or_else(|| Error::bad("Say which book it is for (audiobookId)."))?;
+    let book = send
+        .audiobook_id
+        .ok_or_else(|| Error::bad("Say which book it is for (audiobookId)."))?;
     let id = crate::pages::releases::send(&app, &send.download_reference, book).await?;
-    Ok(Json(json!({ "downloadId": id, "message": "Sent to download client successfully" })))
+    Ok(Json(
+        json!({ "downloadId": id, "message": "Sent to download client successfully" }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -310,8 +465,13 @@ pub struct SearchNow {
     audiobook_id: i64,
 }
 
-pub async fn search_now(State(app): State<Shared>, Json(search): Json<SearchNow>) -> Result<Json<Value>> {
+pub async fn search_now(
+    State(app): State<Shared>,
+    Json(search): Json<SearchNow>,
+) -> Result<Json<Value>> {
     let outcome = crate::search::automatic::now(&app, search.audiobook_id).await?;
     let is_sent = matches!(outcome, crate::search::automatic::Outcome::Sent { .. });
-    Ok(Json(json!({ "success": is_sent, "message": outcome.text() })))
+    Ok(Json(
+        json!({ "success": is_sent, "message": outcome.text() }),
+    ))
 }

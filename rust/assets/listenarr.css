@@ -302,3 +302,20 @@ h2.first { margin-top: 0; }
   .calendar tr { border: 0; padding: 0; }
   .calendar a { white-space: normal; font-size: 14px; }
 }
+h3 { margin: 20px 0 8px; color: #fff; font-size: 16px; font-weight: 500; }
+.points { padding-left: 20px; list-style: disc; }
+.points li + li { margin-top: 6px; }
+.cards.small { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
+.cards.large { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.rows { display: grid; gap: 12px; }
+.row { display: flex; gap: 18px; padding: 12px; border-radius: 4px; background: var(--card); content-visibility: auto; contain-intrinsic-size: auto 130px; }
+.row .cover { width: 110px; border-radius: 4px; border-bottom: 4px solid var(--state); }
+.row h2 { margin: 0 0 4px; font-size: 18px; }
+.row p { margin: 2px 0; }
+td.state { white-space: nowrap; }
+th a { color: inherit; }
+@media (max-width: 760px) {
+  .cards.small { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+  .cards.large { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .row .cover { width: 72px; }
+}

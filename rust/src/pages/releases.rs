@@ -16,7 +16,11 @@ use crate::{
     error::{Error, Result},
     forms::{Fields, finish},
     icons::Icon,
-    search::{self, Search, Who, choose::{self, Candidate}, wanted},
+    search::{
+        self, Search, Who,
+        choose::{self, Candidate},
+        wanted,
+    },
     text,
 };
 
@@ -56,7 +60,12 @@ fn row(to: &str, id: &str, candidate: &Candidate) -> Markup {
     }
 }
 
-pub async fn show(State(app): State<Shared>, frame: Frame, Path(id): Path<i64>, Query(asked): Query<Asked>) -> Result<Markup> {
+pub async fn show(
+    State(app): State<Shared>,
+    frame: Frame,
+    Path(id): Path<i64>,
+    Query(asked): Query<Asked>,
+) -> Result<Markup> {
     let to = format!("/audiobooks/{id}/releases");
     let wanted = wanted::load(&app.db, id).await?;
     let typed = asked.query.trim();
@@ -66,16 +75,36 @@ pub async fn show(State(app): State<Shared>, frame: Frame, Path(id): Path<i64>, 
         match search::everywhere(&app, typed, Who::Person).await {
             Ok(found) => {
                 let indexers = search::by_id(&app).await?;
-                Ok(Search { query: typed.to_owned(), candidates: choose::candidates(&wanted, found.releases, &indexers), problems: found.problems })
+                Ok(Search {
+                    query: typed.to_owned(),
+                    candidates: choose::candidates(&wanted, found.releases, &indexers),
+                    problems: found.problems,
+                })
             }
             Err(error) => Err(error),
         }
     };
     let (search, problem) = match result {
         Ok(search) => (search, None),
-        Err(error) => (Search { query: if typed.is_empty() { wanted.query() } else { typed.to_owned() }, candidates: Vec::new(), problems: Vec::new() }, Some(error.message().to_owned())),
+        Err(error) => (
+            Search {
+                query: if typed.is_empty() {
+                    wanted.query()
+                } else {
+                    typed.to_owned()
+                },
+                candidates: Vec::new(),
+                problems: Vec::new(),
+            },
+            Some(error.message().to_owned()),
+        ),
     };
-    let ids = app.shown.keep(search.candidates.iter().map(|candidate| candidate.release.clone()));
+    let ids = app.shown.keep(
+        search
+            .candidates
+            .iter()
+            .map(|candidate| candidate.release.clone()),
+    );
     let body = html! {
         p { a href={ "/audiobooks/" (id) } { "Back to " (wanted.title) } }
         form.filters.left action=(to) role="search" {
@@ -94,23 +123,45 @@ pub async fn show(State(app): State<Shared>, frame: Frame, Path(id): Path<i64>, 
             } }
         }
     };
-    Ok(layout::page(&frame, "/audiobooks/0", "Choose a release", &html! {}, &body))
+    Ok(layout::page(
+        &frame,
+        "/audiobooks/0",
+        "Choose a release",
+        &html! {},
+        &body,
+    ))
 }
 
 pub async fn send(app: &Shared, token: &str, book: i64) -> Result<String> {
     let release = app.shown.get(token)?;
     let wanted = wanted::load(&app.db, book).await?;
     if wanted.is_busy() {
-        return Err(Error::conflict("This book is being downloaded already. Remove that download from the queue first."));
+        return Err(Error::conflict(
+            "This book is being downloaded already. Remove that download from the queue first.",
+        ));
     }
     let indexers = search::by_id(app).await?;
-    let points = Candidate::new(&wanted, release.clone(), &indexers).score.points;
-    let order = Order { release, book, points, who: Who::Person, errand: Errand::default() };
+    let points = Candidate::new(&wanted, release.clone(), &indexers)
+        .score
+        .points;
+    let order = Order {
+        release,
+        book,
+        points,
+        who: Who::Person,
+        errand: Errand::default(),
+    };
     Ok(downloads::send(app, order).await?)
 }
 
 pub async fn get(State(app): State<Shared>, Path(id): Path<i64>, fields: Fields) -> Response {
     let result = send(&app, &fields.text("id"), id).await;
-    let to = if result.is_ok() { format!("/audiobooks/{id}") } else { format!("/audiobooks/{id}/releases") };
-    finish(&to, result, |_| "It is downloading. The queue shows how far it is.".to_owned())
+    let to = if result.is_ok() {
+        format!("/audiobooks/{id}")
+    } else {
+        format!("/audiobooks/{id}/releases")
+    };
+    finish(&to, result, |_| {
+        "It is downloading. The queue shows how far it is.".to_owned()
+    })
 }

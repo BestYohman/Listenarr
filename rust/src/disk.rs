@@ -19,7 +19,9 @@ pub async fn remove_empty(folder: &Path, stop: &Path) {
         if tokio::fs::remove_dir(&folder).await.is_err() {
             return;
         }
-        let Some(parent) = folder.parent() else { return };
+        let Some(parent) = folder.parent() else {
+            return;
+        };
         folder = parent.to_path_buf();
     }
 }
@@ -28,34 +30,59 @@ pub async fn remove_empty(folder: &Path, stop: &Path) {
 pub async fn delete_book(app: &App, book: &Details, whole_folder: bool) -> Result<Removed> {
     let roots = folders::all(&app.db).await?;
     let mut removed = Removed::default();
-    let base = book.text("BasePath").filter(|base| !base.trim().is_empty()).map(PathBuf::from);
-    let mut files: Vec<PathBuf> = book.files.iter().filter_map(|file| file.path.as_deref()).map(PathBuf::from).collect();
-    if let Some(file) = book.text("FilePath").map(PathBuf::from) {
-        if !files.contains(&file) && paths::extension(&file) != "" {
-            files.push(file);
-        }
+    let base = book
+        .text("BasePath")
+        .filter(|base| !base.trim().is_empty())
+        .map(PathBuf::from);
+    let mut files: Vec<PathBuf> = book
+        .files
+        .iter()
+        .filter_map(|file| file.path.as_deref())
+        .map(PathBuf::from)
+        .collect();
+    if let Some(file) = book.text("FilePath").map(PathBuf::from)
+        && !files.contains(&file)
+        && !paths::extension(&file).is_empty()
+    {
+        files.push(file);
     }
     for path in files.iter().chain(&base) {
         let Some(root) = folders::of(&roots, path) else {
-            return Err(Error::conflict(format!("\"{}\" is not in one of your library folders, so nothing was removed.", path.display())));
+            return Err(Error::conflict(format!(
+                "\"{}\" is not in one of your library folders, so nothing was removed.",
+                path.display()
+            )));
         };
         if !root.is_there() {
-            return Err(Error::conflict(format!("The library folder \"{}\" cannot be reached right now.", root.name)));
+            return Err(Error::conflict(format!(
+                "The library folder \"{}\" cannot be reached right now.",
+                root.name
+            )));
         }
         // A link in the library could lead anywhere.
         if !paths::is_in(&paths::real(path), &paths::real(root.folder())) {
-            return Err(Error::conflict(format!("\"{}\" leads out of your library through a link.", path.display())));
+            return Err(Error::conflict(format!(
+                "\"{}\" leads out of your library through a link.",
+                path.display()
+            )));
         }
     }
     for file in &files {
         match tokio::fs::remove_file(file).await {
             Ok(()) => removed.files += 1,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(Error::conflict(format!("\"{}\" could not be removed: {error}", file.display()))),
+            Err(error) => {
+                return Err(Error::conflict(format!(
+                    "\"{}\" could not be removed: {error}",
+                    file.display()
+                )));
+            }
         }
     }
     let Some(base) = base else { return Ok(removed) };
-    let Some(root) = folders::of(&roots, &base) else { return Ok(removed) };
+    let Some(root) = folders::of(&roots, &base) else {
+        return Ok(removed);
+    };
     if paths::is_same(root.folder(), &base) {
         return Ok(removed);
     }
@@ -63,15 +90,29 @@ pub async fn delete_book(app: &App, book: &Details, whole_folder: bool) -> Resul
         let id: i64 = crate::db::get(&book.row, "Id");
         let others = library::all(&app.db).await?;
         let shared = others.iter().filter(|other| other.id != id).find(|other| {
-            other.base_path.as_deref().is_some_and(|other| paths::overlap(Path::new(other), &base))
+            other
+                .base_path
+                .as_deref()
+                .is_some_and(|other| paths::overlap(Path::new(other), &base))
         });
         if let Some(other) = shared {
-            return Err(Error::conflict(format!("\"{}\" has files in the same folder, so the folder stays.", other.title())));
+            return Err(Error::conflict(format!(
+                "\"{}\" has files in the same folder, so the folder stays.",
+                other.title()
+            )));
         }
-        tokio::fs::remove_dir_all(&base).await.map_err(|error| Error::conflict(format!("The folder could not be removed: {error}")))?;
+        tokio::fs::remove_dir_all(&base).await.map_err(|error| {
+            Error::conflict(format!("The folder could not be removed: {error}"))
+        })?;
         removed.folder = Some(base.clone());
     }
-    remove_empty(base.parent().filter(|_| removed.folder.is_some()).unwrap_or(&base), root.folder()).await;
+    remove_empty(
+        base.parent()
+            .filter(|_| removed.folder.is_some())
+            .unwrap_or(&base),
+        root.folder(),
+    )
+    .await;
     Ok(removed)
 }
 
@@ -83,7 +124,12 @@ pub fn room(folder: &Path) -> Option<(u64, u64)> {
     let (mut free, mut total) = (0, 0);
     // SAFETY: the name ends with a zero, and both numbers are ours.
     let worked = unsafe {
-        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(name.as_ptr(), &raw mut free, &raw mut total, std::ptr::null_mut())
+        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+            name.as_ptr(),
+            &raw mut free,
+            &raw mut total,
+            std::ptr::null_mut(),
+        )
     };
     (worked != 0).then_some((free, total))
 }

@@ -39,7 +39,9 @@ impl Error {
     /// For the person. What went wrong inside is only for the log.
     pub fn message(&self) -> &str {
         match self {
-            Self::NotFound(message) | Self::BadRequest(message) | Self::Conflict(message) => message,
+            Self::NotFound(message) | Self::BadRequest(message) | Self::Conflict(message) => {
+                message
+            }
             Self::Internal(error) => {
                 tracing::error!("{error:#}");
                 "Something went wrong. The log says more."

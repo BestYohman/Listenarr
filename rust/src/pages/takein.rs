@@ -1,6 +1,9 @@
 //! Taking in files that are there already: from the library folders, and from the two watched ones.
 
-use axum::{extract::{Path, Query, State}, response::Response};
+use axum::{
+    extract::{Path, Query, State},
+    response::Response,
+};
 use maud::{Markup, html};
 use serde::Deserialize;
 
@@ -25,15 +28,23 @@ fn when(at: Option<Moment>) -> Markup {
     html! { @if let Some(at) = at { p.quiet { "Looked at last: " (time(&crate::json::date(&dates::stored(at.0)))) } } }
 }
 
-fn watched(app: &Shared, which: Which, title: &str, folder: Option<&std::path::Path>, help: &str) -> Markup {
+fn watched(
+    app: &Shared,
+    which: Which,
+    title: &str,
+    folder: Option<&std::path::Path>,
+    help: &str,
+) -> Markup {
     let report = app.watches.report(which);
-    let row = |line: &Line| html! {
-        tr {
-            td { (line.name) }
-            td { (line.message) }
-            td { @if let Some(id) = &line.choose_id {
-                a.button href=(address(&format!("{PAGE}/choose/{id}"), &[("search", format!("{} {}", line.title.as_deref().unwrap_or_default(), line.author.as_deref().unwrap_or_default()).trim())])) { "Choose the book" }
-            } }
+    let row = |line: &Line| {
+        html! {
+            tr {
+                td { (line.name) }
+                td { (line.message) }
+                td { @if let Some(id) = &line.choose_id {
+                    a.button href=(address(&format!("{PAGE}/choose/{id}"), &[("search", format!("{} {}", line.title.as_deref().unwrap_or_default(), line.author.as_deref().unwrap_or_default()).trim())])) { "Choose the book" }
+                } }
+            }
         }
     };
     html! {
@@ -103,7 +114,10 @@ pub async fn show(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
 pub async fn act(State(app): State<Shared>, fields: Fields) -> Response {
     if fields.get("do") == Some("find") {
         scan::take_in_all(&app);
-        return done(PAGE, "Listenarr is looking the books up. This page shows how it goes.");
+        return done(
+            PAGE,
+            "Listenarr is looking the books up. This page shows how it goes.",
+        );
     }
     for job in [Job::Scan, Job::Watched, Job::Dropped] {
         app.jobs.ring(job);
@@ -119,9 +133,19 @@ pub struct Asked {
 }
 
 /// Books to choose from, for a folder that it is not sure which one it is.
-async fn choices(app: &Shared, frame: &Frame, to: &str, name: &str, asked: &Asked) -> Result<Markup> {
+async fn choices(
+    app: &Shared,
+    frame: &Frame,
+    to: &str,
+    name: &str,
+    asked: &Asked,
+) -> Result<Markup> {
     let region = catalog::region(app, Some(&asked.region)).await?;
-    let found = if asked.search.trim().is_empty() { Ok(Vec::new()) } else { catalog::search(app, &asked.search, &region, None).await };
+    let found = if asked.search.trim().is_empty() {
+        Ok(Vec::new())
+    } else {
+        catalog::search(app, &asked.search, &region, None).await
+    };
     let body = html! {
         p { a href=(PAGE) { "Back" } }
         p { "Which book is " strong { (name) } "?" }
@@ -157,35 +181,82 @@ async fn choices(app: &Shared, frame: &Frame, to: &str, name: &str, asked: &Aske
             }
         }
     };
-    Ok(layout::page(frame, PAGE, "Choose the book", &html! {}, &body))
+    Ok(layout::page(
+        frame,
+        PAGE,
+        "Choose the book",
+        &html! {},
+        &body,
+    ))
 }
 
-pub async fn choose(State(app): State<Shared>, frame: Frame, Path(id): Path<String>, Query(asked): Query<Asked>) -> Result<Markup> {
+pub async fn choose(
+    State(app): State<Shared>,
+    frame: Frame,
+    Path(id): Path<String>,
+    Query(asked): Query<Asked>,
+) -> Result<Markup> {
     let report = app.watches.report(Which::Drop);
-    let line = report.items.iter().find(|item| item.choose_id.as_deref() == Some(id.as_str())).ok_or_else(|| Error::not_found("This one is no longer waiting for a choice."))?;
-    choices(&app, &frame, &format!("{PAGE}/choose/{id}"), &line.name, &asked).await
+    let line = report
+        .items
+        .iter()
+        .find(|item| item.choose_id.as_deref() == Some(id.as_str()))
+        .ok_or_else(|| Error::not_found("This one is no longer waiting for a choice."))?;
+    choices(
+        &app,
+        &frame,
+        &format!("{PAGE}/choose/{id}"),
+        &line.name,
+        &asked,
+    )
+    .await
 }
 
 pub async fn chosen(State(app): State<Shared>, Path(id): Path<String>, fields: Fields) -> Response {
-    let result = app.watches.choose(&id, fields.get("asin").unwrap_or_default(), fields.get("region").unwrap_or("us"));
+    let result = app.watches.choose(
+        &id,
+        fields.get("asin").unwrap_or_default(),
+        fields.get("region").unwrap_or("us"),
+    );
     app.jobs.ring(Job::Dropped);
-    finish(PAGE, result, |()| "Thank you. It is added and imported now.".to_owned())
+    finish(PAGE, result, |()| {
+        "Thank you. It is added and imported now.".to_owned()
+    })
 }
 
-pub async fn take(State(app): State<Shared>, frame: Frame, Path(id): Path<String>, Query(asked): Query<Asked>) -> Result<Markup> {
+pub async fn take(
+    State(app): State<Shared>,
+    frame: Frame,
+    Path(id): Path<String>,
+    Query(asked): Query<Asked>,
+) -> Result<Markup> {
     let stray = scan::stray(&app, &id)?;
-    choices(&app, &frame, &format!("{PAGE}/take/{id}"), &stray.folder.path.to_string_lossy(), &asked).await
+    choices(
+        &app,
+        &frame,
+        &format!("{PAGE}/take/{id}"),
+        &stray.folder.path.to_string_lossy(),
+        &asked,
+    )
+    .await
 }
 
 pub async fn taken(State(app): State<Shared>, Path(id): Path<String>, fields: Fields) -> Response {
     let result = async {
         let stray = scan::stray(&app, &id)?;
-        let asin = fields.get("asin").and_then(catalog::asin).ok_or_else(|| Error::bad("This is not an ASIN."))?;
+        let asin = fields
+            .get("asin")
+            .and_then(catalog::asin)
+            .ok_or_else(|| Error::bad("This is not an ASIN."))?;
         let region = catalog::region(&app, fields.get("region")).await?;
-        let (book, _) = catalog::by_asin(&app, &asin, &region).await?.ok_or_else(|| Error::not_found("No shop knows this book."))?;
+        let (book, _) = catalog::by_asin(&app, &asin, &region)
+            .await?
+            .ok_or_else(|| Error::not_found("No shop knows this book."))?;
         scan::take_in(&app, &stray, &book, false).await?;
         Ok(book.title)
     }
     .await;
-    finish(PAGE, result, |title| format!("\"{title}\" is in your library. Its files stayed where they were."))
+    finish(PAGE, result, |title| {
+        format!("\"{title}\" is in your library. Its files stayed where they were.")
+    })
 }

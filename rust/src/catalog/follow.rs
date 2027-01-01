@@ -66,7 +66,11 @@ fn read(kind: Kind, row: &SqliteRow) -> Followed {
 
 impl Followed {
     pub fn answer(&self) -> serde_json::Value {
-        let word = if self.kind == Kind::Author { "author" } else { "series" };
+        let word = if self.kind == Kind::Author {
+            "author"
+        } else {
+            "series"
+        };
         let date = |date: &Option<String>| date.as_deref().map(utc_date);
         let mut answer = serde_json::json!({
             "id": self.id,
@@ -87,17 +91,32 @@ impl Followed {
 
 /// As `NormalizeSeriesName`: no accents, no signs, single spaces.
 fn key(name: &str) -> String {
-    let clean: String = sort_key(name).chars().filter(|letter| letter.is_alphanumeric() || letter.is_whitespace()).collect();
+    let clean: String = sort_key(name)
+        .chars()
+        .filter(|letter| letter.is_alphanumeric() || letter.is_whitespace())
+        .collect();
     clean.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 pub async fn all(app: &App, kind: Kind) -> Result<Vec<Followed>> {
-    let rows = sqlx::query(&format!("SELECT * FROM {} ORDER BY {}NameNormalized", kind.followed(), kind.word())).fetch_all(&app.db).await?;
+    let rows = sqlx::query(&format!(
+        "SELECT * FROM {} ORDER BY {}NameNormalized",
+        kind.followed(),
+        kind.word()
+    ))
+    .fetch_all(&app.db)
+    .await?;
     Ok(rows.iter().map(|row| read(kind, row)).collect())
 }
 
 /// Without a region or language, any will do.
-pub async fn find(app: &App, kind: Kind, name: &str, region: Option<&str>, language: Option<&str>) -> Result<Option<Followed>> {
+pub async fn find(
+    app: &App,
+    kind: Kind,
+    name: &str,
+    region: Option<&str>,
+    language: Option<&str>,
+) -> Result<Option<Followed>> {
     let name = key(name);
     let row = sqlx::query(&format!(
         "SELECT * FROM {} WHERE {}NameNormalized = ?1 AND (?2 IS NULL OR Region = ?2) AND (?3 IS NULL OR Language = ?3) ORDER BY Id LIMIT 1",
@@ -113,8 +132,16 @@ pub async fn find(app: &App, kind: Kind, name: &str, region: Option<&str>, langu
 }
 
 pub async fn one(app: &App, kind: Kind, id: i64) -> Result<Followed> {
-    let row = sqlx::query(&format!("SELECT * FROM {} WHERE Id = ?", kind.followed())).bind(id).fetch_optional(&app.db).await?;
-    row.map(|row| read(kind, &row)).ok_or_else(|| Error::not_found(format!("This {} is not followed.", kind.word().to_lowercase())))
+    let row = sqlx::query(&format!("SELECT * FROM {} WHERE Id = ?", kind.followed()))
+        .bind(id)
+        .fetch_optional(&app.db)
+        .await?;
+    row.map(|row| read(kind, &row)).ok_or_else(|| {
+        Error::not_found(format!(
+            "This {} is not followed.",
+            kind.word().to_lowercase()
+        ))
+    })
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -147,14 +174,28 @@ impl Sync {
             return format!("The books could not be looked up: {error}");
         }
         let count = |count| crate::text::count(count, "book", "books");
-        let failed = if self.failed > 0 { format!(" {} could not be added, which the log explains.", count(self.failed)) } else { String::new() };
-        format!("{} added. You had {} already.{failed}", count(self.added), self.existing)
+        let failed = if self.failed > 0 {
+            format!(
+                " {} could not be added, which the log explains.",
+                count(self.failed)
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            "{} added. You had {} already.{failed}",
+            count(self.added),
+            self.existing
+        )
     }
 }
 
 /// "all" is a language here too.
 pub fn clean_language(text: Option<&str>, other: &str) -> String {
-    let text = text.map(str::trim).filter(|text| !text.is_empty()).unwrap_or(other);
+    let text = text
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .unwrap_or(other);
     language(text).unwrap_or_else(|| "all".to_owned())
 }
 
@@ -168,11 +209,25 @@ pub async fn start(app: &App, kind: Kind, wish: &Wish) -> Result<Followed> {
     let region = super::region(app, wish.region.as_deref()).await?;
     let language = clean_language(wish.language.as_deref(), &settings.default_search_language);
     let known = find(app, kind, name, Some(&region), Some(&language)).await?;
-    let profile = match wish.quality_profile_id.or_else(|| known.as_ref().and_then(|known| known.profile)) {
+    let profile = match wish
+        .quality_profile_id
+        .or_else(|| known.as_ref().and_then(|known| known.profile))
+    {
         Some(id) => edit::profile(app, id).await?,
-        None => profiles::default_id(&app.db).await?.ok_or_else(|| Error::bad("There is no quality profile. Make one in Settings, Quality Profiles."))?,
+        None => profiles::default_id(&app.db).await?.ok_or_else(|| {
+            Error::bad("There is no quality profile. Make one in Settings, Quality Profiles.")
+        })?,
     };
-    let asin = wish.asin.as_deref().map(|asin| asin.chars().filter(|letter| letter.is_alphanumeric()).collect::<String>().to_uppercase()).filter(|asin| !asin.is_empty());
+    let asin = wish
+        .asin
+        .as_deref()
+        .map(|asin| {
+            asin.chars()
+                .filter(|letter| letter.is_alphanumeric())
+                .collect::<String>()
+                .to_uppercase()
+        })
+        .filter(|asin| !asin.is_empty());
     sqlx::query(&format!(
         "INSERT INTO {} ({word}Name, {word}NameNormalized, {word}Asin, Region, Language, QualityProfileId, CreatedAt, UpdatedAt)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
@@ -191,24 +246,32 @@ pub async fn start(app: &App, kind: Kind, wish: &Wish) -> Result<Followed> {
     .execute(&app.db)
     .await?;
     app.changed();
-    find(app, kind, name, Some(&region), Some(&language)).await?.ok_or_else(|| Error::bad("It could not be followed."))
+    find(app, kind, name, Some(&region), Some(&language))
+        .await?
+        .ok_or_else(|| Error::bad("It could not be followed."))
 }
 
 pub async fn set_profile(app: &App, kind: Kind, id: i64, profile: i64) -> Result<Followed> {
     let profile = edit::profile(app, profile).await?;
-    sqlx::query(&format!("UPDATE {} SET QualityProfileId = ?, UpdatedAt = ? WHERE Id = ?", kind.followed()))
-        .bind(profile)
-        .bind(dates::now())
-        .bind(id)
-        .execute(&app.db)
-        .await?;
+    sqlx::query(&format!(
+        "UPDATE {} SET QualityProfileId = ?, UpdatedAt = ? WHERE Id = ?",
+        kind.followed()
+    ))
+    .bind(profile)
+    .bind(dates::now())
+    .bind(id)
+    .execute(&app.db)
+    .await?;
     one(app, kind, id).await
 }
 
 /// The books stay. Only new ones are not added any more.
 pub async fn stop(app: &App, kind: Kind, id: i64) -> Result<()> {
     one(app, kind, id).await?;
-    sqlx::query(&format!("DELETE FROM {} WHERE Id = ?", kind.followed())).bind(id).execute(&app.db).await?;
+    sqlx::query(&format!("DELETE FROM {} WHERE Id = ?", kind.followed()))
+        .bind(id)
+        .execute(&app.db)
+        .await?;
     app.changed();
     Ok(())
 }
@@ -216,8 +279,17 @@ pub async fn stop(app: &App, kind: Kind, id: i64) -> Result<()> {
 async fn add_all(app: &Shared, followed: &Followed) -> Result<(Sync, Option<String>)> {
     let kind = followed.kind;
     let word = kind.word().to_lowercase();
-    let shelf = shelf::load(app, kind, &followed.name, &followed.region, followed.asin.clone(), true).await?;
-    let shelf = shelf.ok_or_else(|| Error::not_found(format!("Audible does not know this {word}.")))?;
+    let shelf = shelf::load(
+        app,
+        kind,
+        &followed.name,
+        &followed.region,
+        followed.asin.clone(),
+        true,
+    )
+    .await?;
+    let shelf =
+        shelf.ok_or_else(|| Error::not_found(format!("Audible does not know this {word}.")))?;
     let books = shelf::clean(app, shelf.books, Some(&followed.language)).await?;
     let mut library = owned(app).await?;
     let mut sync = Sync::default();
@@ -232,8 +304,15 @@ async fn add_all(app: &Shared, followed: &Followed) -> Result<(Sync, Option<Stri
         let request = Request {
             metadata: Metadata::from(&book),
             quality_profile_id: followed.profile,
-            source: if kind == Kind::Author { "AuthorMonitoring" } else { "SeriesMonitoring" },
-            message: Some(format!("Audiobook '{}' added automatically from monitored {word} '{}'", book.title, followed.name)),
+            source: if kind == Kind::Author {
+                "AuthorMonitoring"
+            } else {
+                "SeriesMonitoring"
+            },
+            message: Some(format!(
+                "Audiobook '{}' added automatically from monitored {word} '{}'",
+                book.title, followed.name
+            )),
             ..Request::default()
         };
         match add(app, &request).await {
@@ -243,7 +322,11 @@ async fn add_all(app: &Shared, followed: &Followed) -> Result<(Sync, Option<Stri
             }
             Ok(Added::Known(_)) => sync.existing += 1,
             Err(error) => {
-                tracing::warn!("\"{}\" by a followed {word} was not added: {}", book.title, error.message());
+                tracing::warn!(
+                    "\"{}\" by a followed {word} was not added: {}",
+                    book.title,
+                    error.message()
+                );
                 sync.failed += 1;
             }
         }
@@ -252,8 +335,19 @@ async fn add_all(app: &Shared, followed: &Followed) -> Result<(Sync, Option<Stri
 }
 
 pub async fn sync(app: &Shared, followed: &Followed) -> Result<Sync> {
-    let (sync, asin) = add_all(app, followed).await.unwrap_or_else(|error| (Sync { error: Some(error.message().to_owned()), ..Sync::default() }, None));
-    let error = sync.error.as_deref().map(|error| error.chars().take(2000).collect::<String>());
+    let (sync, asin) = add_all(app, followed).await.unwrap_or_else(|error| {
+        (
+            Sync {
+                error: Some(error.message().to_owned()),
+                ..Sync::default()
+            },
+            None,
+        )
+    });
+    let error = sync
+        .error
+        .as_deref()
+        .map(|error| error.chars().take(2000).collect::<String>());
     sqlx::query(&format!(
         "UPDATE {} SET LastCheckedAt = ?1, UpdatedAt = ?1, LastError = ?2, LastSuccessfulSyncAt = CASE WHEN ?2 IS NULL THEN ?1 ELSE LastSuccessfulSyncAt END,
             {}Asin = COALESCE(?3, {}Asin) WHERE Id = ?4",
@@ -277,8 +371,16 @@ pub async fn sync(app: &Shared, followed: &Followed) -> Result<Sync> {
 /// Once a day for each, and never many at once.
 pub async fn run(app: &Shared, kind: Kind) -> Result<()> {
     let day = Duration::from_secs(24 * 3600);
-    let due: Vec<Followed> =
-        all(app, kind).await?.into_iter().filter(|followed| followed.checked.as_deref().is_none_or(|at| dates::since(at).is_some_and(|age| age >= day))).collect();
+    let due: Vec<Followed> = all(app, kind)
+        .await?
+        .into_iter()
+        .filter(|followed| {
+            followed
+                .checked
+                .as_deref()
+                .is_none_or(|at| dates::since(at).is_some_and(|age| age >= day))
+        })
+        .collect();
     for (place, followed) in due.iter().enumerate() {
         if place > 0 {
             tokio::time::sleep(Duration::from_secs(10)).await;

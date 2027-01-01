@@ -41,52 +41,75 @@ pub async fn list(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
             (add_card(&format!("{PAGE}/0"), "Add a profile"))
         }
     };
-    Ok(layout::page(&frame, PAGE, "Quality Profiles", &html! {}, &body))
+    Ok(layout::page(
+        &frame,
+        PAGE,
+        "Quality Profiles",
+        &html! {},
+        &body,
+    ))
 }
 
 fn page(frame: &Frame, draft: &Draft, problem: Option<&str>) -> Markup {
-    let steps: Vec<(&str, &str)> =
-        draft.qualities.iter().map(|step| (step.quality.as_str(), step.quality.as_str())).collect();
-    layout::page(frame, PAGE, if draft.id == 0 { "Add a profile" } else { "Quality profile" }, &html! {}, &html! {
-        form.settings-form method="post" action={ (PAGE) "/" (draft.id) } {
-            (form::problem(problem))
-            (form::text("name", "Name", &draft.name, ""))
-            fieldset.steps {
-                legend { "Qualities, the best first" }
-                p.help { "Tick the ones you want. Move one up when it sounds better to you than the one above it." }
-                ol data-sort="" {
-                    @for step in &draft.qualities {
-                        li {
-                            input type="hidden" name="step" value=(step.quality);
-                            label.tick { input type="checkbox" name="allowed" value=(step.quality) checked[step.allowed]; span { (step.quality) } }
-                            button type="button" data-move="up" aria-label={ "Move " (step.quality) " up" } { (icon(Icon::CaretUp)) }
-                            button type="button" data-move="down" aria-label={ "Move " (step.quality) " down" } { (icon(Icon::CaretDown)) }
+    let steps: Vec<(&str, &str)> = draft
+        .qualities
+        .iter()
+        .map(|step| (step.quality.as_str(), step.quality.as_str()))
+        .collect();
+    layout::page(
+        frame,
+        PAGE,
+        if draft.id == 0 {
+            "Add a profile"
+        } else {
+            "Quality profile"
+        },
+        &html! {},
+        &html! {
+            form.settings-form method="post" action={ (PAGE) "/" (draft.id) } {
+                (form::problem(problem))
+                (form::text("name", "Name", &draft.name, ""))
+                fieldset.steps {
+                    legend { "Qualities, the best first" }
+                    p.help { "Tick the ones you want. Move one up when it sounds better to you than the one above it." }
+                    ol data-sort="" {
+                        @for step in &draft.qualities {
+                            li {
+                                input type="hidden" name="step" value=(step.quality);
+                                label.tick { input type="checkbox" name="allowed" value=(step.quality) checked[step.allowed]; span { (step.quality) } }
+                                button type="button" data-move="up" aria-label={ "Move " (step.quality) " up" } { (icon(Icon::CaretUp)) }
+                                button type="button" data-move="down" aria-label={ "Move " (step.quality) " down" } { (icon(Icon::CaretDown)) }
+                            }
                         }
                     }
                 }
+                (form::tick("upgrades", "Replace a copy when a better one is found", draft.upgrade_allowed, ""))
+                (form::select("cutoff", "Stop at", draft.cutoff_quality.as_deref().unwrap_or_default(),
+                    std::iter::once(("", "The best that is ticked")).chain(steps), "Once a book has this, no better copy is looked for."))
+                (form::text("formats", "Kinds of files", &draft.preferred_formats.join(", "), "Only these are good. Leave empty for all of them."))
+                (form::text("languages", "Languages", &draft.preferred_languages.join(", "), "Leave empty for all of them."))
+                (form::area("avoid", "Never with these words", &draft.must_not_contain.join("\n"), "One in each line."))
+                (form::area("need", "Only with one of these words", &draft.must_contain.join("\n"), "One in each line."))
+                (form::area("prefer", "Better with these words", &draft.preferred_words.join("\n"), "One in each line."))
+                (form::number("minimum_size", "Smallest release, in MB", draft.minimum_size, "0 takes all."))
+                (form::number("maximum_size", "Largest release, in MB", draft.maximum_size, "0 takes all."))
+                (form::number("seeders", "Fewest people sharing a torrent", draft.minimum_seeders, ""))
+                (form::number("age", "Oldest release, in days", draft.maximum_age, "0 takes all."))
+                (form::number("score", "Lowest score", draft.minimum_score, "0 takes all."))
+                (form::tick("newer", "Of two equal releases, take the newer one", draft.prefer_newer_releases, ""))
+                (form::tick("default", "For new books", draft.is_default, ""))
+                (form::buttons(PAGE, false, (draft.id != 0 && !draft.is_default).then_some("Remove this profile?")))
             }
-            (form::tick("upgrades", "Replace a copy when a better one is found", draft.upgrade_allowed, ""))
-            (form::select("cutoff", "Stop at", draft.cutoff_quality.as_deref().unwrap_or_default(),
-                std::iter::once(("", "The best that is ticked")).chain(steps), "Once a book has this, no better copy is looked for."))
-            (form::text("formats", "Kinds of files", &draft.preferred_formats.join(", "), "Only these are good. Leave empty for all of them."))
-            (form::text("languages", "Languages", &draft.preferred_languages.join(", "), "Leave empty for all of them."))
-            (form::area("avoid", "Never with these words", &draft.must_not_contain.join("\n"), "One in each line."))
-            (form::area("need", "Only with one of these words", &draft.must_contain.join("\n"), "One in each line."))
-            (form::area("prefer", "Better with these words", &draft.preferred_words.join("\n"), "One in each line."))
-            (form::number("minimum_size", "Smallest release, in MB", draft.minimum_size, "0 takes all."))
-            (form::number("maximum_size", "Largest release, in MB", draft.maximum_size, "0 takes all."))
-            (form::number("seeders", "Fewest people sharing a torrent", draft.minimum_seeders, ""))
-            (form::number("age", "Oldest release, in days", draft.maximum_age, "0 takes all."))
-            (form::number("score", "Lowest score", draft.minimum_score, "0 takes all."))
-            (form::tick("newer", "Of two equal releases, take the newer one", draft.prefer_newer_releases, ""))
-            (form::tick("default", "For new books", draft.is_default, ""))
-            (form::buttons(PAGE, false, (draft.id != 0 && !draft.is_default).then_some("Remove this profile?")))
-        }
-    })
+        },
+    )
 }
 
 pub async fn show(State(app): State<Shared>, frame: Frame, Path(id): Path<i64>) -> Result<Markup> {
-    let draft = if id == 0 { Draft::default() } else { Draft::load(&app.db, id).await? };
+    let draft = if id == 0 {
+        Draft::default()
+    } else {
+        Draft::load(&app.db, id).await?
+    };
     Ok(page(&frame, &draft, None))
 }
 
@@ -95,14 +118,21 @@ fn typed(mut draft: Draft, fields: &Fields) -> Result<Draft> {
     let order: Vec<&str> = fields.all("step").collect();
     let allowed: Vec<&str> = fields.all("allowed").collect();
     for step in &mut draft.qualities {
-        let place = order.iter().position(|name| *name == step.quality).unwrap_or(order.len());
+        let place = order
+            .iter()
+            .position(|name| *name == step.quality)
+            .unwrap_or(order.len());
         step.priority = i64::try_from(place)?;
         step.allowed = allowed.contains(&step.quality.as_str());
     }
     draft.qualities.sort_by_key(|step| step.priority);
     draft.upgrade_allowed = fields.is_ticked("upgrades");
     draft.cutoff_quality = fields.filled("cutoff");
-    draft.preferred_formats = fields.words("formats").iter().map(|kind| kind.trim_start_matches('.').to_lowercase()).collect();
+    draft.preferred_formats = fields
+        .words("formats")
+        .iter()
+        .map(|kind| kind.trim_start_matches('.').to_lowercase())
+        .collect();
     draft.preferred_languages = fields.words("languages");
     draft.must_not_contain = fields.lines("avoid");
     draft.must_contain = fields.lines("need");
@@ -117,11 +147,22 @@ fn typed(mut draft: Draft, fields: &Fields) -> Result<Draft> {
     Ok(draft)
 }
 
-pub async fn save(State(app): State<Shared>, frame: Frame, Path(id): Path<i64>, fields: Fields) -> Result<Response> {
+pub async fn save(
+    State(app): State<Shared>,
+    frame: Frame,
+    Path(id): Path<i64>,
+    fields: Fields,
+) -> Result<Response> {
     if fields.get("do") == Some("delete") {
-        return Ok(finish(PAGE, profiles::remove(&app.db, id).await, |()| "The profile is removed.".to_owned()));
+        return Ok(finish(PAGE, profiles::remove(&app.db, id).await, |()| {
+            "The profile is removed.".to_owned()
+        }));
     }
-    let saved = if id == 0 { Draft::default() } else { Draft::load(&app.db, id).await? };
+    let saved = if id == 0 {
+        Draft::default()
+    } else {
+        Draft::load(&app.db, id).await?
+    };
     let draft = typed(saved, &fields)?;
     Ok(match draft.clone().save(&app.db).await {
         Ok(_) => {

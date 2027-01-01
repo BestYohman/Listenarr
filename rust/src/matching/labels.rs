@@ -47,8 +47,10 @@ pub struct Pair {
     pub plural: String,
 }
 
-pub static LABELS: LazyLock<Labels> =
-    LazyLock::new(|| serde_json::from_str(include_str!("labels.json")).expect("The list of labels is part of the program"));
+pub static LABELS: LazyLock<Labels> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("labels.json"))
+        .expect("The list of labels is part of the program")
+});
 
 fn has(list: &[String], word: &str) -> bool {
     list.iter().any(|known| known.eq_ignore_ascii_case(word))
@@ -57,11 +59,16 @@ fn has(list: &[String], word: &str) -> bool {
 impl Labels {
     pub fn find(&self, text: &str) -> Option<&Label> {
         let text = canonical(text);
-        self.labels.iter().find(|label| label.name.eq_ignore_ascii_case(&text))
+        self.labels
+            .iter()
+            .find(|label| label.name.eq_ignore_ascii_case(&text))
     }
 
     pub fn aliases<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
-        self.series_aliases.iter().filter(move |alias| alias.canonical.eq_ignore_ascii_case(name)).map(|alias| alias.alias.as_str())
+        self.series_aliases
+            .iter()
+            .filter(move |alias| alias.canonical.eq_ignore_ascii_case(name))
+            .map(|alias| alias.alias.as_str())
     }
 
     pub fn is_particle(&self, word: &str) -> bool {

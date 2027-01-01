@@ -32,7 +32,12 @@ pub fn utc_date(text: &str) -> String {
 /// `ApiKey` as `apiKey`.
 pub fn camel(name: &str) -> String {
     let mut letters = name.chars();
-    letters.next().map(|letter| letter.to_ascii_lowercase()).into_iter().chain(letters).collect()
+    letters
+        .next()
+        .map(|letter| letter.to_ascii_lowercase())
+        .into_iter()
+        .chain(letters)
+        .collect()
 }
 
 /// Renames every field, and leaves out the ones without a value.
@@ -52,5 +57,9 @@ pub fn camel_case(value: Value) -> Value {
 
 /// One part of some JSON that is kept as text, whatever the case of its name.
 pub fn find<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
-    value.as_object()?.iter().find(|(known, _)| known.eq_ignore_ascii_case(name)).map(|(_, value)| value)
+    value
+        .as_object()?
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value)
 }

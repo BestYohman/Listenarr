@@ -9,7 +9,6 @@ mod series;
 mod text;
 mod titles;
 
-pub use release::is_technical;
 pub use text::{canonical, is_name, same_person};
 pub use titles::{clean_query, query, query_title_only};
 
@@ -48,8 +47,16 @@ pub struct Facts<'a> {
 
 fn names(names: &[String]) -> Vec<String> {
     let mut clean: Vec<String> = Vec::new();
-    for name in names.iter().map(|name| canonical(name)).filter(|name| is_name(name)).take(64) {
-        if !clean.iter().any(|known| known.to_lowercase() == name.to_lowercase()) {
+    for name in names
+        .iter()
+        .map(|name| canonical(name))
+        .filter(|name| is_name(name))
+        .take(64)
+    {
+        if !clean
+            .iter()
+            .any(|known| known.to_lowercase() == name.to_lowercase())
+        {
             clean.push(name);
         }
     }
@@ -73,28 +80,51 @@ impl Reference {
                     .to_lowercase()
                     .ends_with(&subtitle.to_lowercase())
                     .then(|| {
-                        let length = title.chars().count().saturating_sub(subtitle.chars().count());
+                        let length = title
+                            .chars()
+                            .count()
+                            .saturating_sub(subtitle.chars().count());
                         title.chars().take(length).collect::<String>()
                     })
-                    .and_then(|start| start.trim_end().strip_suffix(':').map(|start| start.trim_end().to_owned()));
+                    .and_then(|start| {
+                        start
+                            .trim_end()
+                            .strip_suffix(':')
+                            .map(|start| start.trim_end().to_owned())
+                    });
                 let main = without.unwrap_or_else(|| title.clone());
                 if !main.is_empty() {
-                    titles.extend([main.clone(), format!("{main}: {subtitle}"), format!("{main}:{subtitle}")]);
+                    titles.extend([
+                        main.clone(),
+                        format!("{main}: {subtitle}"),
+                        format!("{main}:{subtitle}"),
+                    ]);
                     main_title = Some(main);
                 }
             }
         }
-        let mut series: Vec<(String, String)> =
-            facts.series.iter().map(|(name, number)| (canonical(name), canonical(number))).filter(|(name, _)| !name.is_empty()).collect();
+        let mut series: Vec<(String, String)> = facts
+            .series
+            .iter()
+            .map(|(name, number)| (canonical(name), canonical(number)))
+            .filter(|(name, _)| !name.is_empty())
+            .collect();
         series.extend(series::in_subtitle(&subtitle));
         series.sort();
         series.dedup();
         let mut editions = editions::in_text(&subtitle, false);
-        editions.extend(editions::in_title(&title).into_iter().filter(|edition| edition != "unabridged"));
+        editions.extend(
+            editions::in_title(&title)
+                .into_iter()
+                .filter(|edition| edition != "unabridged"),
+        );
         editions.dedup();
         let mut unique: Vec<String> = Vec::new();
         for title in titles {
-            if !unique.iter().any(|known| known.to_lowercase() == title.to_lowercase()) {
+            if !unique
+                .iter()
+                .any(|known| known.to_lowercase() == title.to_lowercase())
+            {
                 unique.push(title);
             }
         }
@@ -106,9 +136,18 @@ impl Reference {
             narrators: names(facts.narrators),
             series: Series::new(&series),
             asin: facts.asin.unwrap_or_default().trim().to_uppercase(),
-            isbns: facts.isbns.iter().map(|isbn| plain_isbn(isbn)).filter(|isbn| !isbn.is_empty()).collect(),
+            isbns: facts
+                .isbns
+                .iter()
+                .map(|isbn| plain_isbn(isbn))
+                .filter(|isbn| !isbn.is_empty())
+                .collect(),
             languages: languages::several(facts.language.unwrap_or_default()),
-            preferred_languages: facts.preferred_languages.iter().flat_map(|language| languages::several(language)).collect(),
+            preferred_languages: facts
+                .preferred_languages
+                .iter()
+                .flat_map(|language| languages::several(language))
+                .collect(),
             editions,
         }
     }
@@ -156,21 +195,47 @@ fn is_read_by_someone_else(book: &Reference, narrator: &str) -> bool {
         return false;
     }
     let plain = narrator.replace(" and ", ",").replace(" And ", ",");
-    let names: Vec<String> = plain.split([',', ';', '&', '/']).map(canonical).filter(|name| is_name(name)).collect();
+    let names: Vec<String> = plain
+        .split([',', ';', '&', '/'])
+        .map(canonical)
+        .filter(|name| is_name(name))
+        .collect();
     let same_reader = |a: &str, b: &str| {
-        let (first, second): (Vec<&str>, Vec<&str>) = (a.split_whitespace().collect(), b.split_whitespace().collect());
-        let initial = |words: &[&str]| words.first().and_then(|word| word.chars().next()).map(|letter| letter.to_lowercase().to_string());
+        let (first, second): (Vec<&str>, Vec<&str>) = (
+            a.split_whitespace().collect(),
+            b.split_whitespace().collect(),
+        );
+        let initial = |words: &[&str]| {
+            words
+                .first()
+                .and_then(|word| word.chars().next())
+                .map(|letter| letter.to_lowercase().to_string())
+        };
         same_person(a, b)
-            || matches!((first.last(), second.last()), (Some(a), Some(b)) if same_person(a, b)) && initial(&first) == initial(&second)
+            || matches!((first.last(), second.last()), (Some(a), Some(b)) if same_person(a, b))
+                && initial(&first) == initial(&second)
     };
     !names.is_empty()
-        && names.iter().all(|name| name.contains(' ') && !labels::LABELS.is_collective(name))
-        && !names.iter().any(|name| book.narrators.iter().any(|known| same_reader(known, name)))
+        && names
+            .iter()
+            .all(|name| name.contains(' ') && !labels::LABELS.is_collective(name))
+        && !names
+            .iter()
+            .any(|name| book.narrators.iter().any(|known| same_reader(known, name)))
 }
 
 /// Language, edition and narrator. Says what does not fit.
-fn what_does_not_fit(book: &Reference, evidence: &Evidence, found: &release::Match, by_identifier: bool) -> Option<String> {
-    let mut languages: Vec<String> = found.languages.iter().filter_map(|language| languages::normal(language)).collect();
+fn what_does_not_fit(
+    book: &Reference,
+    evidence: &Evidence,
+    found: &release::Match,
+    by_identifier: bool,
+) -> Option<String> {
+    let mut languages: Vec<String> = found
+        .languages
+        .iter()
+        .filter_map(|language| languages::normal(language))
+        .collect();
     if evidence.language_is_certain {
         languages.extend(languages::several(evidence.language.unwrap_or_default()));
     }
@@ -188,7 +253,11 @@ fn what_does_not_fit(book: &Reference, evidence: &Evidence, found: &release::Mat
     }) {
         return Some(format!("it is in {language}"));
     }
-    let mut editions: Vec<String> = found.notes.iter().flat_map(|(technical, text)| editions::in_text(text, *technical)).collect();
+    let mut editions: Vec<String> = found
+        .notes
+        .iter()
+        .flat_map(|(technical, text)| editions::in_text(text, *technical))
+        .collect();
     editions.extend(editions::in_title(&found.title));
     editions.sort();
     editions.dedup();
@@ -197,20 +266,25 @@ fn what_does_not_fit(book: &Reference, evidence: &Evidence, found: &release::Mat
         return Some("it says both abridged and unabridged".to_owned());
     }
     if !book.editions.is_empty() {
-        let is_other = editions.iter().any(|edition| edition != "unabridged" && !book.editions.contains(edition))
+        let is_other = editions
+            .iter()
+            .any(|edition| edition != "unabridged" && !book.editions.contains(edition))
             || has(&editions, "unabridged") && has(&book.editions, "abridged");
         if is_other {
             return Some("it is another edition".to_owned());
         }
-        if !by_identifier {
-            if let Some(missing) = book.editions.iter().find(|edition| !editions.contains(edition)) {
-                return Some(format!("it does not say that it is the {missing} edition"));
-            }
+        if !by_identifier
+            && let Some(missing) = book
+                .editions
+                .iter()
+                .find(|edition| !editions.contains(edition))
+        {
+            return Some(format!("it does not say that it is the {missing} edition"));
         }
-    } else if !by_identifier {
-        if let Some(edition) = editions.iter().find(|edition| *edition != "unabridged") {
-            return Some(format!("it is the {edition} edition, and your book is not"));
-        }
+    } else if !by_identifier
+        && let Some(edition) = editions.iter().find(|edition| *edition != "unabridged")
+    {
+        return Some(format!("it is the {edition} edition, and your book is not"));
     }
     (!by_identifier && is_read_by_someone_else(book, evidence.narrator.unwrap_or_default()))
         .then(|| "somebody else reads it".to_owned())
@@ -218,12 +292,23 @@ fn what_does_not_fit(book: &Reference, evidence: &Evidence, found: &release::Mat
 
 pub fn judge(book: &Reference, evidence: &Evidence) -> Verdict {
     let supplied = names(evidence.authors);
-    let is_same_author = supplied.iter().any(|name| book.authors.iter().any(|author| same_person(author, name)));
+    let is_same_author = supplied
+        .iter()
+        .any(|name| book.authors.iter().any(|author| same_person(author, name)));
     let is_other_author = !supplied.is_empty() && !book.authors.is_empty() && !is_same_author;
-    let by_identifier = evidence.asin.is_some_and(|asin| !book.asin.is_empty() && asin.trim().to_uppercase() == book.asin)
-        || evidence.isbns.iter().any(|isbn| book.isbns.contains(&plain_isbn(isbn)));
+    let by_identifier = evidence
+        .asin
+        .is_some_and(|asin| !book.asin.is_empty() && asin.trim().to_uppercase() == book.asin)
+        || evidence
+            .isbns
+            .iter()
+            .any(|isbn| book.isbns.contains(&plain_isbn(isbn)));
     if book.titles.is_empty() {
-        return if by_identifier && !is_other_author { Verdict::Right } else { Verdict::Wrong("the book has no title".to_owned()) };
+        return if by_identifier && !is_other_author {
+            Verdict::Right
+        } else {
+            Verdict::Wrong("the book has no title".to_owned())
+        };
     }
     let found = release::read(evidence.name, book, &supplied);
     if is_other_author {

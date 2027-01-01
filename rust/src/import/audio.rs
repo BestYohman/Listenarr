@@ -11,7 +11,10 @@ use lofty::{
 
 use crate::{files::Sound, paths::extension};
 
-const AUDIO: [&str; 14] = ["m4b", "mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "wv", "wma", "ape", "alac", "aif", "aiff"];
+const AUDIO: [&str; 14] = [
+    "m4b", "mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "wv", "wma", "ape", "alac", "aif",
+    "aiff",
+];
 
 pub fn is_audio(path: &Path) -> bool {
     AUDIO.contains(&extension(path).as_str())
@@ -68,7 +71,9 @@ fn codec(file: &TaggedFile, path: &Path) -> Option<String> {
 fn mp4_codec(path: &Path) -> Option<String> {
     use lofty::mp4::{Mp4Codec, Mp4File};
     let mut file = std::io::BufReader::new(std::fs::File::open(path).ok()?);
-    let options = ParseOptions::new().read_tags(false).parsing_mode(ParsingMode::Relaxed);
+    let options = ParseOptions::new()
+        .read_tags(false)
+        .parsing_mode(ParsingMode::Relaxed);
     let known = Mp4File::read_from(&mut file, options).ok()?;
     Some(
         match known.properties().codec() {
@@ -83,18 +88,34 @@ fn mp4_codec(path: &Path) -> Option<String> {
 }
 
 fn words(tag: &Tag, keys: &[ItemKey]) -> Option<String> {
-    keys.iter().filter_map(|key| tag.get_string(*key)).map(str::trim).find(|text| !text.is_empty()).map(str::to_owned)
+    keys.iter()
+        .filter_map(|key| tag.get_string(*key))
+        .map(str::trim)
+        .find(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 /// Reads a file, or nothing when it is no sound that can be read. It is not sent through any other program.
 pub fn read(path: &Path) -> Option<Media> {
     let size = std::fs::metadata(path).ok()?.len();
-    let options = ParseOptions::new().read_cover_art(false).parsing_mode(ParsingMode::Relaxed);
-    let file = Probe::open(path).ok()?.options(options).guess_file_type().ok()?.read().ok()?;
+    let options = ParseOptions::new()
+        .read_cover_art(false)
+        .parsing_mode(ParsingMode::Relaxed);
+    let file = Probe::open(path)
+        .ok()?
+        .options(options)
+        .guess_file_type()
+        .ok()?
+        .read()
+        .ok()?;
     let properties = file.properties();
     let name = extension(path).to_uppercase();
     let seconds = properties.duration().as_secs_f64();
-    let bitrate = properties.audio_bitrate().or_else(|| properties.overall_bitrate()).map(i64::from).filter(|kbps| *kbps > 0);
+    let bitrate = properties
+        .audio_bitrate()
+        .or_else(|| properties.overall_bitrate())
+        .map(i64::from)
+        .filter(|kbps| *kbps > 0);
     let mut media = Media {
         size,
         sound: Sound {
@@ -102,14 +123,17 @@ pub fn read(path: &Path) -> Option<Media> {
             format: Some(name.clone()),
             container: Some(name),
             codec: codec(&file, path),
-            bitrate: bitrate.map(|kbps| kbps * 1000).or_else(|| measure(size, seconds)),
+            bitrate: bitrate
+                .map(|kbps| kbps * 1000)
+                .or_else(|| measure(size, seconds)),
             sample_rate: properties.sample_rate().map(i64::from),
             channels: properties.channels().map(i64::from),
         },
         ..Media::default()
     };
     if let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) {
-        let number = |key| words(tag, &[key]).and_then(|text| text.split('/').next()?.trim().parse().ok());
+        let number =
+            |key| words(tag, &[key]).and_then(|text| text.split('/').next()?.trim().parse().ok());
         media.title = words(tag, &[ItemKey::TrackTitle]);
         media.album = words(tag, &[ItemKey::AlbumTitle]);
         media.author = words(tag, &[ItemKey::AlbumArtist, ItemKey::TrackArtist]);
@@ -130,7 +154,9 @@ fn measure(size: u64, seconds: f64) -> Option<i64> {
 /// The same off the threads that answer requests, as a large file takes a moment.
 pub async fn read_all(paths: &[std::path::PathBuf]) -> Vec<Option<Media>> {
     let paths = paths.to_vec();
-    tokio::task::spawn_blocking(move || paths.iter().map(|path| read(path)).collect()).await.unwrap_or_default()
+    tokio::task::spawn_blocking(move || paths.iter().map(|path| read(path)).collect())
+        .await
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -172,7 +198,10 @@ pub mod tests {
         let wav = read(&folder.join("a.wav")).unwrap();
         assert!((wav.seconds().unwrap() - 3.0).abs() < 0.1, "{wav:?}");
         let mp3 = read(&folder.join("b.mp3")).unwrap();
-        assert_eq!((mp3.sound.codec.as_deref(), mp3.sound.bitrate), (Some("mp3"), Some(128_000)));
+        assert_eq!(
+            (mp3.sound.codec.as_deref(), mp3.sound.bitrate),
+            (Some("mp3"), Some(128_000))
+        );
         assert!((mp3.seconds().unwrap() - 10.0).abs() < 0.2);
         assert!(read(&folder.join("c.mp3")).is_none_or(|media| media.seconds().is_none()));
         std::fs::remove_dir_all(folder).unwrap();

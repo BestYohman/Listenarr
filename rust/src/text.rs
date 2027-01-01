@@ -27,7 +27,10 @@ pub fn title_key(title: &str) -> String {
 /// Letters without their accents.
 pub fn without_marks(text: &str) -> String {
     use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
-    text.nfd().filter(|letter| !is_combining_mark(*letter)).nfc().collect()
+    text.nfd()
+        .filter(|letter| !is_combining_mark(*letter))
+        .nfc()
+        .collect()
 }
 
 pub fn size(bytes: i64) -> String {
@@ -76,7 +79,10 @@ pub fn paragraphs(html: &str) -> Vec<String> {
     BREAK
         .split(html)
         .map(|part| {
-            decode(&TAG.replace_all(part, "")).replace('\u{A0}', " ").trim().to_owned()
+            decode(&TAG.replace_all(part, ""))
+                .replace('\u{A0}', " ")
+                .trim()
+                .to_owned()
         })
         .filter(|part| !part.is_empty())
         .collect()

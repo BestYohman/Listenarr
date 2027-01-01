@@ -38,8 +38,16 @@ fn clean_remote(path: &str) -> String {
     if path.is_empty() {
         return String::new();
     }
-    let (path, slash) = if path.starts_with("\\\\") { (path.replace('/', "\\"), '\\') } else { (path.replace('\\', "/"), '/') };
-    if path.ends_with(slash) { path } else { format!("{path}{slash}") }
+    let (path, slash) = if path.starts_with("\\\\") {
+        (path.replace('/', "\\"), '\\')
+    } else {
+        (path.replace('\\', "/"), '/')
+    };
+    if path.ends_with(slash) {
+        path
+    } else {
+        format!("{path}{slash}")
+    }
 }
 
 impl Mapping {
@@ -74,12 +82,18 @@ impl Mapping {
         let folder = clean_remote(&self.remote_path);
         let is_windows = folder.starts_with("\\\\") || folder.get(1..2) == Some(":");
         let start = wanted.get(..folder.len())?;
-        let is_in = if is_windows { start.to_lowercase() == folder.to_lowercase() } else { start == folder };
+        let is_in = if is_windows {
+            start.to_lowercase() == folder.to_lowercase()
+        } else {
+            start == folder
+        };
         is_in.then(|| {
             wanted[folder.len()..]
                 .split(['/', '\\'])
                 .filter(|part| !part.is_empty() && *part != "..")
-                .fold(PathBuf::from(&self.local_path), |path, part| path.join(part))
+                .fold(PathBuf::from(&self.local_path), |path, part| {
+                    path.join(part)
+                })
         })
     }
 
@@ -113,49 +127,90 @@ impl Mapping {
         .bind(self.id)
         .execute(db)
         .await?;
-        if changed.rows_affected() == 0 { Err(Error::not_found("Remote path mapping not found")) } else { Ok(self.id) }
+        if changed.rows_affected() == 0 {
+            Err(Error::not_found("Remote path mapping not found"))
+        } else {
+            Ok(self.id)
+        }
     }
 }
 
 pub async fn all(db: &SqlitePool) -> Result<Vec<Mapping>> {
-    let rows = sqlx::query("SELECT * FROM RemotePathMappings ORDER BY DownloadClientId, RemotePath").fetch_all(db).await?;
+    let rows =
+        sqlx::query("SELECT * FROM RemotePathMappings ORDER BY DownloadClientId, RemotePath")
+            .fetch_all(db)
+            .await?;
     Ok(rows.iter().map(Mapping::read).collect())
 }
 
 /// A path that a client gave, as this computer knows it. The longest mapping wins.
 pub async fn here(db: &SqlitePool, client: &str, remote: &str) -> Result<PathBuf> {
-    let mut own: Vec<Mapping> = all(db).await?.into_iter().filter(|mapping| mapping.download_client_id == client).collect();
+    let mut own: Vec<Mapping> = all(db)
+        .await?
+        .into_iter()
+        .filter(|mapping| mapping.download_client_id == client)
+        .collect();
     own.sort_by_key(|mapping| std::cmp::Reverse(mapping.remote_path.len()));
-    Ok(own.iter().find_map(|mapping| mapping.translate(remote)).unwrap_or_else(|| Path::new(remote.trim()).to_path_buf()))
+    Ok(own
+        .iter()
+        .find_map(|mapping| mapping.translate(remote))
+        .unwrap_or_else(|| Path::new(remote.trim()).to_path_buf()))
 }
 
 pub async fn remove(db: &SqlitePool, id: i64) -> Result<()> {
-    let removed = sqlx::query("DELETE FROM RemotePathMappings WHERE Id = ?").bind(id).execute(db).await?;
-    if removed.rows_affected() == 0 { Err(Error::not_found("Remote path mapping not found")) } else { Ok(()) }
+    let removed = sqlx::query("DELETE FROM RemotePathMappings WHERE Id = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
+    if removed.rows_affected() == 0 {
+        Err(Error::not_found("Remote path mapping not found"))
+    } else {
+        Ok(())
+    }
 }
 
 pub async fn index(State(app): State<Shared>) -> Result<Json<Vec<Mapping>>> {
     Ok(Json(all(&app.db).await?))
 }
 
-pub async fn of_client(State(app): State<Shared>, Address(client): Address<String>) -> Result<Json<Vec<Mapping>>> {
-    Ok(Json(all(&app.db).await?.into_iter().filter(|mapping| mapping.download_client_id == client).collect()))
+pub async fn of_client(
+    State(app): State<Shared>,
+    Address(client): Address<String>,
+) -> Result<Json<Vec<Mapping>>> {
+    Ok(Json(
+        all(&app.db)
+            .await?
+            .into_iter()
+            .filter(|mapping| mapping.download_client_id == client)
+            .collect(),
+    ))
 }
 
 async fn one(db: &SqlitePool, id: i64) -> Result<Mapping> {
-    all(db).await?.into_iter().find(|mapping| mapping.id == id).ok_or_else(|| Error::not_found("Remote path mapping not found"))
+    all(db)
+        .await?
+        .into_iter()
+        .find(|mapping| mapping.id == id)
+        .ok_or_else(|| Error::not_found("Remote path mapping not found"))
 }
 
 pub async fn show(State(app): State<Shared>, Address(id): Address<i64>) -> Result<Json<Mapping>> {
     Ok(Json(one(&app.db, id).await?))
 }
 
-pub async fn create(State(app): State<Shared>, Json(mapping): Json<Mapping>) -> Result<(StatusCode, Json<Mapping>)> {
+pub async fn create(
+    State(app): State<Shared>,
+    Json(mapping): Json<Mapping>,
+) -> Result<(StatusCode, Json<Mapping>)> {
     let id = Mapping { id: 0, ..mapping }.save(&app.db).await?;
     Ok((StatusCode::CREATED, Json(one(&app.db, id).await?)))
 }
 
-pub async fn update(State(app): State<Shared>, Address(id): Address<i64>, Json(mapping): Json<Mapping>) -> Result<Json<Mapping>> {
+pub async fn update(
+    State(app): State<Shared>,
+    Address(id): Address<i64>,
+    Json(mapping): Json<Mapping>,
+) -> Result<Json<Mapping>> {
     Mapping { id, ..mapping }.save(&app.db).await?;
     Ok(Json(one(&app.db, id).await?))
 }
@@ -172,7 +227,10 @@ pub struct Translate {
     remote_path: String,
 }
 
-pub async fn translate(State(app): State<Shared>, Json(ask): Json<Translate>) -> Result<Json<Value>> {
+pub async fn translate(
+    State(app): State<Shared>,
+    Json(ask): Json<Translate>,
+) -> Result<Json<Value>> {
     let local = here(&app.db, &ask.download_client_id, &ask.remote_path).await?;
     Ok(Json(json!({
         "downloadClientId": ask.download_client_id,
@@ -188,11 +246,27 @@ mod tests {
 
     #[test]
     fn translates_paths() {
-        let mapping = |remote: &str| Mapping { remote_path: clean_remote(remote), local_path: "/mnt/x/".into(), ..Mapping::default() };
-        assert_eq!(mapping("/downloads").translate("/downloads/a/b"), Some("/mnt/x/a/b".into()));
+        let mapping = |remote: &str| Mapping {
+            remote_path: clean_remote(remote),
+            local_path: "/mnt/x/".into(),
+            ..Mapping::default()
+        };
+        assert_eq!(
+            mapping("/downloads").translate("/downloads/a/b"),
+            Some("/mnt/x/a/b".into())
+        );
         assert_eq!(mapping("/downloads").translate("/downloads 2/a"), None);
-        assert_eq!(mapping("/downloads").translate("/downloads"), Some("/mnt/x/".into()));
-        assert_eq!(mapping("D:\\Down").translate("d:\\down\\é\\b"), Some("/mnt/x/é/b".into()));
-        assert_eq!(mapping("/downloads").translate("/downloads/../etc"), Some("/mnt/x/etc".into()));
+        assert_eq!(
+            mapping("/downloads").translate("/downloads"),
+            Some("/mnt/x/".into())
+        );
+        assert_eq!(
+            mapping("D:\\Down").translate("d:\\down\\é\\b"),
+            Some("/mnt/x/é/b".into())
+        );
+        assert_eq!(
+            mapping("/downloads").translate("/downloads/../etc"),
+            Some("/mnt/x/etc".into())
+        );
     }
 }

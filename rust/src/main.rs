@@ -10,8 +10,8 @@ mod config;
 mod dates;
 mod db;
 mod discord;
-mod downloads;
 mod disk;
+mod downloads;
 mod edit;
 mod error;
 mod files;
@@ -49,6 +49,7 @@ mod system;
 #[cfg(test)]
 mod tests;
 mod text;
+mod update;
 mod watched;
 
 use std::{net::SocketAddr, sync::Arc, time::Instant};
@@ -82,6 +83,7 @@ pub struct App {
     pub jobs: jobs::Jobs,
     pub watches: watched::Watches,
     pub scans: scan::Scans,
+    pub updates: update::Updates,
     news: tokio::sync::broadcast::Sender<()>,
 }
 
@@ -100,6 +102,7 @@ impl App {
             jobs: jobs::Jobs::default(),
             watches: watched::Watches::default(),
             scans: scan::Scans::default(),
+            updates: update::Updates::default(),
             config,
             db,
             attempts: auth::Attempts::default(),
@@ -124,10 +127,22 @@ impl App {
 
 pub type Shared = Arc<App>;
 
+fn main() -> anyhow::Result<()> {
+    let mut arguments = std::env::args().skip(1);
+    if arguments.next().as_deref() == Some(update::FINISH) {
+        return update::finish(std::path::Path::new(&arguments.next().unwrap_or_default()));
+    }
+    serve()
+}
+
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn serve() -> anyhow::Result<()> {
     let what = EnvFilter::try_from_env("LISTENARR_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::registry().with(what).with(tracing_subscriber::fmt::layer()).with(logs::Keeper).init();
+    tracing_subscriber::registry()
+        .with(what)
+        .with(tracing_subscriber::fmt::layer())
+        .with(logs::Keeper)
+        .init();
     let options = config::Options::from_args(std::env::args().skip(1))?;
     let config = Config::load(&options)?;
     if !options.look {
@@ -146,22 +161,34 @@ async fn main() -> anyhow::Result<()> {
     if !options.look {
         // What was going on when it stopped the last time comes first.
         if let Err(error) = import::journal::recover(&app).await {
-            tracing::error!("An interrupted import could not be finished: {}", error.message());
+            tracing::error!(
+                "An interrupted import could not be finished: {}",
+                error.message()
+            );
         }
         if let Err(error) = organize::recover(&app).await {
-            tracing::error!("An interrupted move could not be finished: {}", error.message());
+            tracing::error!(
+                "An interrupted move could not be finished: {}",
+                error.message()
+            );
         }
         if let Err(error) = downloads::direct::go_on(&app).await {
             tracing::error!("Downloads could not go on: {}", error.message());
         }
         jobs::start(&app);
+        tokio::spawn(discord::run(app.clone()));
+        update::confirm();
     }
+    let ending = app.clone();
     axum::serve(
         listener,
         routes::router(app).into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
+    .with_graceful_shutdown(async move {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            () = ending.updates.end.notified() => {}
+        }
     })
     .await?;
     Ok(())

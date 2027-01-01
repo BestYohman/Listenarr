@@ -10,7 +10,8 @@ use crate::{
     App, Shared, dates,
     edit::{self, Change, SeriesChange},
     error::{Error, Result},
-    folders, history::{self, Event},
+    folders,
+    history::{self, Event},
     images, library, naming, notify, paths, profiles,
     search::automatic,
     settings::Settings,
@@ -78,11 +79,25 @@ impl From<&Book> for Metadata {
             region: book.region.clone(),
             title: Some(book.title.clone()),
             subtitle: book.subtitle.clone(),
-            authors: Some(book.authors.iter().map(|author| author.name.clone()).collect()),
-            author_asins: Some(book.authors.iter().filter_map(|author| author.asin.clone()).collect()),
+            authors: Some(
+                book.authors
+                    .iter()
+                    .map(|author| author.name.clone())
+                    .collect(),
+            ),
+            author_asins: Some(
+                book.authors
+                    .iter()
+                    .filter_map(|author| author.asin.clone())
+                    .collect(),
+            ),
             image_url: book.image.clone(),
             publish_year: released.as_deref().and_then(year),
-            published_date: released.as_deref().and_then(|date| date.get(..10)).filter(|date| date.matches('-').count() == 2).map(str::to_owned),
+            published_date: released
+                .as_deref()
+                .and_then(|date| date.get(..10))
+                .filter(|date| date.matches('-').count() == 2)
+                .map(str::to_owned),
             series_memberships: Some(
                 book.series
                     .iter()
@@ -97,7 +112,12 @@ impl From<&Book> for Metadata {
             ),
             description: book.description.clone(),
             genres: Some(book.genres.iter().map(|genre| genre.name.clone()).collect()),
-            narrators: Some(book.narrators.iter().map(|narrator| narrator.name.clone()).collect()),
+            narrators: Some(
+                book.narrators
+                    .iter()
+                    .map(|narrator| narrator.name.clone())
+                    .collect(),
+            ),
             isbn: Some(book.isbn.iter().cloned().collect()),
             publisher: book.publisher.clone(),
             language: book.language.clone(),
@@ -111,12 +131,27 @@ impl From<&Book> for Metadata {
 
 fn clean(words: Option<&Vec<String>>, one: Option<&String>) -> Vec<String> {
     let mut clean: Vec<String> = Vec::new();
-    for word in words.into_iter().flatten().map(|word| word.trim()).filter(|word| !word.is_empty()) {
-        if !clean.iter().any(|known| known.to_lowercase() == word.to_lowercase()) {
+    for word in words
+        .into_iter()
+        .flatten()
+        .map(|word| word.trim())
+        .filter(|word| !word.is_empty())
+    {
+        if !clean
+            .iter()
+            .any(|known| known.to_lowercase() == word.to_lowercase())
+        {
             clean.push(word.to_owned());
         }
     }
-    if clean.is_empty() { one.map(|one| one.trim().to_owned()).filter(|one| !one.is_empty()).into_iter().collect() } else { clean }
+    if clean.is_empty() {
+        one.map(|one| one.trim().to_owned())
+            .filter(|one| !one.is_empty())
+            .into_iter()
+            .collect()
+    } else {
+        clean
+    }
 }
 
 impl Metadata {
@@ -152,8 +187,12 @@ impl Metadata {
             title: text(&self.title),
             subtitle: text(&self.subtitle),
             edition: text(&self.edition),
-            series: main.map(|series| series.series_name.clone()).unwrap_or_default(),
-            series_number: main.and_then(|series| series.series_number.clone()).unwrap_or_default(),
+            series: main
+                .map(|series| series.series_name.clone())
+                .unwrap_or_default(),
+            series_number: main
+                .and_then(|series| series.series_number.clone())
+                .unwrap_or_default(),
             narrator: self.readers().join(", "),
             publisher: text(&self.publisher),
             language: text(&self.language),
@@ -233,9 +272,14 @@ pub enum Added {
 
 /// The book in the library with one of these numbers.
 pub async fn known(app: &App, asin: Option<&str>, isbns: &[String]) -> Result<Option<i64>> {
-    let numbers = asin.into_iter().map(|asin| ("Asin", asin)).chain(isbns.iter().map(|isbn| ("Isbn", isbn.as_str())));
+    let numbers = asin
+        .into_iter()
+        .map(|asin| ("Asin", asin))
+        .chain(isbns.iter().map(|isbn| ("Isbn", isbn.as_str())));
     for (kind, number) in numbers {
-        let Some(number) = library::normalize(kind, number) else { continue };
+        let Some(number) = library::normalize(kind, number) else {
+            continue;
+        };
         let found: Option<i64> = sqlx::query_scalar(
             "SELECT Id FROM Audiobooks AS a WHERE (?1 = 'Asin' AND upper(trim(Asin)) = ?2)
                 OR (?1 = 'Isbn' AND replace(coalesce(Isbn, ''), '-', '') LIKE '%\"' || ?2 || '\"%')
@@ -254,36 +298,71 @@ pub async fn known(app: &App, asin: Option<&str>, isbns: &[String]) -> Result<Op
 }
 
 /// The folder that a book will get.
-pub async fn destination(app: &App, metadata: &Metadata, path: Option<&str>, root: Option<&str>) -> Result<PathBuf> {
-    let filled = |text: Option<&str>| text.map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
+pub async fn destination(
+    app: &App,
+    metadata: &Metadata,
+    path: Option<&str>,
+    root: Option<&str>,
+) -> Result<PathBuf> {
+    let filled = |text: Option<&str>| {
+        text.map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+    };
     let roots = folders::all(&app.db).await?;
     if roots.is_empty() {
-        return Err(Error::bad("There is no library folder yet. Add one in Settings, Root Folders."));
+        return Err(Error::bad(
+            "There is no library folder yet. Add one in Settings, Root Folders.",
+        ));
     }
     let root = match filled(root) {
         Some(typed) => {
             let typed = paths::typed_folder(&typed).map_err(Error::bad)?;
-            Some(roots.iter().find(|root| paths::is_same(root.folder(), &typed)).ok_or_else(|| Error::bad("DestinationRoot must be one of your library folders."))?)
+            Some(
+                roots
+                    .iter()
+                    .find(|root| paths::is_same(root.folder(), &typed))
+                    .ok_or_else(|| {
+                        Error::bad("DestinationRoot must be one of your library folders.")
+                    })?,
+            )
         }
         None => None,
     };
     if let Some(typed) = filled(path) {
         let folder = paths::typed_folder(&typed).map_err(Error::bad)?;
         let owner = root.or_else(|| folders::of(&roots, &folder));
-        if owner.is_none_or(|owner| !paths::is_in(&folder, owner.folder()) || paths::is_same(&folder, owner.folder())) {
-            return Err(Error::bad("The folder must be inside one of your library folders."));
+        if owner.is_none_or(|owner| {
+            !paths::is_in(&folder, owner.folder()) || paths::is_same(&folder, owner.folder())
+        }) {
+            return Err(Error::bad(
+                "The folder must be inside one of your library folders.",
+            ));
         }
         return Ok(folder);
     }
     let settings = Settings::load(&app.db).await?;
-    let root = root.or_else(|| roots.iter().find(|root| root.is_default)).unwrap_or(&roots[0]);
-    Ok(root.folder().join(naming::folder(&settings, &metadata.names())))
+    let root = root
+        .or_else(|| roots.iter().find(|root| root.is_default))
+        .unwrap_or(&roots[0]);
+    Ok(root
+        .folder()
+        .join(naming::folder(&settings, &metadata.names())))
 }
 
 pub async fn add(app: &Shared, request: &Request) -> Result<Added> {
     let metadata = &request.metadata;
-    let title = metadata.title.as_deref().map(str::trim).filter(|title| !title.is_empty()).ok_or_else(|| Error::bad("The book needs a title."))?;
-    if metadata.asin.as_deref().is_some_and(|asin| !asin.trim().is_empty() && library::normalize("Asin", asin).is_none()) {
+    let title = metadata
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .ok_or_else(|| Error::bad("The book needs a title."))?;
+    if metadata
+        .asin
+        .as_deref()
+        .is_some_and(|asin| !asin.trim().is_empty() && library::normalize("Asin", asin).is_none())
+    {
         return Err(Error::bad("An ASIN has 10 letters or digits."));
     }
     let isbns = clean(metadata.isbn.as_ref(), None);
@@ -292,13 +371,24 @@ pub async fn add(app: &Shared, request: &Request) -> Result<Added> {
     }
     let profile = match request.quality_profile_id {
         Some(id) => edit::profile(app, id).await?,
-        None => profiles::default_id(&app.db).await?.ok_or_else(|| Error::bad("There is no quality profile. Make one in Settings, Quality Profiles."))?,
+        None => profiles::default_id(&app.db).await?.ok_or_else(|| {
+            Error::bad("There is no quality profile. Make one in Settings, Quality Profiles.")
+        })?,
     };
-    let folder = destination(app, metadata, request.destination_path.as_deref(), request.destination_root.as_deref()).await?;
-    if !request.files_stay_in_place {
-        if let Some(other) = edit::taken_by(app, 0, &folder).await? {
-            return Err(Error::conflict(format!("\"{other}\" has the folder {} already.", folder.display())));
-        }
+    let folder = destination(
+        app,
+        metadata,
+        request.destination_path.as_deref(),
+        request.destination_root.as_deref(),
+    )
+    .await?;
+    if !request.files_stay_in_place
+        && let Some(other) = edit::taken_by(app, 0, &folder).await?
+    {
+        return Err(Error::conflict(format!(
+            "\"{other}\" has the folder {} already.",
+            folder.display()
+        )));
     }
     // Two requests at once must not both add it.
     let _turn = app.files_turn.lock().await;
@@ -322,15 +412,36 @@ pub async fn add(app: &Shared, request: &Request) -> Result<Added> {
     .execute(&mut *db)
     .await?
     .last_insert_rowid();
-    edit::write_change(&mut db, id, &metadata.change(), metadata.region.as_deref().unwrap_or("us")).await?;
-    let message = request.message.clone().unwrap_or_else(|| format!("Audiobook '{title}' added to library from Add New page"));
-    let event = Event { book: Some(id), book_title: Some(title.to_owned()), event: "Added", message: Some(message), source: request.source, ..Event::default() };
+    edit::write_change(
+        &mut db,
+        id,
+        &metadata.change(),
+        metadata.region.as_deref().unwrap_or("us"),
+    )
+    .await?;
+    let message = request
+        .message
+        .clone()
+        .unwrap_or_else(|| format!("Audiobook '{title}' added to library from Add New page"));
+    let event = Event {
+        book: Some(id),
+        book_title: Some(title.to_owned()),
+        event: "Added",
+        message: Some(message),
+        source: request.source,
+        ..Event::default()
+    };
     history::add(&mut db, &event).await?;
     db.commit().await?;
     drop(_turn);
     app.changed();
     tracing::info!("Added \"{title}\"");
-    let (app, image, asin, title) = (app.clone(), metadata.image_url.clone(), metadata.asin.clone(), title.to_owned());
+    let (app, image, asin, title) = (
+        app.clone(),
+        metadata.image_url.clone(),
+        metadata.asin.clone(),
+        title.to_owned(),
+    );
     let is_searched = request.auto_search;
     let more = async move {
         if let Some(image) = image {
@@ -360,10 +471,18 @@ async fn set_cover(app: &Shared, id: i64, key: &str, address: &str) {
     if !address.starts_with("http") {
         return;
     }
-    let key = if library::normalize("Asin", key).is_some() { key.trim().to_uppercase() } else { format!("img-{}", &format!("{:x}", Sha1::digest(key))[..16]) };
+    let key = if library::normalize("Asin", key).is_some() {
+        key.trim().to_uppercase()
+    } else {
+        format!("img-{}", &format!("{:x}", Sha1::digest(key))[..16])
+    };
     match images::keep(app, "library", &key, address).await {
         Ok(place) => {
-            let result = sqlx::query("UPDATE Audiobooks SET ImageUrl = ? WHERE Id = ?").bind(place).bind(id).execute(&app.db).await;
+            let result = sqlx::query("UPDATE Audiobooks SET ImageUrl = ? WHERE Id = ?")
+                .bind(place)
+                .bind(id)
+                .execute(&app.db)
+                .await;
             if let Err(error) = result {
                 tracing::warn!("A cover was not written down: {error}");
             }
@@ -375,13 +494,21 @@ async fn set_cover(app: &Shared, id: i64, key: &str, address: &str) {
 
 /// Asks the shops again about a book of the library, and takes over what they say.
 pub async fn refresh(app: &Shared, id: i64) -> Result<(Book, &'static str)> {
-    let book = library::details(&app.db, id).await?.ok_or_else(|| Error::not_found("Audiobook not found"))?;
-    let asins = book.identifiers.iter().filter(|number| number.kind == "Asin");
+    let book = library::details(&app.db, id)
+        .await?
+        .ok_or_else(|| Error::not_found("Audiobook not found"))?;
+    let asins = book
+        .identifiers
+        .iter()
+        .filter(|number| number.kind == "Asin");
     let mut problem = None;
     let mut found = None;
     let mut tries = 0;
     'all: for number in asins {
-        let regions: Vec<&str> = number.region.as_deref().map_or_else(|| vec!["us", "uk"], |region| vec![region]);
+        let regions: Vec<&str> = number
+            .region
+            .as_deref()
+            .map_or_else(|| vec!["us", "uk"], |region| vec![region]);
         for region in regions {
             tries += 1;
             match by_asin(app, &number.normalized, region).await {
@@ -405,9 +532,16 @@ pub async fn refresh(app: &Shared, id: i64) -> Result<(Book, &'static str)> {
     let metadata = Metadata::from(&fresh);
     let mut change = metadata.change();
     // Which of its series counts first stays as it is.
-    if let (Some(series), Some(main)) = (&mut change.series_memberships, book.series.iter().find(|series| series.is_primary)) {
+    if let (Some(series), Some(main)) = (
+        &mut change.series_memberships,
+        book.series.iter().find(|series| series.is_primary),
+    ) {
         let is_main = |item: &SeriesChange| {
-            (main.asin.is_some() && item.series_asin == main.asin) || main.name.as_deref().is_some_and(|name| name.eq_ignore_ascii_case(&item.series_name))
+            (main.asin.is_some() && item.series_asin == main.asin)
+                || main
+                    .name
+                    .as_deref()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(&item.series_name))
         };
         if series.iter().any(is_main) {
             for item in series.iter_mut() {
@@ -416,12 +550,18 @@ pub async fn refresh(app: &Shared, id: i64) -> Result<(Book, &'static str)> {
         }
     }
     let mut db = app.db.begin().await?;
-    edit::write_change(&mut db, id, &change, metadata.region.as_deref().unwrap_or("us")).await?;
+    edit::write_change(
+        &mut db,
+        id,
+        &change,
+        metadata.region.as_deref().unwrap_or("us"),
+    )
+    .await?;
     db.commit().await?;
-    if let Some(image) = &fresh.image {
-        if !images::is_there(app, &book.text("ImageUrl").unwrap_or_default()).await {
-            set_cover(app, id, &fresh.asin, image).await;
-        }
+    if let Some(image) = &fresh.image
+        && !images::is_there(app, &book.text("ImageUrl").unwrap_or_default()).await
+    {
+        set_cover(app, id, &fresh.asin, image).await;
     }
     app.changed();
     Ok((fresh, source))
@@ -433,7 +573,12 @@ mod tests {
 
     #[test]
     fn finds_the_year() {
-        for (text, expected) in [("2020-05-04", Some("2020")), ("04.05.2020", Some("2020")), ("20-5", None), ("", None)] {
+        for (text, expected) in [
+            ("2020-05-04", Some("2020")),
+            ("04.05.2020", Some("2020")),
+            ("20-5", None),
+            ("", None),
+        ] {
             assert_eq!(year(text).as_deref(), expected, "{text}");
         }
     }

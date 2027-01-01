@@ -195,7 +195,30 @@ async fn every_page_opens() {
         ("/wanted", "<h1>Missing</h1>"),
         ("/wanted/cutoff", "<h1>Cutoff Unmet</h1>"),
         ("/system", "Memory"),
-        ("/system/about", "Rust version"),
+        ("/system/about", "What's new"),
+        ("/system/updates", "Installed"),
+        ("/logs", "<h1>Log"),
+        ("/calendar?month=2027-01", "January 2027"),
+        ("/activity", "<h1>Queue</h1>"),
+        ("/add-new", "<h1>Add New</h1>"),
+        ("/add-new/list", "<h1>"),
+        ("/library-import", "<h1>Library Import</h1>"),
+        ("/audiobooks?look=table", "<th>Narrator</th>"),
+        ("/audiobooks?look=overview", "read by"),
+        ("/audiobooks?choose=true", "Organize"),
+        ("/audiobooks/1/edit", "<form"),
+        ("/audiobooks/1/organize", "<h1>Organize</h1>"),
+        ("/audiobooks/1/remove", "<form"),
+        ("/audiobooks/1/import", "Import files"),
+        ("/history?sort=book&up=true", "aria-sort=\"ascending\""),
+        ("/settings/folders", "<h1>"),
+        ("/settings/indexers", "<h1>Indexers</h1>"),
+        ("/settings/abook", "<h1>"),
+        ("/settings/clients", "<h1>"),
+        ("/settings/profiles", "<h1>"),
+        ("/settings/notifications", "<h1>"),
+        ("/settings/discord", "Right now"),
+        ("/settings/general", "<h1>"),
     ] {
         let (status, body) = open(&router, address).await;
         assert_eq!(status, StatusCode::OK, "{address}");
@@ -230,8 +253,13 @@ async fn press(router: &Router, address: &str, body: &str) -> (String, String) {
         return (address.to_owned(), page);
     }
     let to = headers[header::LOCATION].to_str().unwrap().to_owned();
-    let cookie = headers.get(header::SET_COOKIE).map_or("", |cookie| cookie.to_str().unwrap().split(';').next().unwrap());
-    let next = request("GET", &to).header(header::COOKIE, cookie).body(Body::empty()).unwrap();
+    let cookie = headers.get(header::SET_COOKIE).map_or("", |cookie| {
+        cookie.to_str().unwrap().split(';').next().unwrap()
+    });
+    let next = request("GET", &to)
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
     (to, send(router, next).await.2)
 }
 
@@ -242,19 +270,41 @@ async fn changes_settings_on_the_pages() {
     std::fs::create_dir_all(library.join("inside")).unwrap();
     let router = home.router(json!({})).await;
     for address in [
-        "/settings/folders/0", "/settings/folders/1", "/settings/indexers", "/settings/indexers/0?kind=MyAnonamouse",
-        "/settings/clients", "/settings/clients/new?kind=qbittorrent", "/settings/profiles", "/settings/profiles/0",
-        "/settings/profiles/1", "/settings/notifications", "/settings/notifications/new", "/settings/discord",
-        "/settings/general", "/audiobooks/1/edit", "/audiobooks/1/remove", "/audiobooks?choose=true",
+        "/settings/folders/0",
+        "/settings/folders/1",
+        "/settings/indexers",
+        "/settings/indexers/0?kind=MyAnonamouse",
+        "/settings/clients",
+        "/settings/clients/new?kind=qbittorrent",
+        "/settings/profiles",
+        "/settings/profiles/0",
+        "/settings/profiles/1",
+        "/settings/notifications",
+        "/settings/notifications/new",
+        "/settings/discord",
+        "/settings/general",
+        "/audiobooks/1/edit",
+        "/audiobooks/1/remove",
+        "/audiobooks?choose=true",
     ] {
         assert_eq!(open(&router, address).await.0, StatusCode::OK, "{address}");
     }
 
     let typed = urlencoding::encode(library.to_str().unwrap()).into_owned();
-    let (to, page) = press(&router, "/settings/folders/0", &format!("name=New&path={typed}&default=on&do=save")).await;
+    let (to, page) = press(
+        &router,
+        "/settings/folders/0",
+        &format!("name=New&path={typed}&default=on&do=save"),
+    )
+    .await;
     assert_eq!(to, "/settings/folders");
     assert!(page.contains("The folder is added."));
-    let (_, page) = press(&router, "/settings/folders/0", &format!("name=Twice&path={typed}%2Finside&do=save")).await;
+    let (_, page) = press(
+        &router,
+        "/settings/folders/0",
+        &format!("name=Twice&path={typed}%2Finside&do=save"),
+    )
+    .await;
     assert!(page.contains("overlaps"), "{page}");
     let (_, page) = press(&router, "/settings/folders/1", "do=delete").await;
     assert!(page.contains("Move or remove them first"));
@@ -267,43 +317,92 @@ async fn changes_settings_on_the_pages() {
     .await;
     assert!(page.contains("Mine is saved."), "{page}");
     let (_, body) = open(&router, "/api/v1/indexers").await;
-    assert!(body.contains("\"url\":\"https://indexer.example\"") && !body.contains("a-secret"), "{body}");
+    assert!(
+        body.contains("\"url\":\"https://indexer.example\"") && !body.contains("a-secret"),
+        "{body}"
+    );
     let (_, page) = open(&router, "/settings/indexers/1").await;
     assert!(page.contains("Leave empty to keep it") && !page.contains("a-secret"));
     press(&router, "/settings/indexers/1", "implementation=Newznab&name=Renamed&url=https%3A%2F%2Findexer.example&key=&categories=3030&priority=3&do=save").await;
-    let database = sqlx::SqlitePool::connect(home.0.join("config/database/listenarr.db").to_str().unwrap()).await.unwrap();
+    let database = sqlx::SqlitePool::connect(
+        home.0
+            .join("config/database/listenarr.db")
+            .to_str()
+            .unwrap(),
+    )
+    .await
+    .unwrap();
     let (name, key, on): (String, String, bool) =
-        sqlx::query_as("SELECT Name, ApiKey, IsEnabled FROM Indexers").fetch_one(&database).await.unwrap();
-    assert_eq!((name.as_str(), key.as_str(), on), ("Renamed", "a-secret", false));
+        sqlx::query_as("SELECT Name, ApiKey, IsEnabled FROM Indexers")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(
+        (name.as_str(), key.as_str(), on),
+        ("Renamed", "a-secret", false)
+    );
 
     let (_, page) = press(&router, "/settings/clients/new", "kind=sabnzbd&name=Sab&host=localhost&port=8080&apiKey=k&category=books&afterwards=remove&enabled=on&do=save").await;
     assert!(page.contains("Sab is saved."), "{page}");
     let (_, body) = open(&router, "/api/v1/download-clients").await;
     assert!(body.contains("\"apiKey\":\"REDACTED\""), "{body}");
 
-    let (_, page) = press(&router, "/settings/general", "part=names&folder=%7BWriter%7D&file=%7BTitle%7D&files=%7BTitle%7D").await;
+    let (_, page) = press(
+        &router,
+        "/settings/general",
+        "part=names&folder=%7BWriter%7D&file=%7BTitle%7D&files=%7BTitle%7D",
+    )
+    .await;
     assert!(page.contains("is not known"));
-    let (_, page) = press(&router, "/settings/general", "part=names&folder=%7BAuthor%7D%2F%7BTitle%7D&file=%7BTitle%7D&files=%7BTitle%7D").await;
+    let (_, page) = press(
+        &router,
+        "/settings/general",
+        "part=names&folder=%7BAuthor%7D%2F%7BTitle%7D&file=%7BTitle%7D&files=%7BTitle%7D",
+    )
+    .await;
     assert!(page.contains("Saved."));
-    let (_, page) = press(&router, "/settings/general", &format!("part=importing&action=copy&kinds=mp3%2C+m4b&bins={typed}")).await;
+    let (_, page) = press(
+        &router,
+        "/settings/general",
+        &format!("part=importing&action=copy&kinds=mp3%2C+m4b&bins={typed}"),
+    )
+    .await;
     assert!(page.contains("overlaps a library folder"));
 
     let (_, page) = press(&router, "/settings/profiles/0", "name=Mine&step=MP3+64kbps&step=FLAC&allowed=MP3+64kbps&cutoff=MP3+64kbps&upgrades=on&do=save").await;
     assert!(page.contains("Mine is saved."), "{page}");
-    let first: String = sqlx::query_scalar("SELECT json_extract(Qualities, '$[0].Quality') FROM QualityProfiles WHERE Name = 'Mine'")
-        .fetch_one(&database)
-        .await
-        .unwrap();
+    let first: String = sqlx::query_scalar(
+        "SELECT json_extract(Qualities, '$[0].Quality') FROM QualityProfiles WHERE Name = 'Mine'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
     assert_eq!(first, "MP3 64kbps");
     let (_, page) = press(&router, "/settings/profiles/1", "do=delete").await;
     assert!(page.contains("profile for new books"));
 
     // The sign-in can only be switched on when somebody can sign in.
-    sqlx::query("DELETE FROM Users").execute(&database).await.unwrap();
-    let (_, page) = press(&router, "/settings/general", "part=access&sign_in=on&network=on").await;
+    sqlx::query("DELETE FROM Users")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, page) = press(
+        &router,
+        "/settings/general",
+        "part=access&sign_in=on&network=on",
+    )
+    .await;
     assert!(page.contains("Choose a username and a password first."));
-    press(&router, "/settings/general", "part=access&sign_in=on&network=on&username=me&password=long+enough").await;
-    assert_eq!(open(&router, "/api/v1/library").await.0, StatusCode::UNAUTHORIZED);
+    press(
+        &router,
+        "/settings/general",
+        "part=access&sign_in=on&network=on&username=me&password=long+enough",
+    )
+    .await;
+    assert_eq!(
+        open(&router, "/api/v1/library").await.0,
+        StatusCode::UNAUTHORIZED
+    );
     let (status, ..) = send(&router, form("/login", "username=me&password=long+enough")).await;
     assert!(status.is_redirection());
 }
@@ -316,7 +415,14 @@ async fn changes_and_removes_books() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::create_dir_all(books.join("Other")).unwrap();
     let router = home.router(json!({})).await;
-    let database = sqlx::SqlitePool::connect(home.0.join("config/database/listenarr.db").to_str().unwrap()).await.unwrap();
+    let database = sqlx::SqlitePool::connect(
+        home.0
+            .join("config/database/listenarr.db")
+            .to_str()
+            .unwrap(),
+    )
+    .await
+    .unwrap();
 
     let (_, page) = press(
         &router,
@@ -324,7 +430,10 @@ async fn changes_and_removes_books() {
         "title=New+Title&authors=Ada+Lowell%0ABen+Cho&narrators=&series=Harbor+Lane+%231.5%0ATides&published=2020-01-02&asin=b0test0099&region=uk&monitored=on&profile=2&do=save",
     )
     .await;
-    assert!(page.contains("Saved.") && page.contains("New Title"), "{page}");
+    assert!(
+        page.contains("Saved.") && page.contains("New Title"),
+        "{page}"
+    );
     let (_, body) = open(&router, "/api/v1/library/1").await;
     let book: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(book["authors"], json!(["Ada Lowell", "Ben Cho"]));
@@ -332,19 +441,38 @@ async fn changes_and_removes_books() {
     assert_eq!(book["seriesMemberships"][1]["seriesName"], "Tides");
     assert_eq!(book["asin"], "B0TEST0099");
     assert_eq!(book["identifiers"][0]["region"], "uk");
-    assert_eq!((&book["publishYear"], &book["qualityProfileId"]), (&json!("2020"), &json!(2)));
+    assert_eq!(
+        (&book["publishYear"], &book["qualityProfileId"]),
+        (&json!("2020"), &json!(2))
+    );
     assert_eq!(book["description"], "<p>The first <b>harbor</b> book.</p>");
 
     press(&router, "/audiobooks/1", "do=monitor").await;
     let (_, body) = open(&router, "/api/v1/library/1").await;
     assert!(body.contains("\"monitored\":false"));
-    let (_, page) = press(&router, "/audiobooks", "id=2&id=3&monitored=no&profile=4&do=change&back=%2Faudiobooks").await;
+    let (_, page) = press(
+        &router,
+        "/audiobooks",
+        "id=2&id=3&monitored=no&profile=4&do=change&back=%2Faudiobooks",
+    )
+    .await;
     assert!(page.contains("2 books changed."));
 
     // A folder that was moved by hand: the paths follow, and then the files are removed with the book.
-    press(&router, "/settings/folders/1", &format!("name=Books&path={}&do=save", urlencoding::encode(books.to_str().unwrap()))).await;
+    press(
+        &router,
+        "/settings/folders/1",
+        &format!(
+            "name=Books&path={}&do=save",
+            urlencoding::encode(books.to_str().unwrap())
+        ),
+    )
+    .await;
     let paths: Vec<String> =
-        sqlx::query_scalar("SELECT Path FROM AudiobookFiles WHERE AudiobookId = 1").fetch_all(&database).await.unwrap();
+        sqlx::query_scalar("SELECT Path FROM AudiobookFiles WHERE AudiobookId = 1")
+            .fetch_all(&database)
+            .await
+            .unwrap();
     assert_eq!(paths.len(), 2);
     for path in &paths {
         assert!(path.starts_with(folder.to_str().unwrap()), "{path}");
@@ -353,15 +481,31 @@ async fn changes_and_removes_books() {
     std::fs::write(folder.join("cover.jpg"), "picture").unwrap();
     let (_, page) = press(&router, "/audiobooks/1/remove", "files=on").await;
     assert!(page.contains("with 2 files"), "{page}");
-    assert!(folder.join("cover.jpg").exists(), "Only the files of the book are removed");
-    assert_eq!(open(&router, "/api/v1/library/1").await.0, StatusCode::NOT_FOUND);
-    let event: String = sqlx::query_scalar("SELECT EventType FROM History ORDER BY Id DESC LIMIT 1").fetch_one(&database).await.unwrap();
+    assert!(
+        folder.join("cover.jpg").exists(),
+        "Only the files of the book are removed"
+    );
+    assert_eq!(
+        open(&router, "/api/v1/library/1").await.0,
+        StatusCode::NOT_FOUND
+    );
+    let event: String =
+        sqlx::query_scalar("SELECT EventType FROM History ORDER BY Id DESC LIMIT 1")
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(event, "Deleted");
 
     // A book whose files are somewhere else is left alone.
-    sqlx::query("UPDATE Audiobooks SET BasePath = '/elsewhere/book' WHERE Id = 2").execute(&database).await.unwrap();
+    sqlx::query("UPDATE Audiobooks SET BasePath = '/elsewhere/book' WHERE Id = 2")
+        .execute(&database)
+        .await
+        .unwrap();
     let (_, page) = press(&router, "/audiobooks/2/remove", "files=on&folder=on").await;
-    assert!(page.contains("is not in one of your library folders"), "{page}");
+    assert!(
+        page.contains("is not in one of your library folders"),
+        "{page}"
+    );
     assert_eq!(open(&router, "/api/v1/library/2").await.0, StatusCode::OK);
 }
 
@@ -469,14 +613,22 @@ async fn signs_in_and_out() {
 fn reads_secrets_of_the_c_sharp_version() {
     use crate::secrets::{Purpose, Secrets};
     let secrets = Secrets::new(Path::new(RECORDED).join("secret").join("keys"));
-    let hidden = std::fs::read_to_string(Path::new(RECORDED).join("secret").join("hidden.txt")).unwrap();
-    assert_eq!(secrets.show(&hidden, Purpose::Kept).unwrap(), "a made-up key");
+    let hidden =
+        std::fs::read_to_string(Path::new(RECORDED).join("secret").join("hidden.txt")).unwrap();
+    assert_eq!(
+        secrets.show(&hidden, Purpose::Kept).unwrap(),
+        "a made-up key"
+    );
     let own = secrets.hide("another", Purpose::Kept).unwrap();
     assert_eq!(secrets.show(&own, Purpose::Kept).unwrap(), "another");
     let mut broken = own.into_bytes();
     let last = broken.len() - 5;
     broken[last] = if broken[last] == b'A' { b'B' } else { b'A' };
-    assert!(secrets.show(&String::from_utf8(broken).unwrap(), Purpose::Kept).is_err());
+    assert!(
+        secrets
+            .show(&String::from_utf8(broken).unwrap(), Purpose::Kept)
+            .is_err()
+    );
 }
 
 #[tokio::test]

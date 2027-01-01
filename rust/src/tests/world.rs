@@ -68,7 +68,11 @@ impl World {
     }
 
     pub fn asked(&self, part: &str) -> usize {
-        self.things().asked.iter().filter(|address| address.contains(part)).count()
+        self.things()
+            .asked
+            .iter()
+            .filter(|address| address.contains(part))
+            .count()
     }
 
     pub fn port(&self) -> u16 {
@@ -102,9 +106,24 @@ fn product(asin: &str, title: &str, author: &str, series: Option<(&str, &str)>) 
 /// Everything that the pretend Audible has.
 pub fn shop() -> Vec<Value> {
     vec![
-        product("B0LAMP0001", "The Lamp Keeper", "Jo Inkwell", Some(("Lamps of Orrin", "1"))),
-        product("B0LAMP0002", "The Lamp Thief", "Jo Inkwell", Some(("Lamps of Orrin", "2"))),
-        product("B0LAMP0003", "The Lamp Maker", "Jo Inkwell", Some(("Lamps of Orrin", "3"))),
+        product(
+            "B0LAMP0001",
+            "The Lamp Keeper",
+            "Jo Inkwell",
+            Some(("Lamps of Orrin", "1")),
+        ),
+        product(
+            "B0LAMP0002",
+            "The Lamp Thief",
+            "Jo Inkwell",
+            Some(("Lamps of Orrin", "2")),
+        ),
+        product(
+            "B0LAMP0003",
+            "The Lamp Maker",
+            "Jo Inkwell",
+            Some(("Lamps of Orrin", "3")),
+        ),
         product("B0OTHER001", "A Quiet Harbour", "Mara Tide", None),
     ]
 }
@@ -115,8 +134,14 @@ async fn products(Query(fields): Fields) -> Json<Value> {
         .into_iter()
         .filter(|product| {
             let text = product.to_string().to_lowercase();
-            get("asins").is_none_or(|asins| asins.split(',').any(|asin| product["asin"].as_str().unwrap().eq_ignore_ascii_case(asin)))
-                && ["keywords", "title", "author"].iter().filter_map(|name| get(name)).all(|words| words.split_whitespace().all(|word| text.contains(word)))
+            get("asins").is_none_or(|asins| {
+                asins
+                    .split(',')
+                    .any(|asin| product["asin"].as_str().unwrap().eq_ignore_ascii_case(asin))
+            }) && ["keywords", "title", "author"]
+                .iter()
+                .filter_map(|name| get(name))
+                .all(|words| words.split_whitespace().all(|word| text.contains(word)))
         })
         .collect();
     Json(json!({ "products": found, "total_results": found.len() }))
@@ -127,7 +152,10 @@ async fn one_product(Address(asin): Address<String>) -> Response {
         let parts: Vec<Value> = (1..=3).map(|place| json!({ "asin": format!("B0LAMP000{place}"), "sequence": place.to_string() })).collect();
         return Json(json!({ "product": { "asin": asin, "title": "Lamps of Orrin", "relationships": parts } })).into_response();
     }
-    match shop().into_iter().find(|product| product["asin"] == asin.as_str()) {
+    match shop()
+        .into_iter()
+        .find(|product| product["asin"] == asin.as_str())
+    {
         Some(product) => Json(json!({ "product": product })).into_response(),
         // The shop answers like this for numbers that it does not sell.
         None => Json(json!({ "product": { "asin": asin } })).into_response(),
@@ -146,25 +174,40 @@ fn feed(offers: &[Offer], base: &str, kind: &str) -> String {
             )
         })
         .collect();
-    format!(r#"<?xml version="1.0"?><rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>{items}</channel></rss>"#)
+    format!(
+        r#"<?xml version="1.0"?><rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>{items}</channel></rss>"#
+    )
 }
 
 fn matching(offers: &[Offer], words: &str) -> Vec<Offer> {
     offers
         .iter()
-        .filter(|offer| words.to_lowercase().split_whitespace().all(|word| offer.title.to_lowercase().replace('.', " ").contains(word)))
+        .filter(|offer| {
+            words
+                .to_lowercase()
+                .split_whitespace()
+                .all(|word| offer.title.to_lowercase().replace('.', " ").contains(word))
+        })
         .cloned()
         .collect()
 }
 
 async fn usenet(State(world): State<World>, Query(fields): Fields) -> String {
     let all = world.things().usenet.clone();
-    feed(&matching(&all, fields.get("q").map_or("", String::as_str)), &world.base, "usenet")
+    feed(
+        &matching(&all, fields.get("q").map_or("", String::as_str)),
+        &world.base,
+        "usenet",
+    )
 }
 
 async fn torrents(State(world): State<World>, Query(fields): Fields) -> String {
     let all = world.things().torrents.clone();
-    feed(&matching(&all, fields.get("q").map_or("", String::as_str)), &world.base, "torrents")
+    feed(
+        &matching(&all, fields.get("q").map_or("", String::as_str)),
+        &world.base,
+        "torrents",
+    )
 }
 
 async fn sab(State(world): State<World>, Query(fields): Fields, body: Bytes) -> Json<Value> {
@@ -174,16 +217,27 @@ async fn sab(State(world): State<World>, Query(fields): Fields, body: Bytes) -> 
     }
     let mut things = world.things();
     if get("name") == "delete" {
-        let gone = |job: &Job| job.id == get("value") && (get("mode") == "queue") == (job.state == "Downloading");
+        let gone = |job: &Job| {
+            job.id == get("value") && (get("mode") == "queue") == (job.state == "Downloading")
+        };
         if get("del_files") == "1" {
-            for job in things.sab.iter().filter(|job| gone(job) && !job.content.is_empty()) {
+            for job in things
+                .sab
+                .iter()
+                .filter(|job| gone(job) && !job.content.is_empty())
+            {
                 let _ = std::fs::remove_dir_all(&job.content);
             }
         }
         things.sab.retain(|job| !gone(job));
         return Json(json!({ "status": true }));
     }
-    let slots = |is_queue: bool| things.sab.iter().filter(move |job| (job.state == "Downloading") == is_queue);
+    let slots = |is_queue: bool| {
+        things
+            .sab
+            .iter()
+            .filter(move |job| (job.state == "Downloading") == is_queue)
+    };
     Json(match get("mode").as_str() {
         "version" => json!({ "version": "4.5.0" }),
         "addfile" => {
@@ -217,7 +271,11 @@ async fn sab(State(world): State<World>, Query(fields): Fields, body: Bytes) -> 
 async fn qbit_list(State(world): State<World>, Query(fields): Fields) -> Json<Value> {
     let wanted = fields.get("hashes").cloned();
     let things = world.things();
-    let all = things.qbit.iter().filter(|job| wanted.as_ref().is_none_or(|hashes| hashes.split('|').any(|hash| hash == job.id)));
+    let all = things.qbit.iter().filter(|job| {
+        wanted
+            .as_ref()
+            .is_none_or(|hashes| hashes.split('|').any(|hash| hash == job.id))
+    });
     Json(Value::Array(
         all.map(|job| {
             json!({ "hash": job.id, "name": job.title, "state": job.state, "progress": if job.state.ends_with("UP") || job.state == "uploading" { 1.0 } else { 0.4 },
@@ -230,7 +288,10 @@ async fn qbit_list(State(world): State<World>, Query(fields): Fields) -> Json<Va
 
 async fn qbit_files(State(world): State<World>, Query(fields): Fields) -> Json<Value> {
     let things = world.things();
-    let job = things.qbit.iter().find(|job| Some(&job.id) == fields.get("hash"));
+    let job = things
+        .qbit
+        .iter()
+        .find(|job| Some(&job.id) == fields.get("hash"));
     let files = job.map(|job| {
         let content = PathBuf::from(&job.content);
         let folder = content.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -240,7 +301,10 @@ async fn qbit_files(State(world): State<World>, Query(fields): Fields) -> Json<V
 }
 
 async fn qbit_add(State(world): State<World>, body: Bytes) -> &'static str {
-    let start = body.windows(11).position(|part| part == b"d8:announce").unwrap();
+    let start = body
+        .windows(11)
+        .position(|part| part == b"d8:announce")
+        .unwrap();
     let hash = crate::downloads::torrent::hash(&body[start..]).unwrap();
     world.things().qbit.push(Job {
         id: hash,
@@ -255,9 +319,14 @@ async fn qbit_add(State(world): State<World>, body: Bytes) -> &'static str {
 }
 
 async fn qbit_delete(State(world): State<World>, body: String) -> &'static str {
-    let fields: BTreeMap<String, String> = url::form_urlencoded::parse(body.as_bytes()).into_owned().collect();
+    let fields: BTreeMap<String, String> = url::form_urlencoded::parse(body.as_bytes())
+        .into_owned()
+        .collect();
     let mut things = world.things();
-    if fields.get("deleteFiles").is_some_and(|files| files == "true") {
+    if fields
+        .get("deleteFiles")
+        .is_some_and(|files| files == "true")
+    {
         for job in things.qbit.iter().filter(|job| job.id == fields["hashes"]) {
             let _ = std::fs::remove_dir_all(&job.content);
         }
@@ -267,35 +336,74 @@ async fn qbit_delete(State(world): State<World>, body: String) -> &'static str {
 }
 
 async fn abook(State(world): State<World>, request: Request) -> Response {
-    let path = request.uri().path().trim_start_matches("/abook/api/abook/v1").to_owned();
-    if request.headers().get(header::AUTHORIZATION).is_none_or(|key| key != "Bearer abookkey") {
-        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": { "code": "bad_key" } }))).into_response();
+    let path = request
+        .uri()
+        .path()
+        .trim_start_matches("/abook/api/abook/v1")
+        .to_owned();
+    if request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .is_none_or(|key| key != "Bearer abookkey")
+    {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": { "code": "bad_key" } })),
+        )
+            .into_response();
     }
     let things = world.things();
     if let Some((status, answer)) = &things.abook_trouble {
         return (StatusCode::from_u16(*status).unwrap(), Json(answer.clone())).into_response();
     }
-    let one = |id: &str| things.abook.iter().find(|entry| entry["id"].to_string() == id).cloned().unwrap_or_default();
+    let one = |id: &str| {
+        things
+            .abook
+            .iter()
+            .find(|entry| entry["id"].as_i64() == id.parse().ok())
+            .cloned()
+            .unwrap_or_default()
+    };
     match path.trim_start_matches('/').split('/').collect::<Vec<_>>()[..] {
-        ["capabilities"] => Json(json!({ "scopes": ["books:read", "releases:unlock"] })).into_response(),
+        ["capabilities"] => {
+            Json(json!({ "scopes": ["books:read", "releases:unlock"] })).into_response()
+        }
         ["books"] => Json(json!({ "items": things.abook })).into_response(),
         ["books", id] => Json(one(id)).into_response(),
-        ["books", id, "unlock"] => Json(json!({ "searchString": one(id)["words"], "password": "open sesame" })).into_response(),
+        ["books", id, "unlock"] => {
+            Json(json!({ "searchString": one(id)["words"], "password": "open sesame" }))
+                .into_response()
+        }
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
 async fn index_search(State(world): State<World>, Query(fields): Fields) -> Json<Value> {
     let things = world.things();
-    let found = things.posts.keys().position(|words| Some(words) == fields.get("q"));
+    let found = things
+        .posts
+        .keys()
+        .position(|words| Some(words) == fields.get("q"));
     let posts: Vec<Value> =
         found.into_iter().map(|place| json!({ "id": format!("00000000-0000-0000-0000-{place:012}"), "size": 300i64 << 20, "complete": true })).collect();
     Json(json!({ "error": false, "data": { "content": posts } }))
 }
 
 async fn index_get(State(world): State<World>, Address(file): Address<String>) -> String {
-    let place: usize = file.trim_end_matches(".nzb").rsplit('-').next().unwrap().parse().unwrap();
-    world.things().posts.values().nth(place).cloned().unwrap_or_default()
+    let place: usize = file
+        .trim_end_matches(".nzb")
+        .rsplit('-')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    world
+        .things()
+        .posts
+        .values()
+        .nth(place)
+        .cloned()
+        .unwrap_or_default()
 }
 
 const KING: &str = r#"<form><input type="hidden" name="csrfmiddlewaretoken" value="tok"></form>"#;
@@ -305,7 +413,10 @@ async fn king_feed(State(world): State<World>, Query(fields): Fields) -> Respons
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
     let things = world.things();
-    let found = things.posts.keys().position(|words| Some(words) == fields.get("q"));
+    let found = things
+        .posts
+        .keys()
+        .position(|words| Some(words) == fields.get("q"));
     let items: String = found.map(|place| format!(r#"<item><title>300 MB</title><link>https://nzbking.com/details:post{place}/</link></item>"#)).unwrap_or_default();
     format!("<rss><channel>{items}</channel></rss>").into_response()
 }
@@ -313,26 +424,75 @@ async fn king_feed(State(world): State<World>, Query(fields): Fields) -> Respons
 async fn king_sign_in(body: Bytes) -> Response {
     let text = String::from_utf8_lossy(&body);
     let is_right = text.contains("reader") && text.contains("hunter2") && text.contains("tok");
-    ([(header::SET_COOKIE, "sessionid=abc; Path=/")], Json(json!({ "status": if is_right { 1 } else { 2 } }))).into_response()
+    (
+        [(header::SET_COOKIE, "sessionid=abc; Path=/")],
+        Json(json!({ "status": if is_right { 1 } else { 2 } })),
+    )
+        .into_response()
 }
 
-async fn king_get(State(world): State<World>, headers: HeaderMap, Address(post): Address<String>) -> Response {
-    if !headers.get(header::COOKIE).is_some_and(|cookie| cookie.to_str().unwrap().contains("sessionid=abc")) {
-        return ([(header::CONTENT_TYPE, "text/html")], "<html>Sign in</html>").into_response();
+async fn king_get(
+    State(world): State<World>,
+    headers: HeaderMap,
+    Address(post): Address<String>,
+) -> Response {
+    if !headers
+        .get(header::COOKIE)
+        .is_some_and(|cookie| cookie.to_str().unwrap().contains("sessionid=abc"))
+    {
+        return (
+            [(header::CONTENT_TYPE, "text/html")],
+            "<html>Sign in</html>",
+        )
+            .into_response();
     }
     let place: usize = post.trim_start_matches("nzb:post").parse().unwrap();
-    world.things().posts.values().nth(place).cloned().unwrap_or_default().into_response()
+    world
+        .things()
+        .posts
+        .values()
+        .nth(place)
+        .cloned()
+        .unwrap_or_default()
+        .into_response()
 }
 
 async fn note(State(world): State<World>, request: Request, next: Next) -> Response {
-    let address = format!("{} {}", request.method(), crate::http::hide_keys(&request.uri().to_string()));
+    let address = format!(
+        "{} {}",
+        request.method(),
+        crate::http::hide_keys(&request.uri().to_string())
+    );
     world.things().asked.push(address);
     next.run(request).await
 }
 
+/// Two indexers with audiobooks and one without.
+async fn prowlarr(headers: HeaderMap) -> Response {
+    if headers
+        .get("x-api-key")
+        .is_none_or(|key| key != "prowlarr-key")
+    {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let item = |id: i64, name: &str, protocol: &str, number: i64, tags: Value| {
+        json!({ "id": id, "name": name, "protocol": protocol, "enable": true, "tags": tags,
+            "capabilities": { "categories": [{ "id": number, "name": "All", "subCategories": [{ "id": number + 30, "name": "Part" }] }] } })
+    };
+    Json(json!([
+        item(1, "Example", "usenet", 3000, json!([])),
+        item(2, "Torrents", "torrent", 3000, json!([4])),
+        item(3, "Films", "torrent", 2000, json!([]))
+    ]))
+    .into_response()
+}
+
 pub async fn start() -> World {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let world = World { base: format!("http://{}", listener.local_addr().unwrap()), things: Arc::default() };
+    let world = World {
+        base: format!("http://{}", listener.local_addr().unwrap()),
+        things: Arc::default(),
+    };
     let router = Router::new()
         .route("/shop/1.0/catalog/products/", get(products))
         .route("/shop/1.0/catalog/products/{asin}", get(one_product))
@@ -356,6 +516,8 @@ pub async fn start() -> World {
         .route("/king/signin.html", get(|| async { KING }))
         .route("/king/signin/", post(king_sign_in))
         .route("/king/{post}/", get(king_get))
+        .route("/prowlarr/api/v1/indexer", get(prowlarr))
+        .route("/prowlarr/api/v1/tag", get(|| async { Json(json!([{ "id": 4, "label": "books" }])) }))
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn_with_state(world.clone(), note))
         .with_state(world.clone());

@@ -35,9 +35,18 @@ impl Candidate {
         let verdict = matching::judge(&wanted.reference, &evidence);
         let score = match &wanted.profile {
             Some(profile) => score(&release, profile, indexers.get(&release.indexer)),
-            None => Score { points: -1, problems: vec!["The book has no quality profile".into()], is_low: false },
+            None => Score {
+                points: -1,
+                problems: vec!["The book has no quality profile".into()],
+                is_low: false,
+            },
         };
-        Self { release, verdict, score, not_better: None }
+        Self {
+            release,
+            verdict,
+            score,
+            not_better: None,
+        }
     }
 
     /// It is this book, and nothing but a low score is against it.
@@ -59,16 +68,35 @@ impl Candidate {
             text
         });
         let low = self.score.is_low.then(|| "Too few points".to_owned());
-        verdict.into_iter().chain(self.score.problems.iter().cloned()).chain(low).chain(self.not_better.clone()).collect()
+        verdict
+            .into_iter()
+            .chain(self.score.problems.iter().cloned())
+            .chain(low)
+            .chain(self.not_better.clone())
+            .collect()
     }
 }
 
 /// The best first. What may not be taken comes last.
 pub fn sort(candidates: &mut [Candidate]) {
     candidates.sort_by(|a, b| {
-        (b.is_good(), b.is_possible(), b.verdict.is_right(), b.score.points, b.release.seeders)
-            .cmp(&(a.is_good(), a.is_possible(), a.verdict.is_right(), a.score.points, a.release.seeders))
-            .then_with(|| (a.release.indexer, &a.release.id).cmp(&(b.release.indexer, &b.release.id)))
+        (
+            b.is_good(),
+            b.is_possible(),
+            b.verdict.is_right(),
+            b.score.points,
+            b.release.seeders,
+        )
+            .cmp(&(
+                a.is_good(),
+                a.is_possible(),
+                a.verdict.is_right(),
+                a.score.points,
+                a.release.seeders,
+            ))
+            .then_with(|| {
+                (a.release.indexer, &a.release.id).cmp(&(b.release.indexer, &b.release.id))
+            })
     });
 }
 
@@ -78,23 +106,42 @@ fn tried(wanted: &Wanted, only_blocked: bool) -> HashSet<String> {
     wanted
         .earlier
         .iter()
-        .filter(|download| if only_blocked { download.status == status::IMPORT_BLOCKED } else { download.status != status::FAILED })
+        .filter(|download| {
+            if only_blocked {
+                download.status == status::IMPORT_BLOCKED
+            } else {
+                download.status != status::FAILED
+            }
+        })
         .filter_map(|download| Some(download.identity.as_ref()?.to_lowercase()))
         .collect()
 }
 
 fn is_in(release: &Release, known: &HashSet<String>) -> bool {
-    release.identity().is_some_and(|identity| known.contains(&identity.to_lowercase()))
+    release
+        .identity()
+        .is_some_and(|identity| known.contains(&identity.to_lowercase()))
 }
 
 /// Without the blocked ones, and without the ones that could not be imported before.
 pub fn usable(wanted: &Wanted, releases: Vec<Release>, blocked: &HashSet<String>) -> Vec<Release> {
-    let tried = if wanted.files.is_empty() { tried(wanted, true) } else { HashSet::new() };
-    releases.into_iter().filter(|release| !is_in(release, blocked) && !is_in(release, &tried)).collect()
+    let tried = if wanted.files.is_empty() {
+        tried(wanted, true)
+    } else {
+        HashSet::new()
+    };
+    releases
+        .into_iter()
+        .filter(|release| !is_in(release, blocked) && !is_in(release, &tried))
+        .collect()
 }
 
 /// With the quality that each release will really have, where the book is there already and has to become better.
-pub fn candidates(wanted: &Wanted, mut releases: Vec<Release>, indexers: &HashMap<i64, Indexer>) -> Vec<Candidate> {
+pub fn candidates(
+    wanted: &Wanted,
+    mut releases: Vec<Release>,
+    indexers: &HashMap<i64, Indexer>,
+) -> Vec<Candidate> {
     if let (false, Some(profile)) = (wanted.files.is_empty(), &wanted.profile) {
         let seconds = wanted.measured().or(wanted.listed);
         for release in &mut releases {
@@ -105,7 +152,10 @@ pub fn candidates(wanted: &Wanted, mut releases: Vec<Release>, indexers: &HashMa
             }
         }
     }
-    let mut all: Vec<Candidate> = releases.into_iter().map(|release| Candidate::new(wanted, release, indexers)).collect();
+    let mut all: Vec<Candidate> = releases
+        .into_iter()
+        .map(|release| Candidate::new(wanted, release, indexers))
+        .collect();
     compare(wanted, &mut all);
     sort(&mut all);
     all
@@ -114,17 +164,39 @@ pub fn candidates(wanted: &Wanted, mut releases: Vec<Release>, indexers: &HashMa
 /// Marks what is not better than the copy that is there.
 #[allow(clippy::cast_precision_loss)]
 fn compare(wanted: &Wanted, candidates: &mut [Candidate]) {
-    let (false, Some(profile)) = (wanted.files.is_empty(), &wanted.profile) else { return };
-    let is_timed = wanted.files.iter().all(|file| file.seconds.is_some_and(|seconds| seconds > 0.0));
+    let (false, Some(profile)) = (wanted.files.is_empty(), &wanted.profile) else {
+        return;
+    };
+    let is_timed = wanted
+        .files
+        .iter()
+        .all(|file| file.seconds.is_some_and(|seconds| seconds > 0.0));
     let files: Vec<_> = wanted
         .files
         .iter()
-        .map(|file| (quality::rank(&audio(file), profile), if is_timed { file.seconds.unwrap_or(1.0) } else { 1.0 }))
+        .map(|file| {
+            (
+                quality::rank(&audio(file), profile),
+                if is_timed {
+                    file.seconds.unwrap_or(1.0)
+                } else {
+                    1.0
+                },
+            )
+        })
         .collect();
-    let placed: Vec<_> = files.iter().filter(|(rank, _)| rank.step.is_some()).copied().collect();
+    let placed: Vec<_> = files
+        .iter()
+        .filter(|(rank, _)| rank.step.is_some())
+        .copied()
+        .collect();
     let best = quality::typical(&placed, false);
     let sound = quality::average(&files, true);
-    let owned: Option<i64> = wanted.files.iter().map(|file| file.size.filter(|size| *size > 0)).sum();
+    let owned: Option<i64> = wanted
+        .files
+        .iter()
+        .map(|file| file.size.filter(|size| *size > 0))
+        .sum();
     let tried = tried(wanted, false);
     for candidate in candidates {
         let release = &candidate.release;
@@ -137,9 +209,16 @@ fn compare(wanted: &Wanted, candidates: &mut [Candidate]) {
         } else if best.is_some_and(|best| rank.order() >= best.order()) {
             Some(format!("\"{label}\" is not better than what is there"))
         } else if best.is_some() && !quality::sounds_as_good(rank.kbps, sound) {
-            Some(format!("\"{label}\" would not sound as good as what is there"))
-        } else if owned.is_some_and(|owned| (release.size - owned).abs() as f64 <= owned as f64 * 0.005) {
-            Some("It is as large as what is there, so these are most likely the same files".to_owned())
+            Some(format!(
+                "\"{label}\" would not sound as good as what is there"
+            ))
+        } else if owned
+            .is_some_and(|owned| (release.size - owned).abs() as f64 <= owned as f64 * 0.005)
+        {
+            Some(
+                "It is as large as what is there, so these are most likely the same files"
+                    .to_owned(),
+            )
         } else if is_in(release, &tried) {
             Some("It was already downloaded for this book".to_owned())
         } else {
@@ -151,7 +230,9 @@ fn compare(wanted: &Wanted, candidates: &mut [Candidate]) {
 /// The one that is taken without anybody looking at it.
 pub fn best<'a>(wanted: &Wanted, candidates: &'a [Candidate]) -> Option<&'a Candidate> {
     let first = |a: &&Candidate, b: &&Candidate| {
-        b.score.points.cmp(&a.score.points).then_with(|| (a.release.indexer, &a.release.id).cmp(&(b.release.indexer, &b.release.id)))
+        b.score.points.cmp(&a.score.points).then_with(|| {
+            (a.release.indexer, &a.release.id).cmp(&(b.release.indexer, &b.release.id))
+        })
     };
     if wanted.files.is_empty() {
         // A low score is better than no book.
@@ -159,10 +240,17 @@ pub fn best<'a>(wanted: &Wanted, candidates: &'a [Candidate]) -> Option<&'a Cand
             .iter()
             .filter(|candidate| candidate.is_good())
             .min_by(first)
-            .or_else(|| candidates.iter().filter(|candidate| candidate.is_possible()).min_by(first));
+            .or_else(|| {
+                candidates
+                    .iter()
+                    .filter(|candidate| candidate.is_possible())
+                    .min_by(first)
+            });
     }
     let profile = wanted.profile.as_ref()?;
-    let step = |candidate: &Candidate| quality::rank_of_label(candidate.release.quality().unwrap_or_default(), profile).order();
+    let step = |candidate: &Candidate| {
+        quality::rank_of_label(candidate.release.quality().unwrap_or_default(), profile).order()
+    };
     candidates
         .iter()
         .filter(|candidate| candidate.is_possible() && candidate.not_better.is_none())
@@ -176,18 +264,38 @@ pub fn client(clients: &[crate::clients::Client], kind: Kind) -> Option<&crate::
         Kind::Usenet => &["sabnzbd", "nzbget"],
         Kind::Direct => &[],
     };
-    kinds.iter().find_map(|kind| clients.iter().find(|client| client.is_enabled && client.is(kind)))
+    kinds.iter().find_map(|kind| {
+        clients
+            .iter()
+            .find(|client| client.is_enabled && client.is(kind))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{library::File, quality::{Profile, Step}, search::wanted::Earlier};
+    use crate::{
+        library::File,
+        quality::{Profile, Step},
+        search::wanted::Earlier,
+    };
 
     fn wanted(files: Vec<File>) -> Wanted {
-        let step = |(priority, quality): (i64, &str)| Step { quality: quality.into(), allowed: true, priority, ..Step::default() };
+        let step = |(priority, quality): (i64, &str)| Step {
+            quality: quality.into(),
+            allowed: true,
+            priority,
+            ..Step::default()
+        };
         let profile = Profile {
-            steps: [(0, "AAC 128kbps"), (1, "MP3 128kbps"), (2, "AAC 64kbps"), (3, "MP3 64kbps")].map(step).into(),
+            steps: [
+                (0, "AAC 128kbps"),
+                (1, "MP3 128kbps"),
+                (2, "AAC 64kbps"),
+                (3, "MP3 64kbps"),
+            ]
+            .map(step)
+            .into(),
             upgrades: true,
             cutoff: Some("AAC 128kbps".into()),
             ..Profile::default()
@@ -197,14 +305,30 @@ mod tests {
 
     fn file(codec: &str, bitrate: i64) -> File {
         File {
-            id: 1, path: Some("x".into()), size: Some(bitrate * 36_000 / 8), seconds: Some(36_000.0), format: None, container: None,
-            codec: Some(codec.into()), bitrate: Some(bitrate), sample_rate: None, channels: None, source: None,
+            id: 1,
+            path: Some("x".into()),
+            size: Some(bitrate * 36_000 / 8),
+            seconds: Some(36_000.0),
+            format: None,
+            container: None,
+            codec: Some(codec.into()),
+            bitrate: Some(bitrate),
+            sample_rate: None,
+            channels: None,
+            source: None,
             created: "2026-10-01 10:00:00".into(),
         }
     }
 
     fn release(title: &str, size_mb: i64) -> Release {
-        Release { id: title.into(), title: title.into(), size: size_mb << 20, kind: Kind::Usenet, url: Some("u".into()), ..Release::default() }
+        Release {
+            id: title.into(),
+            title: title.into(),
+            size: size_mb << 20,
+            kind: Kind::Usenet,
+            url: Some("u".into()),
+            ..Release::default()
+        }
     }
 
     fn pick(wanted: &Wanted, releases: Vec<Release>) -> Option<String> {
@@ -215,10 +339,16 @@ mod tests {
 
     #[test]
     fn takes_only_the_right_book() {
-        let releases = vec![release("Ada Lowell - A Quiet Harbor Returns", 300), release("A Quiet Harbor", 300)];
+        let releases = vec![
+            release("Ada Lowell - A Quiet Harbor Returns", 300),
+            release("A Quiet Harbor", 300),
+        ];
         assert_eq!(pick(&wanted(Vec::new()), releases.clone()), None);
         let right = [releases, vec![release("Ada Lowell - A Quiet Harbor", 300)]].concat();
-        assert_eq!(pick(&wanted(Vec::new()), right).as_deref(), Some("Ada Lowell - A Quiet Harbor"));
+        assert_eq!(
+            pick(&wanted(Vec::new()), right).as_deref(),
+            Some("Ada Lowell - A Quiet Harbor")
+        );
     }
 
     #[test]
@@ -227,11 +357,17 @@ mod tests {
         // 600 MB in ten hours are 130 kbps for a post of Usenet, 290 MB are 63.
         let better = release("Ada Lowell - A Quiet Harbor m4b", 620);
         let same = release("Ada Lowell - A Quiet Harbor mp3", 290);
-        assert_eq!(pick(&owned, vec![same.clone(), better.clone()]), Some(better.title.clone()));
+        assert_eq!(
+            pick(&owned, vec![same.clone(), better.clone()]),
+            Some(better.title.clone())
+        );
         assert_eq!(pick(&owned, vec![same]), None);
         let mut tried = wanted(vec![file("mp3", 64_000)]);
         tried.earlier.push(Earlier {
-            id: "1".into(), status: status::MOVED, identity: better.identity(), started: "2026-10-01 09:00:00".into(), is_question: false,
+            status: status::MOVED,
+            identity: better.identity(),
+            started: "2026-10-01 09:00:00".into(),
+            is_question: false,
         });
         assert_eq!(pick(&tried, vec![better.clone()]), None);
         tried.earlier[0].status = status::FAILED;
@@ -240,11 +376,17 @@ mod tests {
 
     #[test]
     fn leaves_some_copies_alone() {
-        assert_eq!(wanted(vec![file("mp3", 64_000)]).reason_not_to_upgrade(), None);
+        assert_eq!(
+            wanted(vec![file("mp3", 64_000)]).reason_not_to_upgrade(),
+            None
+        );
         let mut other = wanted(vec![file("mp3", 64_000)]);
         other.listed = Some(20_000.0);
         assert!(other.reason_not_to_upgrade().is_some());
-        let unmeasured = File { bitrate: None, ..file("mp3", 1) };
+        let unmeasured = File {
+            bitrate: None,
+            ..file("mp3", 1)
+        };
         assert!(wanted(vec![unmeasured]).reason_not_to_upgrade().is_some());
         assert!(wanted(vec![file("aac", 128_000)]).is_good_enough());
     }

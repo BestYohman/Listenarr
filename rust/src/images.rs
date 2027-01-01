@@ -54,8 +54,14 @@ pub fn identifier(address: &str) -> Option<String> {
     if let Some(name) = address.strip_prefix("/api/v1/images/") {
         return Some(urlencoding::decode(name).ok()?.into_owned());
     }
-    let (folder, name) = address.strip_prefix("/config/cache/images/")?.split_once('/')?;
-    FOLDERS.contains(&folder).then(|| name.rsplit_once('.').map_or(name, |(name, _)| name).to_owned())
+    let (folder, name) = address
+        .strip_prefix("/config/cache/images/")?
+        .split_once('/')?;
+    FOLDERS.contains(&folder).then(|| {
+        name.rsplit_once('.')
+            .map_or(name, |(name, _)| name)
+            .to_owned()
+    })
 }
 
 pub async fn is_there(app: &App, address: &str) -> bool {
@@ -69,9 +75,16 @@ pub async fn is_there(app: &App, address: &str) -> bool {
 pub async fn keep(app: &App, folder: &str, identifier: &str, address: &str) -> Result<String> {
     let name = file_name(identifier).ok_or_else(|| Error::bad("This name cannot be kept."))?;
     let response = crate::http::get_public(address).await?;
-    let is_picture = response.headers().get(header::CONTENT_TYPE).and_then(|kind| kind.to_str().ok()).is_some_and(|kind| {
-        matches!(kind.split(';').next().unwrap_or_default().trim(), "image/jpeg" | "image/jpg" | "image/png" | "image/webp" | "image/gif")
-    });
+    let is_picture = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|kind| kind.to_str().ok())
+        .is_some_and(|kind| {
+            matches!(
+                kind.split(';').next().unwrap_or_default().trim(),
+                "image/jpeg" | "image/jpg" | "image/png" | "image/webp" | "image/gif"
+            )
+        });
     if !is_picture {
         return Err(Error::bad("This address does not lead to a picture."));
     }
@@ -81,7 +94,10 @@ pub async fn keep(app: &App, folder: &str, identifier: &str, address: &str) -> R
     let partial = place.join(format!("{name}.jpg.partial"));
     tokio::fs::write(&partial, &bytes).await?;
     tokio::fs::rename(&partial, place.join(format!("{name}.jpg"))).await?;
-    Ok(format!("/config/cache/images/{folder}/{}.jpg", urlencoding::encode(&name)))
+    Ok(format!(
+        "/config/cache/images/{folder}/{}.jpg",
+        urlencoding::encode(&name)
+    ))
 }
 
 /// Removes a cover that no book uses any more.
@@ -136,8 +152,14 @@ pub async fn show(State(app): State<Shared>, Path(identifier): Path<String>) -> 
 }
 
 /// The address that the C# version writes into the database.
-pub async fn show_kept(state: State<Shared>, Path((_, file)): Path<(String, String)>) -> Result<Response> {
-    let name = file.rsplit_once('.').map_or(file.as_str(), |(name, _)| name).to_owned();
+pub async fn show_kept(
+    state: State<Shared>,
+    Path((_, file)): Path<(String, String)>,
+) -> Result<Response> {
+    let name = file
+        .rsplit_once('.')
+        .map_or(file.as_str(), |(name, _)| name)
+        .to_owned();
     show(state, Path(name)).await
 }
 

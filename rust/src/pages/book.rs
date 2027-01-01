@@ -9,19 +9,19 @@ use maud::{Markup, html};
 
 use super::{Frame, address, empty, history::happening, layout, library::label, time};
 use crate::{
-    catalog::add,
-    edit::{self, Change},
-    forms::{Fields, finish},
     Shared,
+    catalog::add,
     db::get,
+    edit::{self, Change},
     error::{Error, Result},
+    forms::{Fields, finish},
     history,
     icons::{Icon, icon},
     library::{self, Details},
     profiles,
+    quality::{self, Audio},
     scan,
     search::automatic,
-    quality::{self, Audio},
     text,
 };
 
@@ -190,7 +190,8 @@ pub async fn show(
             a href={ (to) "/releases" } { (icon(Icon::User)) span { "Choose a release" } }
             (button(&to, "monitor", if is_monitored { Icon::BookmarkFill } else { Icon::Bookmark }, if is_monitored { "Monitored" } else { "Not monitored" }))
             (button(&to, "refresh", Icon::ArrowsClockwise, "Refresh"))
-            a href={ (to) "/organize" } { (icon(Icon::FolderOpen)) span { "Organize" } }
+            @if has_file { a href={ (to) "/organize" } { (icon(Icon::FolderOpen)) span { "Organize" } } }
+            @else { a href={ (to) "/import" } { (icon(Icon::FolderOpen)) span { "Import files" } } }
             a href={ (to) "/edit" } { (icon(Icon::PencilSimple)) span { "Edit" } }
             a href={ (to) "/remove" } { (icon(Icon::Trash)) span { "Remove" } }
         }
@@ -209,10 +210,21 @@ pub async fn act(State(app): State<Shared>, Path(id): Path<i64>, fields: Fields)
     let result: Result<String> = async {
         match fields.get("do").unwrap_or_default() {
             "monitor" => {
-                let was: bool = sqlx::query_scalar("SELECT Monitored FROM Audiobooks WHERE Id = ?").bind(id).fetch_one(&app.db).await?;
-                let change = Change { monitored: Some(!was), ..Change::default() };
+                let was: bool = sqlx::query_scalar("SELECT Monitored FROM Audiobooks WHERE Id = ?")
+                    .bind(id)
+                    .fetch_one(&app.db)
+                    .await?;
+                let change = Change {
+                    monitored: Some(!was),
+                    ..Change::default()
+                };
                 edit::change(&app, id, &change).await?;
-                Ok(if was { "Not monitored any more. It is not searched." } else { "Monitored. It is searched, and upgraded." }.to_owned())
+                Ok(if was {
+                    "Not monitored any more. It is not searched."
+                } else {
+                    "Monitored. It is searched, and upgraded."
+                }
+                .to_owned())
             }
             "search" => Ok(automatic::now(&app, id).await?.text()),
             "refresh" => {
@@ -232,4 +244,15 @@ pub async fn act(State(app): State<Shared>, Path(id): Path<i64>, fields: Fields)
     }
     .await;
     finish(&to, result, |text| text)
+}
+
+/// For other programs: looks at the folder of a book again.
+pub async fn scan_now(
+    State(app): State<Shared>,
+    Path(id): Path<i64>,
+) -> Result<axum::Json<serde_json::Value>> {
+    let scanned = scan::book(&app, id).await?;
+    Ok(axum::Json(
+        serde_json::json!({ "message": scanned.text(), "scannedPath": null, "found": scanned.added, "created": scanned.added, "removed": scanned.gone }),
+    ))
 }

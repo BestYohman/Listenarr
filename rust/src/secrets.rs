@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 
 use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use anyhow::{Context, bail, ensure};
-use base64::{Engine, engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}};
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+};
 use hmac::{Hmac, Mac};
 use sha2::{Sha256, Sha512};
 use subtle::ConstantTimeEq;
@@ -63,13 +66,19 @@ fn guid_bytes(text: &str) -> Option<[u8; 16]> {
 
 fn read_key(path: &Path) -> anyhow::Result<Key> {
     let text = std::fs::read_to_string(path)?;
-    let id = between(&text, "<key id=\"", "\"").and_then(guid_bytes).context("The key has no number")?;
+    let id = between(&text, "<key id=\"", "\"")
+        .and_then(guid_bytes)
+        .context("The key has no number")?;
     ensure!(
         text.contains("algorithm=\"AES_256_CBC\"") && text.contains("algorithm=\"HMACSHA256\""),
         "The key is for another way of encrypting"
     );
-    let master = between(&text, "<value>", "</value>").context("The key is encrypted for another account")?;
-    Ok(Key { id, master: STANDARD.decode(master.trim())? })
+    let master = between(&text, "<value>", "</value>")
+        .context("The key is encrypted for another account")?;
+    Ok(Key {
+        id,
+        master: STANDARD.decode(master.trim())?,
+    })
 }
 
 /// Lengths are written with seven bits in each byte.
@@ -118,7 +127,13 @@ fn derive(master: &[u8], label: &[u8], context: &[u8], length: usize) -> anyhow:
             break;
         }
         let mut mac = <Hmac<Sha512> as Mac>::new_from_slice(master)?;
-        for part in [&counter.to_be_bytes()[..], label, &[0], context, &bits.to_be_bytes()] {
+        for part in [
+            &counter.to_be_bytes()[..],
+            label,
+            &[0],
+            context,
+            &bits.to_be_bytes(),
+        ] {
             mac.update(part);
         }
         keys.extend_from_slice(&mac.finalize().into_bytes());
@@ -128,7 +143,8 @@ fn derive(master: &[u8], label: &[u8], context: &[u8], length: usize) -> anyhow:
 }
 
 fn encrypt(key: &[u8], start: &[u8], text: &[u8]) -> anyhow::Result<Vec<u8>> {
-    let cipher = cbc::Encryptor::<aes::Aes256>::new_from_slices(key, start).context("Wrong length")?;
+    let cipher =
+        cbc::Encryptor::<aes::Aes256>::new_from_slices(key, start).context("Wrong length")?;
     Ok(cipher.encrypt_padded_vec_mut::<Pkcs7>(text))
 }
 
@@ -152,10 +168,22 @@ impl Secrets {
     }
 
     fn keys(&self) -> Vec<(std::time::SystemTime, Key)> {
-        let files = std::fs::read_dir(&self.folder).into_iter().flatten().flatten();
+        let files = std::fs::read_dir(&self.folder)
+            .into_iter()
+            .flatten()
+            .flatten();
         let mut keys: Vec<_> = files
-            .filter(|file| file.path().extension().is_some_and(|kind| kind.eq_ignore_ascii_case("xml")))
-            .filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, read_key(&file.path()).ok()?)))
+            .filter(|file| {
+                file.path()
+                    .extension()
+                    .is_some_and(|kind| kind.eq_ignore_ascii_case("xml"))
+            })
+            .filter_map(|file| {
+                Some((
+                    file.metadata().ok()?.modified().ok()?,
+                    read_key(&file.path()).ok()?,
+                ))
+            })
             .collect();
         keys.sort_by_key(|(at, _)| *at);
         keys
@@ -163,9 +191,15 @@ impl Secrets {
 
     /// The first key of a new installation, in a file that the C# version can read too.
     fn make_key(&self) -> anyhow::Result<Key> {
-        let (id, master) = (crate::settings::new_id(), rand::random::<[[u8; 32]; 2]>().concat());
+        let (id, master) = (
+            crate::settings::new_id(),
+            rand::random::<[[u8; 32]; 2]>().concat(),
+        );
         let now = time::OffsetDateTime::now_utc();
-        let date = |at: time::OffsetDateTime| at.format(&time::format_description::well_known::Rfc3339).unwrap_or_default();
+        let date = |at: time::OffsetDateTime| {
+            at.format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default()
+        };
         let (from, to) = (date(now), date(now + time::Duration::days(90)));
         let text = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
@@ -199,7 +233,10 @@ impl Secrets {
 
     pub fn show(&self, secret: &str, purpose: Purpose) -> anyhow::Result<String> {
         let bytes = URL_SAFE_NO_PAD.decode(secret.trim())?;
-        ensure!(bytes.len() > 20 + 32 + 32 && bytes[..4] == MAGIC, "This is not an encrypted secret");
+        ensure!(
+            bytes.len() > 20 + 32 + 32 && bytes[..4] == MAGIC,
+            "This is not an encrypted secret"
+        );
         let (_, key) = self
             .keys()
             .into_iter()
@@ -208,9 +245,13 @@ impl Secrets {
         let (modifier, rest) = bytes[20..].split_at(16);
         let (body, tag) = rest.split_at(rest.len() - 32);
         let keys = keys_for(&key, &about(&key, purpose), modifier)?;
-        ensure!(bool::from(guard(&keys[32..], &[body])?.ct_eq(tag)), "The secret was changed");
+        ensure!(
+            bool::from(guard(&keys[32..], &[body])?.ct_eq(tag)),
+            "The secret was changed"
+        );
         let (start, hidden) = body.split_at(16);
-        let cipher = cbc::Decryptor::<aes::Aes256>::new_from_slices(&keys[..32], start).context("Wrong length")?;
+        let cipher = cbc::Decryptor::<aes::Aes256>::new_from_slices(&keys[..32], start)
+            .context("Wrong length")?;
         let Ok(text) = cipher.decrypt_padded_vec_mut::<Pkcs7>(hidden) else {
             bail!("The secret is broken");
         };

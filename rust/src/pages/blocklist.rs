@@ -1,12 +1,10 @@
 //! Releases that are not downloaded again.
 
-use axum::{
-    extract::{Query, State},
-};
+use axum::extract::{Query, State};
 use axum::response::Response;
 use maud::{Markup, html};
 
-use super::{Frame, form, address, empty, layout, pager, time};
+use super::{Frame, address, empty, form, layout, pager, time};
 use crate::{
     Shared,
     blocklist::{self, Filter},
@@ -70,12 +68,18 @@ pub async fn show(
 pub async fn act(State(app): State<Shared>, fields: Fields) -> Response {
     let result: Result<u64> = async {
         if fields.get("do") == Some("all") {
-            return Ok(sqlx::query("DELETE FROM BlockedReleases").execute(&app.db).await?.rows_affected());
+            return Ok(sqlx::query("DELETE FROM BlockedReleases")
+                .execute(&app.db)
+                .await?
+                .rows_affected());
         }
         blocklist::remove(&app.db, &fields.numbers("id")).await
     }
     .await;
     finish("/blocklist", result, |count| {
-        format!("{} can be downloaded again.", text::count(usize::try_from(count).unwrap_or(0), "release", "releases"))
+        format!(
+            "{} can be downloaded again.",
+            text::count(usize::try_from(count).unwrap_or(0), "release", "releases")
+        )
     })
 }

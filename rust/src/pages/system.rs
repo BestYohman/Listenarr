@@ -17,7 +17,7 @@ use crate::{
     forms::{Fields, finish},
     health, jobs, logs,
     system::{self, VERSION},
-    text,
+    text, update,
 };
 
 fn at(at: Option<Moment>) -> Markup {
@@ -92,7 +92,9 @@ pub async fn status(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
 }
 
 pub async fn start(State(app): State<Shared>, fields: Fields) -> Response {
-    let job = jobs::ALL.into_iter().find(|job| Some(job.key()) == fields.get("job") && !job.is_quiet());
+    let job = jobs::ALL
+        .into_iter()
+        .find(|job| Some(job.key()) == fields.get("job") && !job.is_quiet());
     let result = job.ok_or_else(|| Error::bad("There is no such task."));
     finish("/system", result, |job| {
         app.jobs.ring(job);
@@ -131,21 +133,100 @@ pub async fn log(State(app): State<Shared>, frame: Frame, Query(asked): Query<As
     layout::page(&frame, "/logs", "Log Files", &html! {}, &body)
 }
 
+/// The list of changes, which only has headings, points, bold words and links.
+fn written(text: &str) -> Markup {
+    fn words(text: &str) -> Markup {
+        static MARK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"\*\*([^*]+)\*\*|\[([^\]]+)\]\((https://[^)\s]+)\)").unwrap()
+        });
+        let mut last = 0;
+        let mut parts = Vec::new();
+        for found in MARK.captures_iter(text) {
+            let whole = found.get(0).map_or(0..0, |whole| whole.range());
+            parts.push(html! { (text[last..whole.start]) });
+            parts.push(match (found.get(1), found.get(2), found.get(3)) {
+                (Some(bold), ..) => html! { strong { (bold.as_str()) } },
+                (_, Some(name), Some(to)) => html! { a href=(to.as_str()) { (name.as_str()) } },
+                _ => html! {},
+            });
+            last = whole.end;
+        }
+        html! { @for part in &parts { (part) } (text[last..]) }
+    }
+    html! {
+        @for part in text.split("\n\n").map(str::trim).filter(|part| !part.is_empty()) {
+            @if let Some(title) = part.strip_prefix("## ") { h3 { (title) } }
+            @else if part.starts_with("# ") {}
+            @else if part.starts_with("- ") { ul.points { @for point in part.lines().filter_map(|line| line.strip_prefix("- ")) { li { (words(point)) } } } }
+            @else { p { (words(part)) } }
+        }
+    }
+}
+
+pub async fn updates(State(app): State<Shared>, frame: Frame) -> Markup {
+    let state = app.updates.state();
+    let newer = update::newer(&state);
+    let body = html! {
+        section.panel data-live {
+            dl {
+                dt { "Installed" } dd { "Build " (VERSION) }
+                @if let Some(latest) = &state.latest { dt { "Newest" } dd { a href=(update::page_of(latest.build)) { "Build " (latest.build) } } }
+                @if state.checked.is_some() { dt { "Looked for it" } dd { (at(state.checked)) } }
+            }
+            @if let Some(doing) = &state.doing { p.worked { (doing) } }
+            @if let Some(problem) = &state.problem { p.problem { (problem) } }
+            @if let Some((text, is_problem)) = update::last() { @if is_problem { p.problem { (text) } } @else { p { (text) } } }
+            @if update::build().is_none() { p { "This copy was not made by the builds of this version, so it cannot be compared with them." } }
+            @else if let Some(release) = newer {
+                p { strong { "Build " (release.build) " is there." } }
+                @if update::can_install() { (form::action("/system/updates", "Install it", &[("do", "install")], Some("Listenarr restarts with the new build. Downloads go on meanwhile."))) " " }
+            } @else if state.checked.is_some() { p { "This is the newest build." } }
+            (form::action("/system/updates", "Look for a new build", &[("do", "check")], None))
+        }
+        section.panel {
+            form.settings-form method="post" action="/system/updates" {
+                (form::tick("automatic", "Install new builds by themselves", update::is_automatic(&app), "Only when nothing is being imported. If a new build does not start, the old one comes back."))
+                div.buttons { button.button.primary name="do" value="save" { "Save" } }
+            }
+        }
+    };
+    layout::page(&frame, "/system/updates", "Updates", &html! {}, &body)
+}
+
+pub async fn update(State(app): State<Shared>, fields: Fields) -> Response {
+    const TO: &str = "/system/updates";
+    match fields.get("do").unwrap_or_default() {
+        "check" => finish(TO, update::check(&app).await, |()| {
+            "Looked for a new build.".to_owned()
+        }),
+        "install" => {
+            tokio::spawn(async move {
+                if let Err(error) = update::install(&app).await {
+                    tracing::error!("The update did not work: {}", error.message());
+                }
+            });
+            finish(TO, Ok(()), |()| {
+                "The new build is being installed. This page shows how it goes.".to_owned()
+            })
+        }
+        _ => finish(
+            TO,
+            update::set_automatic(&app, fields.is_ticked("automatic")),
+            |()| "Saved.".to_owned(),
+        ),
+    }
+}
+
 pub async fn about(frame: Frame) -> Result<Markup> {
     let body = html! {
         section.panel {
-            p {
-                "This is the Rust version of Listenarr, while it is being made. It shows the library of the current version, "
-                "and changes nothing in it except who is signed in. Keep using the current version for everything else."
-            }
             dl {
-                dt { "Version" } dd { "Rust " (VERSION) }
-                dt { "What works" }
-                dd { a href="https://github.com/BestYohman/Listenarr/blob/rust/rust/PORTING.md" { "The list of everything" } }
-                dt { "Source code" } dd { a href="https://github.com/BestYohman/Listenarr" { "BestYohman/Listenarr" } }
+                dt { "Version" } dd { "Rust, build " (VERSION) }
+                dt { "Source code" } dd { a href="https://github.com/BestYohman/Listenarr/tree/rust/rust" { "BestYohman/Listenarr" } }
                 dt { "License" } dd { a href="https://www.gnu.org/licenses/agpl-3.0.html" { "GNU AGPL, version 3 or later" } }
             }
         }
+        section.panel { h2 { "What's new" } (written(include_str!("../../WHATS-NEW.md"))) }
     };
     Ok(layout::page(
         &frame,

@@ -27,22 +27,31 @@ pub struct BookFolder {
 }
 
 fn is_disc(name: &str) -> bool {
-    static DISC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:cd|dis[ck]|part|side)[\s._-]*\d{1,3}$").unwrap());
+    static DISC: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)^(?:cd|dis[ck]|part|side)[\s._-]*\d{1,3}$").unwrap());
     DISC.is_match(name)
 }
 
 fn name_of(path: &Path) -> String {
-    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn stem_of(path: &Path) -> String {
-    path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Everything in a folder. What cannot be opened, and links, are left out.
 fn files_in(folder: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(folder)?.flatten() {
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         if kind.is_file() {
             found.push(entry.path());
         } else if kind.is_dir() {
@@ -73,12 +82,28 @@ fn read(path: &Path, root: &Path) -> BookFolder {
     let known: Vec<(u64, u128)> = files
         .iter()
         .filter_map(|file| std::fs::metadata(file).ok())
-        .map(|file| (file.len(), file.modified().ok().and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |at| at.as_nanos())))
+        .map(|file| {
+            (
+                file.len(),
+                file.modified()
+                    .ok()
+                    .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+                    .map_or(0, |at| at.as_nanos()),
+            )
+        })
         .collect();
     let size = known.iter().map(|(size, _)| size).sum();
     let newest = known.iter().map(|(_, at)| *at).max().unwrap_or(0);
-    let audio: Vec<PathBuf> = files.iter().filter(|file| is_audio(file)).cloned().collect();
-    let mut names = vec![if is_file { stem_of(path) } else { name_of(path) }];
+    let audio: Vec<PathBuf> = files
+        .iter()
+        .filter(|file| is_audio(file))
+        .cloned()
+        .collect();
+    let mut names = vec![if is_file {
+        stem_of(path)
+    } else {
+        name_of(path)
+    }];
     if let [only] = &audio[..] {
         names.push(stem_of(only));
     }
@@ -90,12 +115,25 @@ fn read(path: &Path, root: &Path) -> BookFolder {
         }
     }
     let mut clean: Vec<String> = Vec::new();
-    for name in names.iter().flat_map(|name| [as_release(name), name.replace('_', " ").trim().to_owned()]) {
-        if !name.is_empty() && !clean.iter().any(|known| known.to_lowercase() == name.to_lowercase()) {
+    for name in names
+        .iter()
+        .flat_map(|name| [as_release(name), name.replace('_', " ").trim().to_owned()])
+    {
+        if !name.is_empty()
+            && !clean
+                .iter()
+                .any(|known| known.to_lowercase() == name.to_lowercase())
+        {
             clean.push(name);
         }
     }
-    BookFolder { path: path.to_path_buf(), audio, size, signature: format!("{}|{size}|{newest}", files.len()), names: clean }
+    BookFolder {
+        path: path.to_path_buf(),
+        audio,
+        size,
+        signature: format!("{}|{size}|{newest}", files.len()),
+        names: clean,
+    }
 }
 
 /// Every book in a folder. With `loose`, a file that lies in the folder itself is one too.
@@ -116,7 +154,15 @@ pub fn find(root: &Path, loose: bool) -> std::io::Result<Vec<BookFolder>> {
         .collect();
     folders.sort_by_cached_key(|folder| folder.to_string_lossy().to_lowercase());
     folders.dedup();
-    let tops: Vec<PathBuf> = folders.iter().filter(|folder| !folders.iter().any(|other| other != *folder && folder.starts_with(other))).cloned().collect();
+    let tops: Vec<PathBuf> = folders
+        .iter()
+        .filter(|folder| {
+            !folders
+                .iter()
+                .any(|other| other != *folder && folder.starts_with(other))
+        })
+        .cloned()
+        .collect();
     Ok(tops.iter().map(|folder| read(folder, root)).collect())
 }
 
@@ -126,7 +172,8 @@ mod tests {
 
     #[test]
     fn finds_the_books() {
-        let root = std::env::temp_dir().join(format!("listenarr-folders-{:x}", rand::random::<u64>()));
+        let root =
+            std::env::temp_dir().join(format!("listenarr-folders-{:x}", rand::random::<u64>()));
         let write = |path: &str| {
             let path = root.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -143,10 +190,23 @@ mod tests {
             write(path);
         }
         let found = find(&root, false).unwrap();
-        let names: Vec<&str> = found.iter().map(|folder| folder.names[0].as_str()).collect();
+        let names: Vec<&str> = found
+            .iter()
+            .map(|folder| folder.names[0].as_str())
+            .collect();
         assert_eq!(names, ["The Lamp Keeper", "One File"]);
-        assert!(found[0].names.contains(&"Jo Inkwell - The Lamp Keeper".to_owned()), "{:?}", found[0].names);
-        assert!(found[1].names.contains(&"Jo Inkwell - The Lamp Thief".to_owned()));
+        assert!(
+            found[0]
+                .names
+                .contains(&"Jo Inkwell - The Lamp Keeper".to_owned()),
+            "{:?}",
+            found[0].names
+        );
+        assert!(
+            found[1]
+                .names
+                .contains(&"Jo Inkwell - The Lamp Thief".to_owned())
+        );
         assert_eq!(found[0].audio.len(), 2);
         assert_eq!(find(&root, true).unwrap().len(), 3);
         std::fs::remove_dir_all(root).unwrap();

@@ -70,7 +70,8 @@ pub struct Release {
 }
 
 fn known(text: Option<&str>) -> Option<&str> {
-    text.map(str::trim).filter(|text| !text.is_empty() && !text.eq_ignore_ascii_case("unknown"))
+    text.map(str::trim)
+        .filter(|text| !text.is_empty() && !text.eq_ignore_ascii_case("unknown"))
 }
 
 impl Release {
@@ -117,7 +118,11 @@ impl Release {
     /// Names the release, so that it is known again. The blocklist of both versions has these.
     pub fn identity(&self) -> Option<String> {
         let hash = self.magnet.as_deref().and_then(hash_of);
-        let url = self.url.as_deref().or(self.magnet.as_deref()).or(self.page.as_deref());
+        let url = self
+            .url
+            .as_deref()
+            .or(self.magnet.as_deref())
+            .or(self.page.as_deref());
         identity(hash.as_deref(), url, Some(&self.title), Some(self.size))
     }
 }
@@ -126,7 +131,8 @@ impl Release {
 pub fn hash_of(magnet: &str) -> Option<String> {
     let start = magnet.to_lowercase().find("xt=urn:btih:")? + "xt=urn:btih:".len();
     let hash = magnet[start..].split('&').next().unwrap_or_default();
-    Some(urlencoding::decode(hash).map_or_else(|_| hash.to_owned(), std::borrow::Cow::into_owned)).filter(|hash| !hash.is_empty())
+    Some(urlencoding::decode(hash).map_or_else(|_| hash.to_owned(), std::borrow::Cow::into_owned))
+        .filter(|hash| !hash.is_empty())
 }
 
 /// Hashes are also written in 32 letters, which are the same 20 bytes.
@@ -155,10 +161,19 @@ pub fn normal_hash(hash: &str) -> String {
 }
 
 /// As in `ReleaseIdentity.cs`.
-pub fn identity(hash: Option<&str>, url: Option<&str>, title: Option<&str>, size: Option<i64>) -> Option<String> {
+pub fn identity(
+    hash: Option<&str>,
+    url: Option<&str>,
+    title: Option<&str>,
+    size: Option<i64>,
+) -> Option<String> {
     use sha2::Digest;
     let digest = |text: &str| {
-        sha2::Sha256::digest(text.as_bytes()).iter().take(16).map(|byte| format!("{byte:02x}")).collect::<String>()
+        sha2::Sha256::digest(text.as_bytes())
+            .iter()
+            .take(16)
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
     };
     if let Some(hash) = hash.filter(|hash| !hash.trim().is_empty()) {
         return Some(format!("btih:{}", normal_hash(hash)));
@@ -166,12 +181,19 @@ pub fn identity(hash: Option<&str>, url: Option<&str>, title: Option<&str>, size
     if let Some(thread) = url.and_then(crate::abook::read_id) {
         return Some(format!("abook:{thread}"));
     }
-    let title = title.unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let title = title
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
     if !title.is_empty() {
         let size = size.map_or_else(|| "?".to_owned(), |size| size.to_string());
         return Some(format!("name:{}", digest(&format!("{title}|{size}"))));
     }
-    url.map(str::trim).filter(|url| !url.is_empty()).map(|url| format!("url:{}", digest(&url.to_lowercase())))
+    url.map(str::trim)
+        .filter(|url| !url.is_empty())
+        .map(|url| format!("url:{}", digest(&url.to_lowercase())))
 }
 
 #[cfg(test)]
@@ -182,10 +204,16 @@ mod tests {
     fn names_releases() {
         let hash = "0123456789abcdef0123456789abcdef01234567";
         let magnet = format!("magnet:?xt=urn:btih:{}&dn=x", hash.to_uppercase());
-        assert_eq!(hash_of(&magnet).as_deref().map(normal_hash).as_deref(), Some(hash));
+        assert_eq!(
+            hash_of(&magnet).as_deref().map(normal_hash).as_deref(),
+            Some(hash)
+        );
         // The same 20 bytes in the other way of writing.
         assert_eq!(normal_hash("AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH"), hash);
-        assert_eq!(identity(None, Some("https://abook.link/d/42"), Some("x"), Some(1)).as_deref(), Some("abook:42"));
+        assert_eq!(
+            identity(None, Some("https://abook.link/d/42"), Some("x"), Some(1)).as_deref(),
+            Some("abook:42")
+        );
         let name = identity(None, None, Some("A  Quiet Harbor"), Some(10)).unwrap();
         assert!(name.starts_with("name:") && name.len() == 37, "{name}");
         assert_eq!(identity(None, None, None, None), None);

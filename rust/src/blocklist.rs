@@ -132,7 +132,14 @@ pub async fn of_book(State(app): State<Shared>, Path(id): Path<i64>) -> Result<J
     ))
 }
 
-pub async fn block(db: &SqlitePool, book: i64, identifier: &str, title: &str, size: Option<i64>, reason: &str) -> Result<()> {
+pub async fn block(
+    db: &SqlitePool,
+    book: i64,
+    identifier: &str,
+    title: &str,
+    size: Option<i64>,
+    reason: &str,
+) -> Result<()> {
     sqlx::query(
         "INSERT INTO BlockedReleases (AudiobookId, ReleaseIdentifier, Title, Size, BlockedAt, Reason) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (AudiobookId, ReleaseIdentifier) DO UPDATE SET BlockedAt = excluded.BlockedAt, Reason = excluded.Reason",
@@ -150,7 +157,9 @@ pub async fn block(db: &SqlitePool, book: i64, identifier: &str, title: &str, si
 
 pub async fn remove(db: &SqlitePool, ids: &[i64]) -> Result<u64> {
     let ids = json!(ids).to_string();
-    let query = sqlx::query("DELETE FROM BlockedReleases WHERE Id IN (SELECT value FROM json_each(?))").bind(ids);
+    let query =
+        sqlx::query("DELETE FROM BlockedReleases WHERE Id IN (SELECT value FROM json_each(?))")
+            .bind(ids);
     Ok(query.execute(db).await?.rows_affected())
 }
 
@@ -169,10 +178,14 @@ pub async fn remove_many(State(app): State<Shared>, Json(ids): Json<Ids>) -> Res
 }
 
 pub async fn remove_all(State(app): State<Shared>) -> Result<Json<Value>> {
-    Ok(Json(json!({ "removed": sqlx::query("DELETE FROM BlockedReleases").execute(&app.db).await?.rows_affected() })))
+    Ok(Json(
+        json!({ "removed": sqlx::query("DELETE FROM BlockedReleases").execute(&app.db).await?.rows_affected() }),
+    ))
 }
 
 pub async fn remove_of_book(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
     let query = sqlx::query("DELETE FROM BlockedReleases WHERE AudiobookId = ?").bind(id);
-    Ok(Json(json!({ "removed": query.execute(&app.db).await?.rows_affected() })))
+    Ok(Json(
+        json!({ "removed": query.execute(&app.db).await?.rows_affected() }),
+    ))
 }

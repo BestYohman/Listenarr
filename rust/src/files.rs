@@ -12,11 +12,13 @@ const FORGET: &str = "CanonicalPath = NULL, PathCaseSensitivity = 'Unknown', Pat
     PathSyntax = NULL, PhysicalIdentityObservedAtUtc = NULL, PhysicalObjectIdentity = NULL";
 
 pub async fn set_path(db: &mut SqliteConnection, id: i64, path: &Path) -> Result<()> {
-    sqlx::query(&format!("UPDATE AudiobookFiles SET Path = ?, {FORGET} WHERE Id = ?"))
-        .bind(path.to_string_lossy())
-        .bind(id)
-        .execute(db)
-        .await?;
+    sqlx::query(&format!(
+        "UPDATE AudiobookFiles SET Path = ?, {FORGET} WHERE Id = ?"
+    ))
+    .bind(path.to_string_lossy())
+    .bind(id)
+    .execute(db)
+    .await?;
     Ok(())
 }
 

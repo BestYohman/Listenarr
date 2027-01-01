@@ -46,12 +46,26 @@ pub fn new_id() -> String {
     bytes[6] = bytes[6] & 0x0F | 0x40;
     bytes[8] = bytes[8] & 0x3F | 0x80;
     let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
 }
 
 /// What happens with the files of a finished download.
-pub const ACTIONS: [(&str, &str); 4] =
-    [("copy", "Copy"), ("move", "Move"), ("hardlink/copy", "Hardlink, or copy when that cannot be done"), ("none", "Nothing")];
+pub const ACTIONS: [(&str, &str); 4] = [
+    ("copy", "Copy"),
+    ("move", "Move"),
+    (
+        "hardlink/copy",
+        "Hardlink, or copy when that cannot be done",
+    ),
+    ("none", "Nothing"),
+];
 
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -110,7 +124,12 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let words = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>();
+        let words = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
         Self {
             version: 0,
             id: 1,
@@ -137,7 +156,12 @@ impl Default for Settings {
             failed_download_auto_search: false,
             import_blacklist_extensions: Vec::new(),
             webhook_url: String::new(),
-            enabled_notification_triggers: words(&["book-added", "book-downloading", "book-available", "book-completed"]),
+            enabled_notification_triggers: words(&[
+                "book-added",
+                "book-downloading",
+                "book-available",
+                "book-completed",
+            ]),
             webhooks: None,
             discord_bot_enabled: false,
             discord_application_id: None,
@@ -198,14 +222,21 @@ macro_rules! columns {
 
 /// These lists are kept with a bar between the words.
 fn split(text: &str) -> Vec<String> {
-    text.split('|').map(str::trim).filter(|word| !word.is_empty()).map(str::to_owned).collect()
+    text.split('|')
+        .map(str::trim)
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// `MP3` and `mp3` as `.mp3`, each once.
 pub fn extensions(words: &[String]) -> Vec<String> {
     let mut kinds: Vec<String> = Vec::new();
     for word in words {
-        let kind = format!(".{}", word.trim().trim_start_matches(['*', '.']).to_lowercase());
+        let kind = format!(
+            ".{}",
+            word.trim().trim_start_matches(['*', '.']).to_lowercase()
+        );
         if kind.len() > 1 && !kinds.contains(&kind) {
             kinds.push(kind);
         }
@@ -214,11 +245,15 @@ pub fn extensions(words: &[String]) -> Vec<String> {
 }
 
 /// Numbers that the C# version gives to the actions.
-const ACTION_NUMBERS: [(&str, i64); 4] = [("none", 0), ("move", 1), ("copy", 2), ("hardlink/copy", 3)];
+const ACTION_NUMBERS: [(&str, i64); 4] =
+    [("none", 0), ("move", 1), ("copy", 2), ("hardlink/copy", 3)];
 
 impl Settings {
     pub async fn load(db: &SqlitePool) -> Result<Self> {
-        let Some(row) = sqlx::query("SELECT * FROM ApplicationSettings WHERE Id = 1").fetch_optional(db).await? else {
+        let Some(row) = sqlx::query("SELECT * FROM ApplicationSettings WHERE Id = 1")
+            .fetch_optional(db)
+            .await?
+        else {
             return Ok(Self::default());
         };
         macro_rules! read {
@@ -291,7 +326,9 @@ impl Settings {
             .execute(db)
             .await?;
         if changed.rows_affected() == 0 {
-            return Err(Error::conflict("The settings were changed somewhere else. Load the page again and try once more."));
+            return Err(Error::conflict(
+                "The settings were changed somewhere else. Load the page again and try once more.",
+            ));
         }
         self.version = expected + 1;
         Ok(())
@@ -304,8 +341,13 @@ impl Settings {
         if self.allowed_file_extensions.is_empty() {
             return Err(Error::bad("Name at least one kind of audio file."));
         }
-        if !ACTION_NUMBERS.iter().any(|(name, _)| *name == self.completed_file_action) {
-            return Err(Error::bad("That is not something to do with finished downloads."));
+        if !ACTION_NUMBERS
+            .iter()
+            .any(|(name, _)| *name == self.completed_file_action)
+        {
+            return Err(Error::bad(
+                "That is not something to do with finished downloads.",
+            ));
         }
         for (pattern, name) in [
             (&self.folder_naming_pattern, "folders"),
@@ -318,11 +360,31 @@ impl Settings {
         }
         for (number, name, most) in [
             (&mut self.max_concurrent_downloads, "Downloads at once", 100),
-            (&mut self.polling_interval_seconds, "Seconds between looks at the downloads", 86_400),
-            (&mut self.history_retention_days, "Days to keep the history", 36_500),
-            (&mut self.automatic_search_interval_hours, "Hours between searches", 8_760),
-            (&mut self.automatic_search_cooldown_hours, "Hours before a book is searched again", 8_760),
-            (&mut self.automatic_search_book_delay_seconds, "Seconds between books", 3_600),
+            (
+                &mut self.polling_interval_seconds,
+                "Seconds between looks at the downloads",
+                86_400,
+            ),
+            (
+                &mut self.history_retention_days,
+                "Days to keep the history",
+                36_500,
+            ),
+            (
+                &mut self.automatic_search_interval_hours,
+                "Hours between searches",
+                8_760,
+            ),
+            (
+                &mut self.automatic_search_cooldown_hours,
+                "Hours before a book is searched again",
+                8_760,
+            ),
+            (
+                &mut self.automatic_search_book_delay_seconds,
+                "Seconds between books",
+                3_600,
+            ),
         ] {
             if !(0..=most).contains(number) {
                 return Err(Error::bad(format!("{name} must be between 0 and {most}.")));
@@ -341,7 +403,11 @@ impl Settings {
         };
         hide(&mut shown.webhook_url);
         shown.discord_bot_token.iter_mut().for_each(hide);
-        shown.webhooks.iter_mut().flatten().for_each(|hook| hide(&mut hook.url));
+        shown
+            .webhooks
+            .iter_mut()
+            .flatten()
+            .for_each(|hook| hide(&mut hook.url));
         json!(shown)
     }
 
@@ -353,31 +419,51 @@ impl Settings {
         if self.discord_bot_token.as_deref() == Some(HIDDEN) {
             self.discord_bot_token.clone_from(&known.discord_bot_token);
         }
-        for hook in self.webhooks.iter_mut().flatten().filter(|hook| hook.url == HIDDEN) {
-            if let Some(known) = known.webhooks.iter().flatten().find(|known| known.id == hook.id) {
+        for hook in self
+            .webhooks
+            .iter_mut()
+            .flatten()
+            .filter(|hook| hook.url == HIDDEN)
+        {
+            if let Some(known) = known
+                .webhooks
+                .iter()
+                .flatten()
+                .find(|known| known.id == hook.id)
+            {
                 hook.url.clone_from(&known.url);
             }
         }
         if self.webhooks.is_none() {
             self.webhooks.clone_from(&known.webhooks);
         }
-        self.prowlarr_url = self.prowlarr_url.take().or_else(|| known.prowlarr_url.clone());
+        self.prowlarr_url = self
+            .prowlarr_url
+            .take()
+            .or_else(|| known.prowlarr_url.clone());
         self.prowlarr_port = self.prowlarr_port.or(known.prowlarr_port);
-        self.prowlarr_tag_filter = self.prowlarr_tag_filter.take().or_else(|| known.prowlarr_tag_filter.clone());
-        self.prowlarr_api_key_encrypted.clone_from(&known.prowlarr_api_key_encrypted);
-    }
-
-    pub fn wants_to_hear(&self, trigger: &str) -> bool {
-        self.enabled_notification_triggers.iter().any(|known| known.eq_ignore_ascii_case(trigger))
+        self.prowlarr_tag_filter = self
+            .prowlarr_tag_filter
+            .take()
+            .or_else(|| known.prowlarr_tag_filter.clone());
+        self.prowlarr_api_key_encrypted
+            .clone_from(&known.prowlarr_api_key_encrypted);
     }
 }
 
 fn action_name(number: i64) -> String {
-    ACTION_NUMBERS.iter().find(|(_, known)| *known == number).map_or("copy", |(name, _)| name).to_owned()
+    ACTION_NUMBERS
+        .iter()
+        .find(|(_, known)| *known == number)
+        .map_or("copy", |(name, _)| name)
+        .to_owned()
 }
 
 fn action_number(name: &str) -> i64 {
-    ACTION_NUMBERS.iter().find(|(known, _)| *known == name).map_or(2, |(_, number)| *number)
+    ACTION_NUMBERS
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map_or(2, |(_, number)| *number)
 }
 
 pub async fn show(State(app): State<Shared>) -> Result<Json<Value>> {
@@ -386,13 +472,20 @@ pub async fn show(State(app): State<Shared>) -> Result<Json<Value>> {
 
 pub async fn change(State(app): State<Shared>, Json(body): Json<Value>) -> Result<Json<Value>> {
     let known = Settings::load(&app.db).await?;
-    let mut settings: Settings = serde_json::from_value(body.clone()).map_err(|error| Error::bad(error.to_string()))?;
+    let mut settings: Settings =
+        serde_json::from_value(body.clone()).map_err(|error| Error::bad(error.to_string()))?;
     if settings.version <= 0 {
-        return Err(Error::conflict("The settings must come with their version. Read them again first."));
+        return Err(Error::conflict(
+            "The settings must come with their version. Read them again first.",
+        ));
     }
     settings.restore(&known);
     settings.save(&app.db).await?;
-    let word = |name: &str| body.get(name).and_then(Value::as_str).filter(|word| !word.trim().is_empty());
+    let word = |name: &str| {
+        body.get(name)
+            .and_then(Value::as_str)
+            .filter(|word| !word.trim().is_empty())
+    };
     if let (Some(name), Some(password)) = (word("adminUsername"), word("adminPassword")) {
         crate::auth::set_password(&app.db, name, password).await?;
     }
@@ -455,13 +548,22 @@ impl Upgrades {
 
     fn clean(mut self) -> Self {
         let mut bins: Vec<String> = Vec::new();
-        for bin in self.recycle_bin_paths.iter().map(|bin| bin.trim()).filter(|bin| !bin.is_empty()) {
+        for bin in self
+            .recycle_bin_paths
+            .iter()
+            .map(|bin| bin.trim())
+            .filter(|bin| !bin.is_empty())
+        {
             if !bins.iter().any(|known| known.eq_ignore_ascii_case(bin)) {
                 bins.push(bin.to_owned());
             }
         }
         self.recycle_bin_paths = bins;
-        for folder in [&mut self.watched_folder, &mut self.auto_import_folder, &mut self.auto_import_library] {
+        for folder in [
+            &mut self.watched_folder,
+            &mut self.auto_import_folder,
+            &mut self.auto_import_library,
+        ] {
             *folder = folder.trim().to_owned();
         }
         self
@@ -474,28 +576,59 @@ impl Upgrades {
     /// Folders that are already saved may be away for now, such as on a drive that is switched off.
     async fn problem(&self, known: &Self, db: &SqlitePool) -> Result<Option<String>> {
         for (number, name, most) in [
-            (self.recycle_bin_cleanup_days, "Days to keep replaced copies", MOST_DAYS),
-            (self.max_active_downloads, "Upgrades at once", MOST_DOWNLOADS),
-            (self.max_active_missing_downloads, "Missing books at once", MOST_DOWNLOADS),
-            (self.stalled_give_up_hours, "Hours before giving up on a torrent that never started", MOST_HOURS),
-            (self.stalled_partial_give_up_hours, "Hours before giving up on a torrent that stopped", MOST_HOURS),
+            (
+                self.recycle_bin_cleanup_days,
+                "Days to keep replaced copies",
+                MOST_DAYS,
+            ),
+            (
+                self.max_active_downloads,
+                "Upgrades at once",
+                MOST_DOWNLOADS,
+            ),
+            (
+                self.max_active_missing_downloads,
+                "Missing books at once",
+                MOST_DOWNLOADS,
+            ),
+            (
+                self.stalled_give_up_hours,
+                "Hours before giving up on a torrent that never started",
+                MOST_HOURS,
+            ),
+            (
+                self.stalled_partial_give_up_hours,
+                "Hours before giving up on a torrent that stopped",
+                MOST_HOURS,
+            ),
         ] {
             if !(0..=most).contains(&number) {
                 return Ok(Some(format!("{name} must be between 0 and {most}.")));
             }
         }
         let roots = folders::all(db).await?;
-        let library = |path: &Path| roots.iter().any(|root| paths::overlap(path, Path::new(&root.path)));
+        let library = |path: &Path| {
+            roots
+                .iter()
+                .any(|root| paths::overlap(path, Path::new(&root.path)))
+        };
         for bin in &self.recycle_bin_paths {
             let path = match paths::typed_folder(bin) {
                 Ok(path) => path,
                 Err(problem) => return Ok(Some(problem)),
             };
             if !known.recycle_bin_paths.contains(bin) && !path.is_dir() {
-                return Ok(Some(format!("\"{bin}\" does not exist or cannot be reached.")));
+                return Ok(Some(format!(
+                    "\"{bin}\" does not exist or cannot be reached."
+                )));
             }
-            if roots.iter().any(|root| paths::bin_overlaps(&path, Path::new(&root.path))) {
-                return Ok(Some(format!("\"{bin}\" overlaps a library folder. Choose a folder outside your library.")));
+            if roots
+                .iter()
+                .any(|root| paths::bin_overlaps(&path, Path::new(&root.path)))
+            {
+                return Ok(Some(format!(
+                    "\"{bin}\" overlaps a library folder. Choose a folder outside your library."
+                )));
             }
         }
         for (folder, saved) in [
@@ -522,15 +655,23 @@ impl Upgrades {
         }
         if !self.watched_folder.is_empty()
             && !self.auto_import_folder.is_empty()
-            && paths::overlap(Path::new(&self.watched_folder), Path::new(&self.auto_import_folder))
+            && paths::overlap(
+                Path::new(&self.watched_folder),
+                Path::new(&self.auto_import_folder),
+            )
         {
             return Ok(Some("The watched folder and the automatic import folder must be apart, not one in the other.".to_owned()));
         }
         if !self.auto_import_library.is_empty()
             && self.auto_import_library != known.auto_import_library
-            && !roots.iter().any(|root| paths::is_same(Path::new(&root.path), Path::new(&self.auto_import_library)))
+            && !roots.iter().any(|root| {
+                paths::is_same(Path::new(&root.path), Path::new(&self.auto_import_library))
+            })
         {
-            return Ok(Some(format!("\"{}\" is not one of your library folders.", self.auto_import_library)));
+            return Ok(Some(format!(
+                "\"{}\" is not one of your library folders.",
+                self.auto_import_library
+            )));
         }
         Ok(None)
     }
@@ -540,7 +681,10 @@ impl Upgrades {
         if let Some(problem) = new.problem(&Self::load(app), &app.db).await? {
             return Err(Error::bad(problem));
         }
-        write_whole(&app.config.in_config("upgrades.json"), &serde_json::to_string_pretty(&new)?)?;
+        write_whole(
+            &app.config.in_config("upgrades.json"),
+            &serde_json::to_string_pretty(&new)?,
+        )?;
         Ok(new)
     }
 
@@ -557,6 +701,9 @@ pub async fn upgrades(State(app): State<Shared>) -> Json<Upgrades> {
     Json(Upgrades::load(&app))
 }
 
-pub async fn change_upgrades(State(app): State<Shared>, Json(new): Json<Upgrades>) -> Result<Json<Upgrades>> {
+pub async fn change_upgrades(
+    State(app): State<Shared>,
+    Json(new): Json<Upgrades>,
+) -> Result<Json<Upgrades>> {
     Ok(Json(new.save(&app).await?))
 }

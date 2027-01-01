@@ -25,7 +25,12 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use time::OffsetDateTime;
 
-use crate::{App, Shared, dates, db::get, error::{Error, Result}, pages};
+use crate::{
+    App, Shared, dates,
+    db::get,
+    error::{Error, Result},
+    pages,
+};
 
 const COOKIE: &str = "listenarr_session";
 const ROUNDS: u32 = 100_000;
@@ -52,7 +57,13 @@ pub struct Attempts(Mutex<HashMap<Who, (u32, Option<Instant>)>>);
 impl Visitor {
     /// Without a sign-in, whoever is here may do everything.
     pub fn is_admin(&self) -> bool {
-        !matches!(self, Self::User { is_admin: false, .. })
+        !matches!(
+            self,
+            Self::User {
+                is_admin: false,
+                ..
+            }
+        )
     }
 }
 
@@ -212,7 +223,9 @@ pub async fn guard(State(app): State<Shared>, mut request: Request, next: Next) 
                 .into_response()
         };
     }
-    let only_reads = matches!(*request.method(), Method::GET | Method::HEAD) || is_open(&path) || path == "/logout";
+    let only_reads = matches!(*request.method(), Method::GET | Method::HEAD)
+        || is_open(&path)
+        || path == "/logout";
     let refusal = if only_reads {
         None
     } else if app.look {
@@ -226,9 +239,20 @@ pub async fn guard(State(app): State<Shared>, mut request: Request, next: Next) 
         return if path.starts_with("/api/") {
             (StatusCode::FORBIDDEN, Json(json!({ "message": refusal }))).into_response()
         } else {
-            let back = request.headers().get(header::REFERER).and_then(|from| from.to_str().ok());
-            let back = back.and_then(|from| from.split_once("://")?.1.split_once('/')).map(|(_, path)| format!("/{path}"));
-            crate::forms::go(safe_return(back.as_deref()), &crate::forms::Notice { is_problem: true, text: refusal.to_owned() })
+            let back = request
+                .headers()
+                .get(header::REFERER)
+                .and_then(|from| from.to_str().ok());
+            let back = back
+                .and_then(|from| from.split_once("://")?.1.split_once('/'))
+                .map(|(_, path)| format!("/{path}"));
+            crate::forms::go(
+                safe_return(back.as_deref()),
+                &crate::forms::Notice {
+                    is_problem: true,
+                    text: refusal.to_owned(),
+                },
+            )
         };
     }
     request.extensions_mut().insert(visitor);
@@ -438,27 +462,44 @@ pub async fn set_password(db: &sqlx::SqlitePool, name: &str, password: &str) -> 
         format!("{}:{}", STANDARD.encode(salt), STANDARD.encode(hash))
     })
     .await?;
-    let changed = sqlx::query("UPDATE Users SET PasswordHash = ? WHERE Username = ?").bind(&stored).bind(&name).execute(db).await?;
+    let changed = sqlx::query("UPDATE Users SET PasswordHash = ? WHERE Username = ?")
+        .bind(&stored)
+        .bind(&name)
+        .execute(db)
+        .await?;
     if changed.rows_affected() == 0 {
-        sqlx::query("INSERT INTO Users (Username, PasswordHash, IsAdmin, CreatedAt) VALUES (?, ?, 1, ?)")
-            .bind(&name)
-            .bind(&stored)
-            .bind(dates::now())
-            .execute(db)
-            .await?;
+        sqlx::query(
+            "INSERT INTO Users (Username, PasswordHash, IsAdmin, CreatedAt) VALUES (?, ?, 1, ?)",
+        )
+        .bind(&name)
+        .bind(&stored)
+        .bind(dates::now())
+        .execute(db)
+        .await?;
     } else {
         // Whoever knew the old password is signed out.
-        sqlx::query("DELETE FROM UserSessions WHERE Username = ?").bind(&name).execute(db).await?;
+        sqlx::query("DELETE FROM UserSessions WHERE Username = ?")
+            .bind(&name)
+            .execute(db)
+            .await?;
     }
     Ok(())
 }
 
 pub async fn admins(db: &sqlx::SqlitePool) -> Result<Vec<String>> {
-    Ok(sqlx::query_scalar("SELECT Username FROM Users WHERE IsAdmin ORDER BY Username").fetch_all(db).await?)
+    Ok(
+        sqlx::query_scalar("SELECT Username FROM Users WHERE IsAdmin ORDER BY Username")
+            .fetch_all(db)
+            .await?,
+    )
 }
 
 pub async fn list_admins(State(app): State<Shared>) -> Result<Json<Value>> {
-    let admins: Vec<Value> = admins(&app.db).await?.into_iter().map(|name| json!({ "username": name, "isAdmin": true })).collect();
+    let admins: Vec<Value> = admins(&app.db)
+        .await?
+        .into_iter()
+        .map(|name| json!({ "username": name, "isAdmin": true }))
+        .collect();
     Ok(Json(json!(admins)))
 }
 

@@ -8,7 +8,11 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-use crate::{App, Shared, error::{Error, Result}, memory, text};
+use crate::{
+    App, Shared,
+    error::{Error, Result},
+    memory, text,
+};
 
 pub const VERSION: &str = match option_env!("LISTENARR_BUILD") {
     Some(build) => build,
@@ -51,15 +55,27 @@ pub async fn config(State(app): State<Shared>) -> Json<Value> {
     Json(app.config.answer())
 }
 
-pub async fn change_config(State(app): State<Shared>, Json(changes): Json<Value>) -> Result<Json<Value>> {
-    let wants_sign_in = crate::json::find(&changes, "authenticationRequired").is_some_and(|value| {
-        value.as_bool().unwrap_or_else(|| value.as_str().is_some_and(|word| word.eq_ignore_ascii_case("true")))
-    });
+pub async fn change_config(
+    State(app): State<Shared>,
+    Json(changes): Json<Value>,
+) -> Result<Json<Value>> {
+    let wants_sign_in =
+        crate::json::find(&changes, "authenticationRequired").is_some_and(|value| {
+            value.as_bool().unwrap_or_else(|| {
+                value
+                    .as_str()
+                    .is_some_and(|word| word.eq_ignore_ascii_case("true"))
+            })
+        });
     if wants_sign_in && crate::auth::admins(&app.db).await?.is_empty() {
-        return Err(Error::bad("Cannot enable the login screen: no admin user exists."));
+        return Err(Error::bad(
+            "Cannot enable the login screen: no admin user exists.",
+        ));
     }
     if !changes.is_object() {
-        return Err(Error::bad("Startup configuration body must be a JSON object."));
+        return Err(Error::bad(
+            "Startup configuration body must be a JSON object.",
+        ));
     }
     app.config.change(&changes)?;
     Ok(Json(app.config.answer()))

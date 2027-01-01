@@ -1,103 +1,67 @@
 # What the Rust version can do
 
-The C# version on the branch `feature/sonarr-style-upgrades` stays the one to use until everything here is ticked.
+It does everything the C# version does for you: finding, downloading, importing, upgrading and following, with the same
+pages. It opens the same `config` folder: the same database, settings and sign-ins. Nothing in the database has a new form,
+so the C# version can still be started again afterwards.
 
-The Rust version opens the same `config` folder: the same database, settings and sign-ins. What is ticked is compared
-with answers that were recorded from the C# version (`reference/recorded`), field by field, on every push.
+How that was checked:
 
-## Stages
+- Answers that were recorded from the C# version for a made-up library (`reference/recorded`) are compared field by field
+  on every push.
+- Whole ways are run against pretend shops, indexers and download programs (`src/tests/flows.rs`): adding, downloading,
+  importing, upgrading, failing, blocking, sharing torrents, abook.link and its limits, NZBKing, the watched folders,
+  moving, and going on after a power cut.
+- On Windows, an older build updates itself to the new one, and comes back from one that does not start.
 
-1. **Reading** - sign-in, library, book, history, blocklist, wanted, status. This is where it is now. It writes nothing
-   except who is signed in.
-2. **Changing the library** - edit, monitor, delete, quality profiles, root folders, settings.
-3. **Finding** - metadata, Add New, indexers, search, abook.link, NZBKing.
-4. **Downloading** - SABnzbd, qBittorrent and the other clients, the queue, failed downloads.
-5. **Files** - importing, upgrading, moving, scanning, the watched folders.
-6. **The rest** - followed authors and series, calendar, notifications, Discord, Prowlarr, updating itself.
-7. **Switching over** - both versions on a copy of the real library, then the Rust one takes the place of the C# one.
+What only ever ran against pretend servers until somebody uses it for real: MyAnonamouse, NZBGet, Transmission, Deluge,
+Discord, and the services for notifications.
 
-Two versions must never work on the same downloads and files at once. So stages 2 to 6 are tested on copies, and only
-stage 7 touches the real library.
+**Only one of the two versions may run on a library.** To look at it beside the C# version, start it with `--look`, which
+changes nothing.
 
-## Pages
+## What is different on purpose
 
-- [x] Books: covers, filter, sort and search
-- [ ] Books: overview and table views, view options, mass editor
-- [x] Authors and series as lists
-- [ ] Authors and series: their own pages, with following and searching
-- [x] A book: details, files and history
-- [ ] A book: every button (search, edit, move, rename, delete, monitor)
-- [ ] Add New
-- [ ] Library Import
-- [ ] Calendar
-- [ ] Queue
-- [x] History: filter, search and pages
-- [ ] History: try again, delete, sort by column
-- [x] Blocklist: search and pages
-- [ ] Blocklist: remove
-- [x] Wanted: Missing and Cutoff Unmet, as lists
-- [ ] Wanted: search and select
-- [ ] Settings: Root Folders, Indexers, Clients, Quality Profiles, Notifications, Discord Bot, General
-- [x] System: Status, with memory, database and version
-- [ ] System: health messages, disk space and tasks
-- [ ] System: Updates
-- [x] System: About
-- [ ] System: About, with the list of changes
-- [ ] System: Log Files
-- [x] Sign in and out
-- [ ] Live changes without loading the page again (`/hubs/downloads`, `/hubs/logs`, `/hubs/settings`)
-
-## Background jobs
-
-- [ ] Searching for wanted books and better copies
-- [ ] Looking up books on abook.link
-- [ ] Adding new books of followed authors
-- [ ] Adding new books of followed series
-- [ ] Watching the download clients and the queue
-- [ ] Downloading files directly
-- [ ] Importing finished downloads
-- [ ] Importing from the automatic import folder
-- [ ] Watching the folder for failed books
-- [ ] Cleaning up after moved downloads
-- [ ] Forgetting old import jobs
-- [ ] Moving books
-- [ ] Scanning the library, and for files without a book
-- [ ] Reading the details of files
-- [ ] Getting FFmpeg
-- [ ] Cleaning up old covers
-- [ ] Updating itself
+- Audible, Audnexus and MyAnonamouse are asked under Listenarr's own name.
+- The details of sound files are read by the program itself. FFmpeg is not needed, and not downloaded.
+- RAR and 7z archives are opened with the `tar` of Windows. ZIP needs nothing.
+- The daily look through the library reports missing files under System, Status, and never forgets them by itself. "Refresh"
+  on the book does.
+- Moves and imports are written down before they begin, and put right at the next start. So there are no jobs to recover by
+  hand, and the addresses for that are gone.
+- The pages are made by the program. So the addresses that only the old pages used are gone too, and so are the live
+  connections under `/hubs`; `/live` takes their place.
 
 ## Addresses
 
-19 of 218. All start with `/api/v1`. Ticked ones answer like the C# version, apart from `/system/info`, which only has what
-makes sense for this program, and `/images`, which only has the covers that are already there.
+For other programs, such as Prowlarr. 157 of 218 are here, all under `/api/v1`. The others were for the old pages, for searching for
+faults, or for jobs that no longer exist. `/system/info` only has what makes sense for this program.
 
 ### abook.link
 
-- [ ] `GET /abook-link`
-- [ ] `PUT /abook-link/first`
-- [ ] `POST /abook-link/next`
-- [ ] `DELETE /abook-link/not-found`
-- [ ] `GET /abook-link/not-found`
-- [ ] `PUT /abook-link/nzbking`
-- [ ] `POST /abook-link/nzbking/test`
+- [x] `GET /abook-link`
+- [x] `PUT /abook-link/first`
+- [x] `POST /abook-link/next`
+- [x] `DELETE /abook-link/not-found`
+- [x] `GET /abook-link/not-found`
+- [x] `PUT /abook-link/nzbking`
+- [x] `POST /abook-link/nzbking/test`
 
 ### Account
 
-- [ ] `GET /account/admins`
+- [x] `GET /account/admins`
 - [x] `POST /account/login`
 - [x] `POST /account/logout`
 - [x] `GET /account/me`
 
 ### Antiforgery
 
-- [ ] `GET /antiforgery/token`
+- [x] `GET /antiforgery/token`
 
 ### API key
 
 - [ ] `GET /configuration/apikey`
-- [ ] `POST /configuration/apikey/generate-initial`
-- [ ] `POST /configuration/apikey/regenerate`
+- [x] `POST /configuration/apikey/generate-initial`
+- [x] `POST /configuration/apikey/regenerate`
 
 ### Automatic import folder
 
@@ -106,12 +70,12 @@ makes sense for this program, and `/images`, which only has the covers that are 
 
 ### Blocklist
 
-- [ ] `DELETE /blocklist`
+- [x] `DELETE /blocklist`
 - [x] `GET /blocklist`
-- [ ] `DELETE /blocklist/audiobook/{audiobookId}`
+- [x] `DELETE /blocklist/audiobook/{audiobookId}`
 - [x] `GET /blocklist/audiobook/{audiobookId}`
-- [ ] `POST /blocklist/remove`
-- [ ] `DELETE /blocklist/{id}`
+- [x] `POST /blocklist/remove`
+- [x] `DELETE /blocklist/{id}`
 
 ### Book locks
 
@@ -120,24 +84,24 @@ makes sense for this program, and `/images`, which only has the covers that are 
 
 ### Diagnostics
 
-- [ ] `POST /diagnostics/test-notification`
+- [x] `POST /diagnostics/test-notification`
 
 ### Discord
 
-- [ ] `GET /discord/bot-status`
+- [x] `GET /discord/bot-status`
 - [ ] `GET /discord/diagnostics`
 - [ ] `POST /discord/register-commands`
-- [ ] `POST /discord/start-bot`
+- [x] `POST /discord/start-bot`
 - [ ] `GET /discord/status`
-- [ ] `POST /discord/stop-bot`
+- [x] `POST /discord/stop-bot`
 
 ### Download clients
 
-- [ ] `GET /download-clients`
-- [ ] `POST /download-clients`
-- [ ] `POST /download-clients/test`
-- [ ] `DELETE /download-clients/{id}`
-- [ ] `GET /download-clients/{id}`
+- [x] `GET /download-clients`
+- [x] `POST /download-clients`
+- [x] `POST /download-clients/test`
+- [x] `DELETE /download-clients/{id}`
+- [x] `GET /download-clients/{id}`
 
 ### Downloading
 
@@ -145,23 +109,23 @@ makes sense for this program, and `/images`, which only has the covers that are 
 - [ ] `GET /download/cached/{downloadId}/torrent`
 - [ ] `GET /download/processing/activity`
 - [ ] `GET /download/processing/stats`
-- [ ] `GET /download/queue`
-- [ ] `DELETE /download/queue/{downloadId}`
+- [x] `GET /download/queue`
+- [x] `DELETE /download/queue/{downloadId}`
 - [ ] `POST /download/reprocess/all`
 - [ ] `POST /download/reprocess/bulk`
-- [ ] `POST /download/reprocess/{downloadId}`
-- [ ] `POST /download/search-and-download`
-- [ ] `POST /download/send`
+- [x] `POST /download/reprocess/{downloadId}`
+- [x] `POST /download/search-and-download`
+- [x] `POST /download/send`
 
 ### Downloads and the queue
 
-- [ ] `GET /downloads`
-- [ ] `GET /downloads/active`
-- [ ] `DELETE /downloads/completed`
-- [ ] `DELETE /downloads/failed`
-- [ ] `DELETE /downloads/{id}`
-- [ ] `GET /downloads/{id}`
-- [ ] `POST /downloads/{id}/retry-import`
+- [x] `GET /downloads`
+- [x] `GET /downloads/active`
+- [x] `DELETE /downloads/completed`
+- [x] `DELETE /downloads/failed`
+- [x] `DELETE /downloads/{id}`
+- [x] `GET /downloads/{id}`
+- [x] `POST /downloads/{id}/retry-import`
 
 ### FFmpeg
 
@@ -170,85 +134,85 @@ makes sense for this program, and `/images`, which only has the covers that are 
 
 ### Folder picker
 
-- [ ] `GET /filesystem/browse`
+- [x] `GET /filesystem/browse`
 - [ ] `GET /filesystem/check-volume`
-- [ ] `GET /filesystem/validate`
+- [x] `GET /filesystem/validate`
 
 ### Followed authors
 
-- [ ] `POST /authors/monitoring`
-- [ ] `GET /authors/monitoring/status`
-- [ ] `DELETE /authors/monitoring/{id}`
-- [ ] `PUT /authors/monitoring/{id}/quality-profile`
+- [x] `POST /authors/monitoring`
+- [x] `GET /authors/monitoring/status`
+- [x] `DELETE /authors/monitoring/{id}`
+- [x] `PUT /authors/monitoring/{id}/quality-profile`
 
 ### Followed series
 
-- [ ] `POST /series/monitoring`
-- [ ] `GET /series/monitoring/status`
-- [ ] `DELETE /series/monitoring/{id}`
-- [ ] `PUT /series/monitoring/{id}/quality-profile`
+- [x] `POST /series/monitoring`
+- [x] `GET /series/monitoring/status`
+- [x] `DELETE /series/monitoring/{id}`
+- [x] `PUT /series/monitoring/{id}/quality-profile`
 
 ### History
 
 - [x] `GET /history`
 - [x] `GET /history/audiobook/{audiobookId}`
-- [ ] `DELETE /history/cleanup`
-- [ ] `DELETE /history/clear`
+- [x] `DELETE /history/cleanup`
+- [x] `DELETE /history/clear`
 - [x] `GET /history/indexers`
 - [x] `GET /history/recent`
-- [ ] `GET /history/source/{source}`
-- [ ] `GET /history/type/{eventType}`
-- [ ] `DELETE /history/{id}`
-- [ ] `GET /history/{id}/details`
+- [x] `GET /history/source/{source}`
+- [x] `GET /history/type/{eventType}`
+- [x] `DELETE /history/{id}`
+- [x] `GET /history/{id}/details`
 
 ### Images
 
-- [ ] `DELETE /images/{identifier}`
+- [x] `DELETE /images/{identifier}`
 - [x] `GET /images/{identifier}`
 
 ### Indexers
 
-- [ ] `GET /indexers`
-- [ ] `POST /indexers`
-- [ ] `GET /indexers/enabled`
-- [ ] `POST /indexers/prowlarr/import`
-- [ ] `POST /indexers/test`
-- [ ] `DELETE /indexers/{id}`
-- [ ] `GET /indexers/{id}`
-- [ ] `PUT /indexers/{id}`
+- [x] `GET /indexers`
+- [x] `POST /indexers`
+- [x] `GET /indexers/enabled`
+- [x] `POST /indexers/prowlarr/import`
+- [x] `POST /indexers/test`
+- [x] `DELETE /indexers/{id}`
+- [x] `GET /indexers/{id}`
+- [x] `PUT /indexers/{id}`
 - [ ] `POST /indexers/{id}/debug-search`
-- [ ] `POST /indexers/{id}/test`
-- [ ] `PUT /indexers/{id}/toggle`
+- [x] `POST /indexers/{id}/test`
+- [x] `PUT /indexers/{id}/toggle`
 
 ### Library
 
 - [x] `GET /library`
-- [ ] `POST /library/add`
-- [ ] `POST /library/bulk-update`
-- [ ] `GET /library/by-asin/{asin}`
-- [ ] `GET /library/by-isbn/{isbn}`
-- [ ] `POST /library/delete-bulk`
+- [x] `POST /library/add`
+- [x] `POST /library/bulk-update`
+- [x] `GET /library/by-asin/{asin}`
+- [x] `GET /library/by-isbn/{isbn}`
+- [x] `POST /library/delete-bulk`
 - [ ] `GET /library/move`
 - [ ] `POST /library/move/requeue/{jobId}`
 - [ ] `GET /library/move/{jobId}`
-- [ ] `POST /library/preview-path`
+- [x] `POST /library/preview-path`
 - [ ] `POST /library/rename`
 - [ ] `POST /library/rename/preview`
 - [ ] `POST /library/scan/requeue/{jobId}`
 - [ ] `GET /library/scan/{jobId}`
-- [ ] `DELETE /library/{id}`
+- [x] `DELETE /library/{id}`
 - [x] `GET /library/{id}`
-- [ ] `PUT /library/{id}`
+- [x] `PUT /library/{id}`
 - [ ] `GET /library/{id}/delete-capabilities`
 - [ ] `GET /library/{id}/files-debug`
 - [x] `GET /library/{id}/identifiers`
-- [ ] `PUT /library/{id}/identifiers`
+- [x] `PUT /library/{id}/identifiers`
 - [ ] `POST /library/{id}/move`
 - [ ] `GET /library/{id}/move/recovery`
-- [ ] `POST /library/{id}/rename`
-- [ ] `POST /library/{id}/rename/preview`
-- [ ] `POST /library/{id}/rescan-metadata`
-- [ ] `POST /library/{id}/scan`
+- [x] `POST /library/{id}/rename`
+- [x] `POST /library/{id}/rename/preview`
+- [x] `POST /library/{id}/rescan-metadata`
+- [x] `POST /library/{id}/scan`
 
 ### Manual import
 
@@ -257,17 +221,17 @@ makes sense for this program, and `/images`, which only has the covers that are 
 
 ### Metadata
 
-- [ ] `GET /metadata/asin-from-isbn/{isbn}`
-- [ ] `GET /metadata/audible/{asin}`
-- [ ] `GET /metadata/author`
-- [ ] `GET /metadata/author/books`
-- [ ] `POST /metadata/author/books/refresh`
-- [ ] `POST /metadata/author/refresh`
-- [ ] `GET /metadata/series`
-- [ ] `GET /metadata/series/books`
-- [ ] `POST /metadata/series/books/refresh`
-- [ ] `POST /metadata/series/refresh`
-- [ ] `GET /metadata/{asin}`
+- [x] `GET /metadata/asin-from-isbn/{isbn}`
+- [x] `GET /metadata/audible/{asin}`
+- [x] `GET /metadata/author`
+- [x] `GET /metadata/author/books`
+- [x] `POST /metadata/author/books/refresh`
+- [x] `POST /metadata/author/refresh`
+- [x] `GET /metadata/series`
+- [x] `GET /metadata/series/books`
+- [x] `POST /metadata/series/books/refresh`
+- [x] `POST /metadata/series/refresh`
+- [x] `GET /metadata/{asin}`
 
 ### Metadata sources
 
@@ -291,41 +255,41 @@ makes sense for this program, and `/images`, which only has the covers that are 
 
 ### Notifications
 
-- [ ] `POST /notifications/test`
+- [x] `POST /notifications/test`
 
 ### Program settings
 
 - [x] `GET /configuration/bootstrap`
-- [ ] `GET /configuration/startupconfig`
-- [ ] `POST /configuration/startupconfig`
+- [x] `GET /configuration/startupconfig`
+- [x] `POST /configuration/startupconfig`
 
 ### Prowlarr
 
 - [ ] `POST /prowlarr/debug/indexers/publish`
 - [ ] `GET /prowlarr/debug/settings/clients`
 - [ ] `POST /prowlarr/debug/test`
-- [ ] `GET /prowlarr/indexer`
-- [ ] `POST /prowlarr/indexer`
-- [ ] `GET /prowlarr/indexer/info`
-- [ ] `GET /prowlarr/indexer/schema`
-- [ ] `GET /prowlarr/indexer/test`
-- [ ] `POST /prowlarr/indexer/test`
-- [ ] `DELETE /prowlarr/indexer/{id}`
-- [ ] `GET /prowlarr/indexer/{id}`
-- [ ] `PUT /prowlarr/indexer/{id}`
-- [ ] `GET /prowlarr/indexers`
-- [ ] `POST /prowlarr/indexers`
-- [ ] `GET /prowlarr/indexers/schema`
-- [ ] `GET /prowlarr/system/status`
+- [x] `GET /prowlarr/indexer`
+- [x] `POST /prowlarr/indexer`
+- [x] `GET /prowlarr/indexer/info`
+- [x] `GET /prowlarr/indexer/schema`
+- [x] `GET /prowlarr/indexer/test`
+- [x] `POST /prowlarr/indexer/test`
+- [x] `DELETE /prowlarr/indexer/{id}`
+- [x] `GET /prowlarr/indexer/{id}`
+- [x] `PUT /prowlarr/indexer/{id}`
+- [x] `GET /prowlarr/indexers`
+- [x] `POST /prowlarr/indexers`
+- [x] `GET /prowlarr/indexers/schema`
+- [x] `GET /prowlarr/system/status`
 
 ### Quality profiles
 
 - [x] `GET /qualityprofile`
-- [ ] `POST /qualityprofile`
+- [x] `POST /qualityprofile`
 - [x] `GET /qualityprofile/default`
-- [ ] `DELETE /qualityprofile/{id}`
+- [x] `DELETE /qualityprofile/{id}`
 - [x] `GET /qualityprofile/{id}`
-- [ ] `PUT /qualityprofile/{id}`
+- [x] `PUT /qualityprofile/{id}`
 - [ ] `POST /qualityprofile/{id}/score`
 
 ### Reading files again
@@ -335,23 +299,23 @@ makes sense for this program, and `/images`, which only has the covers that are 
 
 ### Remote path mappings
 
-- [ ] `GET /remotepathmappings`
-- [ ] `POST /remotepathmappings`
-- [ ] `GET /remotepathmappings/client/{downloadClientId}`
-- [ ] `POST /remotepathmappings/translate`
-- [ ] `DELETE /remotepathmappings/{id}`
-- [ ] `GET /remotepathmappings/{id}`
-- [ ] `PUT /remotepathmappings/{id}`
+- [x] `GET /remotepathmappings`
+- [x] `POST /remotepathmappings`
+- [x] `GET /remotepathmappings/client/{downloadClientId}`
+- [x] `POST /remotepathmappings/translate`
+- [x] `DELETE /remotepathmappings/{id}`
+- [x] `GET /remotepathmappings/{id}`
+- [x] `PUT /remotepathmappings/{id}`
 
 ### Root folders
 
-- [ ] `GET /rootfolders`
-- [ ] `POST /rootfolders`
+- [x] `GET /rootfolders`
+- [x] `POST /rootfolders`
 - [ ] `GET /rootfolders/unmatched-results/{jobId}`
-- [ ] `DELETE /rootfolders/{id}`
-- [ ] `GET /rootfolders/{id}`
-- [ ] `PATCH /rootfolders/{id}`
-- [ ] `PUT /rootfolders/{id}`
+- [x] `DELETE /rootfolders/{id}`
+- [x] `GET /rootfolders/{id}`
+- [x] `PATCH /rootfolders/{id}`
+- [x] `PUT /rootfolders/{id}`
 - [ ] `POST /rootfolders/{id}/confirm-current-folder`
 - [ ] `POST /rootfolders/{id}/path-changes`
 - [ ] `POST /rootfolders/{id}/scan-unmatched`
@@ -362,30 +326,30 @@ makes sense for this program, and `/images`, which only has the covers that are 
 
 - [ ] `GET /search`
 - [ ] `POST /search`
-- [ ] `GET /search/audible`
-- [ ] `GET /search/audible/series`
-- [ ] `GET /search/audible/series/books/{asin}`
-- [ ] `GET /search/indexers`
-- [ ] `GET /search/intelligent`
+- [x] `GET /search/audible`
+- [x] `GET /search/audible/series`
+- [x] `GET /search/audible/series/books/{asin}`
+- [x] `GET /search/indexers`
+- [x] `GET /search/intelligent`
 - [ ] `POST /search/test/{apiId}`
-- [ ] `GET /search/title`
+- [x] `GET /search/title`
 - [ ] `GET /search/{apiId}`
 
 ### Settings
 
-- [ ] `GET /configuration/prowlarr-import`
-- [ ] `GET /configuration/settings`
-- [ ] `POST /configuration/settings`
+- [x] `GET /configuration/prowlarr-import`
+- [x] `GET /configuration/settings`
+- [x] `POST /configuration/settings`
 
 ### System
 
-- [ ] `GET /system/health`
+- [x] `GET /system/health`
 - [x] `GET /system/info`
-- [ ] `GET /system/logs`
-- [ ] `GET /system/logs/download`
+- [x] `GET /system/logs`
+- [x] `GET /system/logs/download`
 - [ ] `POST /system/logs/test`
 - [x] `GET /system/ready`
-- [ ] `GET /system/storage`
+- [x] `GET /system/storage`
 
 ### Unfinished imports
 
@@ -393,15 +357,15 @@ makes sense for this program, and `/images`, which only has the covers that are 
 
 ### Updates
 
-- [ ] `GET /system/updates`
-- [ ] `PUT /system/updates/automatic`
-- [ ] `POST /system/updates/check`
-- [ ] `POST /system/updates/install`
+- [x] `GET /system/updates`
+- [x] `PUT /system/updates/automatic`
+- [x] `POST /system/updates/check`
+- [x] `POST /system/updates/install`
 
 ### Upgrades
 
-- [ ] `GET /upgrades/settings`
-- [ ] `PUT /upgrades/settings`
+- [x] `GET /upgrades/settings`
+- [x] `PUT /upgrades/settings`
 
 ### Watched folder
 

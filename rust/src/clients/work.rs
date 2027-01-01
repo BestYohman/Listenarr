@@ -103,11 +103,16 @@ impl Which<'_> {
 }
 
 pub fn has_category(client: &Client, category: &str) -> bool {
-    client.category().is_none_or(|own| own.eq_ignore_ascii_case(category))
+    client
+        .category()
+        .is_none_or(|own| own.eq_ignore_ascii_case(category))
 }
 
 fn unknown(client: &Client) -> Error {
-    Error::bad(format!("Listenarr does not know how to talk to \"{}\".", client.kind))
+    Error::bad(format!(
+        "Listenarr does not know how to talk to \"{}\".",
+        client.kind
+    ))
 }
 
 pub async fn test(client: &Client) -> Result<String> {
@@ -126,22 +131,45 @@ pub async fn add(client: &Client, parcel: &Parcel) -> Result<String> {
     match (client.kind.to_lowercase().as_str(), parcel) {
         ("sabnzbd", Parcel::Nzb { text, title }) => sabnzbd::add(client, text, title).await,
         ("nzbget", Parcel::Nzb { text, title }) => nzbget::add(client, text, title).await,
-        ("qbittorrent", Parcel::Torrent { hash, file, magnet, title }) => {
-            qbittorrent::add(client, hash, file.as_deref(), magnet.as_deref(), title).await
+        (
+            "qbittorrent",
+            Parcel::Torrent {
+                hash,
+                file,
+                magnet,
+                title,
+            },
+        ) => qbittorrent::add(client, hash, file.as_deref(), magnet.as_deref(), title).await,
+        ("transmission", Parcel::Torrent { file, magnet, .. }) => {
+            transmission::add(client, file.as_deref(), magnet.as_deref()).await
         }
-        ("transmission", Parcel::Torrent { file, magnet, .. }) => transmission::add(client, file.as_deref(), magnet.as_deref()).await,
-        ("deluge", Parcel::Torrent { hash, file, magnet, title }) => {
-            deluge::add(client, hash, file.as_deref(), magnet.as_deref(), title).await
-        }
-        ("sabnzbd" | "nzbget", _) => Err(Error::bad(format!("{} cannot download torrents.", client.name))),
-        ("qbittorrent" | "transmission" | "deluge", _) => Err(Error::bad(format!("{} cannot download from Usenet.", client.name))),
+        (
+            "deluge",
+            Parcel::Torrent {
+                hash,
+                file,
+                magnet,
+                title,
+            },
+        ) => deluge::add(client, hash, file.as_deref(), magnet.as_deref(), title).await,
+        ("sabnzbd" | "nzbget", _) => Err(Error::bad(format!(
+            "{} cannot download torrents.",
+            client.name
+        ))),
+        ("qbittorrent" | "transmission" | "deluge", _) => Err(Error::bad(format!(
+            "{} cannot download from Usenet.",
+            client.name
+        ))),
         _ => Err(unknown(client)),
     }
 }
 
 pub async fn list(client: &Client, which: Which<'_>) -> Result<Listing> {
     if matches!(which, Which::Only([])) {
-        return Ok(Listing { items: Vec::new(), is_complete: true });
+        return Ok(Listing {
+            items: Vec::new(),
+            is_complete: true,
+        });
     }
     match client.kind.to_lowercase().as_str() {
         "sabnzbd" => sabnzbd::list(client, which).await,
@@ -154,7 +182,11 @@ pub async fn list(client: &Client, which: Which<'_>) -> Result<Listing> {
 }
 
 pub async fn one(client: &Client, id: &str) -> Result<Option<Item>> {
-    Ok(list(client, Which::Only(&[id.to_owned()])).await?.items.into_iter().next())
+    Ok(list(client, Which::Only(&[id.to_owned()]))
+        .await?
+        .items
+        .into_iter()
+        .next())
 }
 
 /// Also fine when it is not there any more.
@@ -171,7 +203,9 @@ pub async fn remove(client: &Client, id: &str, with_files: bool) -> Result<()> {
 
 /// Puts it into the category for books that are in the library, if there is one.
 pub async fn mark_imported(client: &Client, id: &str) -> Result<()> {
-    let Some(category) = client.setting("postImportCategory") else { return Ok(()) };
+    let Some(category) = client.setting("postImportCategory") else {
+        return Ok(());
+    };
     match client.kind.to_lowercase().as_str() {
         "qbittorrent" => qbittorrent::set_category(client, id, &category).await,
         "deluge" => deluge::set_category(client, id, &category).await,
@@ -185,8 +219,16 @@ pub async fn mark_imported(client: &Client, id: &str) -> Result<()> {
 pub fn join(folder: &str, name: &str) -> String {
     let is_windows = folder.contains('\\') || folder.get(1..2) == Some(":");
     let sign = if is_windows { '\\' } else { '/' };
-    let name = if is_windows { name.replace('/', "\\") } else { name.to_owned() };
-    format!("{}{sign}{}", folder.trim_end_matches(['/', '\\']), name.trim_start_matches(sign))
+    let name = if is_windows {
+        name.replace('/', "\\")
+    } else {
+        name.to_owned()
+    };
+    format!(
+        "{}{sign}{}",
+        folder.trim_end_matches(['/', '\\']),
+        name.trim_start_matches(sign)
+    )
 }
 
 /// The one file or folder that holds all files of a torrent.
@@ -196,8 +238,15 @@ pub fn content_of(folder: &str, files: &[String]) -> Option<String> {
         return Some(join(folder, first));
     }
     let top = first.split(['/', '\\']).next()?;
-    let has_top = files.iter().all(|file| file.split_once(['/', '\\']).is_some_and(|(start, _)| start == top));
-    Some(if has_top { join(folder, top) } else { folder.to_owned() })
+    let has_top = files.iter().all(|file| {
+        file.split_once(['/', '\\'])
+            .is_some_and(|(start, _)| start == top)
+    });
+    Some(if has_top {
+        join(folder, top)
+    } else {
+        folder.to_owned()
+    })
 }
 
 #[cfg(test)]
@@ -206,11 +255,28 @@ mod tests {
 
     #[test]
     fn joins_like_the_other_computer() {
-        assert_eq!(join("H:\\Downloads\\", "A Book/01.mp3"), "H:\\Downloads\\A Book\\01.mp3");
+        assert_eq!(
+            join("H:\\Downloads\\", "A Book/01.mp3"),
+            "H:\\Downloads\\A Book\\01.mp3"
+        );
         assert_eq!(join("/data", "A Book/01.mp3"), "/data/A Book/01.mp3");
-        let files = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
-        assert_eq!(content_of("/data", &files(&["Book.m4b"])).as_deref(), Some("/data/Book.m4b"));
-        assert_eq!(content_of("/data", &files(&["Book/1.mp3", "Book/2.mp3"])).as_deref(), Some("/data/Book"));
-        assert_eq!(content_of("/data", &files(&["1.mp3", "2.mp3"])).as_deref(), Some("/data"));
+        let files = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            content_of("/data", &files(&["Book.m4b"])).as_deref(),
+            Some("/data/Book.m4b")
+        );
+        assert_eq!(
+            content_of("/data", &files(&["Book/1.mp3", "Book/2.mp3"])).as_deref(),
+            Some("/data/Book")
+        );
+        assert_eq!(
+            content_of("/data", &files(&["1.mp3", "2.mp3"])).as_deref(),
+            Some("/data")
+        );
     }
 }

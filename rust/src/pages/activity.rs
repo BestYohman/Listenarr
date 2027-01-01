@@ -77,12 +77,16 @@ fn row(line: &Line) -> Markup {
 pub async fn show(State(app): State<Shared>, frame: Frame) -> crate::error::Result<Markup> {
     let lines = queue::lines(&app).await?;
     let problems = app.monitor.problems();
-    let (waiting, others): (Vec<&Line>, Vec<&Line>) = lines.iter().partition(|line| line.status == "importblocked");
-    let table = |lines: &[&Line]| html! {
-        div.table { table {
-            thead { tr { th { "Book" } th { "Status" } th { "Size" } th { "With" } th { "Added" } th { span.hidden { "Options" } } } }
-            tbody { @for line in lines { (row(line)) } }
-        } }
+    let (waiting, others): (Vec<&Line>, Vec<&Line>) = lines
+        .iter()
+        .partition(|line| line.status == "importblocked");
+    let table = |lines: &[&Line]| {
+        html! {
+            div.table { table {
+                thead { tr { th { "Book" } th { "Status" } th { "Size" } th { "With" } th { "Added" } th { span.hidden { "Options" } } } }
+                tbody { @for line in lines { (row(line)) } }
+            } }
+        }
     };
     let body = html! {
         div data-live {
@@ -105,9 +109,16 @@ pub async fn act(State(app): State<Shared>, _: Fields) -> Response {
     crate::forms::done("/activity", "The download programs are asked now.")
 }
 
-pub async fn one(State(app): State<Shared>, frame: Frame, Path(id): Path<String>) -> crate::error::Result<Markup> {
+pub async fn one(
+    State(app): State<Shared>,
+    frame: Frame,
+    Path(id): Path<String>,
+) -> crate::error::Result<Markup> {
     let lines = queue::lines(&app).await?;
-    let line = lines.iter().find(|line| line.id == id).ok_or_else(|| Error::not_found("This download is no longer in the queue."))?;
+    let line = lines
+        .iter()
+        .find(|line| line.id == id)
+        .ok_or_else(|| Error::not_found("This download is no longer in the queue."))?;
     let to = format!("/activity/{id}");
     let body = html! {
         section.panel {
@@ -142,19 +153,45 @@ pub async fn one(State(app): State<Shared>, frame: Frame, Path(id): Path<String>
             }
         }
     };
-    Ok(layout::page(&frame, "/activity", "Download", &html! {}, &body))
+    Ok(layout::page(
+        &frame,
+        "/activity",
+        "Download",
+        &html! {},
+        &body,
+    ))
 }
 
 pub async fn change(State(app): State<Shared>, Path(id): Path<String>, fields: Fields) -> Response {
     let back = format!("/activity/{id}");
     match fields.get("do").unwrap_or_default() {
-        "approve" => finish("/activity", queue::import_again(&app, &id, true).await, |()| "It is imported now, and takes the place of your copy.".to_owned()),
-        "again" => finish("/activity", queue::import_again(&app, &id, false).await, |()| "It is tried again.".to_owned()),
+        "approve" => finish(
+            "/activity",
+            queue::import_again(&app, &id, true).await,
+            |()| "It is imported now, and takes the place of your copy.".to_owned(),
+        ),
+        "again" => finish(
+            "/activity",
+            queue::import_again(&app, &id, false).await,
+            |()| "It is tried again.".to_owned(),
+        ),
         "remove" => {
-            let how = HowToRemove { block: fields.is_ticked("block"), keep_in_client: !fields.is_ticked("client"), with_files: fields.is_ticked("files") };
+            let how = HowToRemove {
+                block: fields.is_ticked("block"),
+                keep_in_client: !fields.is_ticked("client"),
+                with_files: fields.is_ticked("files"),
+            };
             let result = queue::remove(&app, &id, how).await;
-            finish(if result.is_ok() { "/activity" } else { &back }, result, |download| format!("\"{}\" is removed.", download.title))
+            finish(
+                if result.is_ok() { "/activity" } else { &back },
+                result,
+                |download| format!("\"{}\" is removed.", download.title),
+            )
         }
-        _ => finish(&back, Err::<(), _>(Error::bad("That cannot be done here.")), |()| String::new()),
+        _ => finish(
+            &back,
+            Err::<(), _>(Error::bad("That cannot be done here.")),
+            |()| String::new(),
+        ),
     }
 }

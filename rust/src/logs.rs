@@ -17,10 +17,17 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tracing::{Event, Level, Subscriber, field::{Field, Visit}};
+use tracing::{
+    Event, Level, Subscriber,
+    field::{Field, Visit},
+};
 use tracing_subscriber::{Layer, layer::Context};
 
-use crate::{Shared, dates, error::{Error, Result}, http::hide_keys};
+use crate::{
+    Shared, dates,
+    error::{Error, Result},
+    http::hide_keys,
+};
 
 const MOST_LINES: usize = 2000;
 const DAYS: u64 = 14;
@@ -56,7 +63,12 @@ pub fn keep_in(folder: PathBuf) {
 fn forget_old(folder: &Path) {
     for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let is_ours = file.file_name().to_string_lossy().starts_with(START);
-        let is_old = file.metadata().and_then(|file| file.modified()).ok().and_then(|at| at.elapsed().ok()).is_some_and(|age| age.as_secs() > DAYS * 86_400);
+        let is_old = file
+            .metadata()
+            .and_then(|file| file.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age.as_secs() > DAYS * 86_400);
         if is_ours && is_old {
             let _ = std::fs::remove_file(file.path());
         }
@@ -69,12 +81,22 @@ impl Log {
             let day = line.at.get(..10).unwrap_or_default().to_owned();
             if self.file.as_ref().is_none_or(|(known, _)| *known != day) {
                 forget_old(folder);
-                let file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{START}{day}.log")));
+                let file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(folder.join(format!("{START}{day}.log")));
                 self.file = file.ok().map(|file| (day, file));
             }
             if let Some((_, file)) = &mut self.file {
                 // A full drive must not stop the program.
-                let _ = writeln!(file, "{} [{}] {}: {}", line.at.get(..19).unwrap_or(&line.at), line.level, line.source, line.message);
+                let _ = writeln!(
+                    file,
+                    "{} [{}] {}: {}",
+                    line.at.get(..19).unwrap_or(&line.at),
+                    line.level,
+                    line.source,
+                    line.message
+                );
             }
         }
         if self.lines.len() >= MOST_LINES {
@@ -112,10 +134,19 @@ impl<S: Subscriber> Layer<S> for Keeper {
             Level::INFO => "Info",
             _ => "Debug",
         };
-        let source = event.metadata().target().trim_start_matches("listenarr::").to_owned();
+        let source = event
+            .metadata()
+            .target()
+            .trim_start_matches("listenarr::")
+            .to_owned();
         let message = hide_keys(&format!("{}{}", words.message, words.rest));
         if let Ok(mut log) = LOG.lock() {
-            log.add(Line { at: dates::now(), level, source, message });
+            log.add(Line {
+                at: dates::now(),
+                level,
+                source,
+                message,
+            });
         }
     }
 }
@@ -132,7 +163,10 @@ pub fn lines(level: &str, words: &str, most: usize) -> Vec<Line> {
     log.lines
         .iter()
         .rev()
-        .filter(|line| levels.contains(&line.level) && (words.is_empty() || line.message.to_lowercase().contains(&words)))
+        .filter(|line| {
+            levels.contains(&line.level)
+                && (words.is_empty() || line.message.to_lowercase().contains(&words))
+        })
         .take(most)
         .cloned()
         .collect()
@@ -149,7 +183,12 @@ pub fn files() -> Vec<(String, u64)> {
         .into_iter()
         .flatten()
         .flatten()
-        .map(|file| (file.file_name().to_string_lossy().into_owned(), file.metadata().map_or(0, |file| file.len())))
+        .map(|file| {
+            (
+                file.file_name().to_string_lossy().into_owned(),
+                file.metadata().map_or(0, |file| file.len()),
+            )
+        })
         .filter(|(name, _)| name.starts_with(START) && name.ends_with(".log"))
         .collect();
     files.sort_by(|a, b| b.cmp(a));
@@ -166,14 +205,32 @@ pub struct Ask {
 }
 
 pub async fn index(Query(ask): Query<Ask>) -> Json<Value> {
-    let lines = lines(&ask.level, &ask.search, ask.limit.unwrap_or(500).min(MOST_LINES));
+    let lines = lines(
+        &ask.level,
+        &ask.search,
+        ask.limit.unwrap_or(500).min(MOST_LINES),
+    );
     Json(json!({ "logs": lines, "total": lines.len() }))
 }
 
 pub async fn download(State(_): State<Shared>, Query(ask): Query<Ask>) -> Result<Response> {
     let known = files();
     let wanted = ask.file.as_deref();
-    let name = known.iter().map(|(name, _)| name.as_str()).find(|name| wanted.is_none_or(|wanted| wanted == *name)).ok_or_else(|| Error::not_found("There is no such log."))?;
+    let name = known
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .find(|name| wanted.is_none_or(|wanted| wanted == *name))
+        .ok_or_else(|| Error::not_found("There is no such log."))?;
     let bytes = tokio::fs::read(folder().unwrap_or_default().join(name)).await?;
-    Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8".to_owned()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))], bytes).into_response())
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_owned()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
 }

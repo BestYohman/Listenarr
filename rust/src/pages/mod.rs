@@ -53,11 +53,16 @@ impl FromRequestParts<Shared> for Frame {
         )
         .fetch_one(&app.db)
         .await?;
-        let active = sqlx::query_scalar("SELECT count(*) FROM Downloads WHERE Status IN (0, 1, 2, 5, 8, 9)")
-            .fetch_one(&app.db)
-            .await?;
+        let active =
+            sqlx::query_scalar("SELECT count(*) FROM Downloads WHERE Status IN (0, 1, 2, 5, 8, 9)")
+                .fetch_one(&app.db)
+                .await?;
         Ok(Self {
-            visitor: parts.extensions.get::<Visitor>().cloned().unwrap_or(Visitor::Nobody),
+            visitor: parts
+                .extensions
+                .get::<Visitor>()
+                .cloned()
+                .unwrap_or(Visitor::Nobody),
             notice: parts.extensions.get::<Option<Notice>>().cloned().flatten(),
             look: app.look,
             wanted,
@@ -131,7 +136,10 @@ pub async fn not_here_yet(frame: Frame, uri: Uri) -> Response {
             "Use the menu to find what you were looking for.",
         )
     };
-    let (status, title) =
-        if is_known { (StatusCode::OK, "Not here yet") } else { (StatusCode::NOT_FOUND, "Not found") };
+    let (status, title) = if is_known {
+        (StatusCode::OK, "Not here yet")
+    } else {
+        (StatusCode::NOT_FOUND, "Not found")
+    };
     (status, layout::page(&frame, path, title, &html! {}, &body)).into_response()
 }

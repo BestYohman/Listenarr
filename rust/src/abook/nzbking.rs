@@ -1,7 +1,11 @@
 //! NZBKing, where posts are found that the open sites do not have. It works with the feed key and the sign-in of the
 //! account, and stays below the limits of both. A question whether this is a person is never answered here.
 
-use std::{path::PathBuf, sync::{LazyLock, Mutex}, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{LazyLock, Mutex},
+    time::Duration,
+};
 
 use regex::Regex;
 use reqwest::{Method, RequestBuilder, Response, StatusCode, header, multipart::Form};
@@ -77,7 +81,9 @@ impl State {
 
     /// One comes back every hour.
     fn searches_left(&self, now: Moment) -> f64 {
-        let back = self.searches_at.map_or(0.0, |at| ((now.0 - at.0).as_seconds_f64() / 3600.0).max(0.0));
+        let back = self.searches_at.map_or(0.0, |at| {
+            ((now.0 - at.0).as_seconds_f64() / 3600.0).max(0.0)
+        });
         (self.searches + back).min(MOST_SEARCHES)
     }
 
@@ -143,19 +149,33 @@ pub struct Post {
 
 impl NzbKing {
     pub fn new(file: PathBuf, secrets: Secrets) -> Self {
-        Self { file, secrets, state: Mutex::default(), sign_in: tokio::sync::Mutex::default() }
+        Self {
+            file,
+            secrets,
+            state: Mutex::default(),
+            sign_in: tokio::sync::Mutex::default(),
+        }
     }
 
     fn load(&self) -> State {
-        let Ok(text) = std::fs::read_to_string(&self.file) else { return State::default() };
-        self.secrets.show(text.trim(), Purpose::Kept).and_then(|text| Ok(serde_json::from_str(&text)?)).unwrap_or_else(|error| {
-            tracing::error!("The settings of NZBKing could not be read: {error}");
-            State::default()
-        })
+        let Ok(text) = std::fs::read_to_string(&self.file) else {
+            return State::default();
+        };
+        self.secrets
+            .show(text.trim(), Purpose::Kept)
+            .and_then(|text| Ok(serde_json::from_str(&text)?))
+            .unwrap_or_else(|error| {
+                tracing::error!("The settings of NZBKing could not be read: {error}");
+                State::default()
+            })
     }
 
     fn state(&self) -> State {
-        self.state.lock().unwrap().get_or_insert_with(|| self.load()).clone()
+        self.state
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| self.load())
+            .clone()
     }
 
     fn change(&self, work: impl FnOnce(&mut State)) -> State {
@@ -231,7 +251,9 @@ impl NzbKing {
 
     /// The cookie that the site gives, which is new now and then.
     fn keep_cookie(&self, response: &Response) -> Option<String> {
-        let (_, value) = cookies(response).into_iter().find(|(name, value)| name == COOKIE && !value.is_empty())?;
+        let (_, value) = cookies(response)
+            .into_iter()
+            .find(|(name, value)| name == COOKIE && !value.is_empty())?;
         if value != self.state().cookie {
             self.change(|state| state.cookie.clone_from(&value));
         }
@@ -250,7 +272,11 @@ fn cookies(response: &Response) -> Vec<(String, String)> {
 }
 
 fn with_cookies(request: RequestBuilder, cookies: &str) -> RequestBuilder {
-    if cookies.is_empty() { request } else { request.header(header::COOKIE, cookies) }
+    if cookies.is_empty() {
+        request
+    } else {
+        request.header(header::COOKIE, cookies)
+    }
 }
 
 async fn open(request: RequestBuilder) -> Result<Response> {
@@ -262,7 +288,11 @@ async fn get(app: &App, mut url: url::Url, cookies: &str) -> Result<Response> {
     let sites = &app.abook.sites;
     for hop in 0.. {
         let response = open(with_cookies(http::STAY.get(url.clone()), cookies)).await?;
-        let next = response.headers().get(header::LOCATION).and_then(|next| next.to_str().ok()).and_then(|next| url.join(next).ok());
+        let next = response
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|next| next.to_str().ok())
+            .and_then(|next| url.join(next).ok());
         match next.filter(|_| hop < 2 && response.status().is_redirection()) {
             Some(next)
                 if [&sites.nzbking, &sites.nzbking_feed]
@@ -281,7 +311,8 @@ async fn get(app: &App, mut url: url::Url, cookies: &str) -> Result<Response> {
 }
 
 fn address(site: &str, path: &str) -> Result<url::Url> {
-    url::Url::parse(&format!("{site}{path}")).map_err(|_| Error::bad("The address is not complete."))
+    url::Url::parse(&format!("{site}{path}"))
+        .map_err(|_| Error::bad("The address is not complete."))
 }
 
 pub async fn find_problem(app: &App) -> Option<String> {
@@ -297,7 +328,9 @@ pub async fn find_problem(app: &App) -> Option<String> {
         read_feed(app, "linux").await
     };
     match result.await {
-        Ok((0, _)) => Some("You are signed in, but the feed was empty for a common word. Check the key.".into()),
+        Ok((0, _)) => Some(
+            "You are signed in, but the feed was empty for a common word. Check the key.".into(),
+        ),
         Ok(_) => None,
         Err(error) => Some(error.message().to_owned()),
     }
@@ -321,7 +354,9 @@ async fn read_feed(app: &App, words: &str) -> Result<(usize, Vec<Post>)> {
         state.searched.push(now);
     });
     let mut url = address(&app.abook.sites.nzbking_feed, "/rss/search/")?;
-    url.query_pairs_mut().append_pair("q", words).append_pair("key", &state.feed_key);
+    url.query_pairs_mut()
+        .append_pair("q", words)
+        .append_pair("key", &state.feed_key);
     let response = get(app, url, "").await?;
     if response.status() == StatusCode::TOO_MANY_REQUESTS {
         // That is how it says that there is no such key any more.
@@ -329,18 +364,30 @@ async fn read_feed(app: &App, words: &str) -> Result<(usize, Vec<Post>)> {
         return Err(Error::bad(state.reason_to_wait().unwrap_or_default()));
     }
     if !response.status().is_success() {
-        return Err(own.pause(SHORT, format!("NZBKing answered the search with an error ({}).", response.status().as_u16())));
+        return Err(own.pause(
+            SHORT,
+            format!(
+                "NZBKing answered the search with an error ({}).",
+                response.status().as_u16()
+            ),
+        ));
     }
     let bytes = http::read(response, 16 << 20).await?;
     parse(&String::from_utf8_lossy(&bytes))
         .filter(|(entries, posts)| *entries == 0 || !posts.is_empty())
-        .ok_or_else(|| own.pause(SHORT, "NZBKing gave an answer to the search that Listenarr does not understand."))
+        .ok_or_else(|| {
+            own.pause(
+                SHORT,
+                "NZBKing gave an answer to the search that Listenarr does not understand.",
+            )
+        })
 }
 
 /// How many entries the feed has, and the posts in them.
 fn parse(text: &str) -> Option<(usize, Vec<Post>)> {
-    static ID: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"(?i)/(?:details|nzb):([A-Za-z0-9._-]{3,200})(?:[/?#"'\s<]|$)"#).unwrap());
+    static ID: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)/(?:details|nzb):([A-Za-z0-9._-]{3,200})(?:[/?#"'\s<]|$)"#).unwrap()
+    });
     let text = text.trim_start_matches(['\u{FEFF}', ' ', '\r', '\n']);
     let document = torznab::open(text)?;
     if !["rss", "feed", "RDF"].contains(&document.root_element().tag_name().name()) {
@@ -348,21 +395,39 @@ fn parse(text: &str) -> Option<(usize, Vec<Post>)> {
     }
     let mut entries = 0;
     let mut posts: Vec<Post> = Vec::new();
-    for entry in document.descendants().filter(|node| ["item", "entry"].contains(&node.tag_name().name())) {
+    for entry in document
+        .descendants()
+        .filter(|node| ["item", "entry"].contains(&node.tag_name().name()))
+    {
         entries += 1;
         let words: Vec<String> = entry
             .descendants()
-            .flat_map(|node| node.attributes().map(|attribute| attribute.value().to_owned()).chain(node.text().map(str::to_owned)).collect::<Vec<_>>())
+            .flat_map(|node| {
+                node.attributes()
+                    .map(|attribute| attribute.value().to_owned())
+                    .chain(node.text().map(str::to_owned))
+                    .collect::<Vec<_>>()
+            })
             .map(|word| crate::text::decode(&word))
-            .map(|word| urlencoding::decode(&word.clone()).map_or(word, std::borrow::Cow::into_owned))
+            .map(|word| {
+                urlencoding::decode(&word.clone()).map_or(word, std::borrow::Cow::into_owned)
+            })
             .collect();
-        let Some(id) = words.iter().find_map(|word| Some(ID.captures(word)?[1].to_owned())) else { continue };
+        let Some(id) = words
+            .iter()
+            .find_map(|word| Some(ID.captures(word)?[1].to_owned()))
+        else {
+            continue;
+        };
         let said = entry
             .descendants()
             .flat_map(|node| node.attributes())
             .filter(|attribute| ["length", "size"].contains(&attribute.name()))
             .filter_map(|attribute| attribute.value().parse().ok());
-        let size = said.chain(words.iter().map(|word| read_size(word))).max().unwrap_or(0);
+        let size = said
+            .chain(words.iter().map(|word| read_size(word)))
+            .max()
+            .unwrap_or(0);
         if !posts.iter().any(|post| post.id == id) {
             posts.push(Post { id, size });
         }
@@ -380,20 +445,33 @@ pub async fn download(app: &App, id: &str) -> Result<Vec<u8>> {
         if cookie.is_empty() {
             cookie = sign_in(app, "").await?;
         }
-        let url = address(&app.abook.sites.nzbking, &format!("/nzb:{}/", urlencoding::encode(id)))?;
+        let url = address(
+            &app.abook.sites.nzbking,
+            &format!("/nzb:{}/", urlencoding::encode(id)),
+        )?;
         let response = get(app, url, &format!("{COOKIE}={cookie}")).await?;
         if response.status() == StatusCode::TOO_MANY_REQUESTS {
-            return Err(own.pause(http::retry_after(&response).unwrap_or(HOUR), "Your NZBKing allowance is used up for now."));
+            return Err(own.pause(
+                http::retry_after(&response).unwrap_or(HOUR),
+                "Your NZBKing allowance is used up for now.",
+            ));
         }
         own.keep_cookie(&response);
         let status = response.status();
-        let is_page = response.headers().get(header::CONTENT_TYPE).is_some_and(|kind| kind.to_str().unwrap_or_default().contains("html"));
+        let is_page = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|kind| kind.to_str().unwrap_or_default().contains("html"));
         let bytes = http::read(response, 100 << 20).await?;
-        let is_signed_out =
-            status.is_redirection() || matches!(status.as_u16(), 401 | 403) || is_page && super::nzb::Nzb::read(&bytes).is_none();
+        let is_signed_out = status.is_redirection()
+            || matches!(status.as_u16(), 401 | 403)
+            || is_page && super::nzb::Nzb::read(&bytes).is_none();
         if !is_signed_out {
             if !status.is_success() {
-                return Err(Error::bad(format!("NZBKing: {}", http::explain_status(status))));
+                return Err(Error::bad(format!(
+                    "NZBKing: {}",
+                    http::explain_status(status)
+                )));
             }
             let now = Moment::now();
             own.change(|state| {
@@ -413,18 +491,30 @@ pub async fn download(app: &App, id: &str) -> Result<Vec<u8>> {
 fn check_busy(own: &NzbKing, response: &Response) -> Result<()> {
     if response.status() == StatusCode::TOO_MANY_REQUESTS {
         let wait = http::retry_after(response).unwrap_or(HOUR);
-        return Err(own.pause(wait, "NZBKing asks Listenarr to wait before it signs in again."));
+        return Err(own.pause(
+            wait,
+            "NZBKing asks Listenarr to wait before it signs in again.",
+        ));
     }
     if !response.status().is_success() {
-        return Err(own.pause(SHORT, format!("NZBKing answered the sign-in with an error ({}).", response.status().as_u16())));
+        return Err(own.pause(
+            SHORT,
+            format!(
+                "NZBKing answered the sign-in with an error ({}).",
+                response.status().as_u16()
+            ),
+        ));
     }
     Ok(())
 }
 
 /// Signs in, unless another download did so meanwhile. `worn` is the cookie that does not work any more.
 async fn sign_in(app: &App, worn: &str) -> Result<String> {
-    static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<input\b[^>]*\bname=["']?csrfmiddlewaretoken\b[^>]*>"#).unwrap());
-    static VALUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)\bvalue=["']?([^"'\s>]+)"#).unwrap());
+    static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?is)<input\b[^>]*\bname=["']?csrfmiddlewaretoken\b[^>]*>"#).unwrap()
+    });
+    static VALUE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"(?is)\bvalue=["']?([^"'\s>]+)"#).unwrap());
     let own = &app.abook.nzbking;
     let _turn = own.sign_in.lock().await;
     let state = own.state();
@@ -434,9 +524,16 @@ async fn sign_in(app: &App, worn: &str) -> Result<String> {
     let site = &app.abook.sites.nzbking;
     let page = get(app, address(site, "/signin.html")?, "").await?;
     check_busy(own, &page)?;
-    let known = cookies(&page).iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("; ");
+    let known = cookies(&page)
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect::<Vec<_>>()
+        .join("; ");
     let html = String::from_utf8_lossy(&http::read(page, 4 << 20).await?).into_owned();
-    let Some(token) = TOKEN.find(&html).and_then(|input| Some(VALUE.captures(input.as_str())?[1].to_owned())) else {
+    let Some(token) = TOKEN
+        .find(&html)
+        .and_then(|input| Some(VALUE.captures(input.as_str())?[1].to_owned()))
+    else {
         return Err(own.pause(
             LONG,
             "Listenarr does not understand NZBKing's sign-in page. Open nzbking.com and see whether it asks for something.",
@@ -456,7 +553,8 @@ async fn sign_in(app: &App, worn: &str) -> Result<String> {
     let answer = open(with_cookies(request, &known)).await?;
     check_busy(own, &answer)?;
     let cookie = own.keep_cookie(&answer);
-    let said: Value = serde_json::from_slice(&http::read(answer, 1 << 20).await?).unwrap_or_default();
+    let said: Value =
+        serde_json::from_slice(&http::read(answer, 1 << 20).await?).unwrap_or_default();
     match said["status"].as_i64() {
         Some(0 | 1) => cookie.ok_or_else(|| own.pause(LONG, "NZBKing accepted the sign-in, but started no session.")),
         Some(3) => Err(own.pause(SHORT, "Signing in to NZBKing does not work at the moment.")),
@@ -482,8 +580,20 @@ mod tests {
             <item><title>y</title><description>&lt;a href="/details:def456/"&gt;1.5 GB&lt;/a&gt;</description></item></channel></rss>"#;
         let (entries, posts) = parse(feed).unwrap();
         assert_eq!(entries, 2);
-        assert_eq!(posts[0], Post { id: "abc123".into(), size: 400_000_000 });
-        assert_eq!(posts[1], Post { id: "def456".into(), size: 1_610_612_736 });
+        assert_eq!(
+            posts[0],
+            Post {
+                id: "abc123".into(),
+                size: 400_000_000
+            }
+        );
+        assert_eq!(
+            posts[1],
+            Post {
+                id: "def456".into(),
+                size: 1_610_612_736
+            }
+        );
         assert!(parse("<html><body>Are you a robot?</body></html>").is_none());
         assert_eq!(parse("<rss><channel></channel></rss>").unwrap().0, 0);
     }

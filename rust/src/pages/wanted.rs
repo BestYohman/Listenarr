@@ -56,9 +56,21 @@ fn list(path: &str, books: &[Book], nothing: &str) -> Markup {
 
 pub async fn search(State(app): State<Shared>, uri: axum::http::Uri, fields: Fields) -> Response {
     let is_cutoff = uri.path().ends_with("cutoff");
-    let to = if is_cutoff { "/wanted/cutoff" } else { "/wanted" };
+    let to = if is_cutoff {
+        "/wanted/cutoff"
+    } else {
+        "/wanted"
+    };
     let result = async {
-        let ids = if fields.get("do") == Some("all") { books(&app, is_cutoff).await?.iter().map(|book| book.id).collect() } else { fields.numbers("id") };
+        let ids = if fields.get("do") == Some("all") {
+            books(&app, is_cutoff)
+                .await?
+                .iter()
+                .map(|book| book.id)
+                .collect()
+        } else {
+            fields.numbers("id")
+        };
         if ids.is_empty() {
             return Err(Error::bad("Tick at least one book."));
         }
@@ -67,19 +79,27 @@ pub async fn search(State(app): State<Shared>, uri: axum::http::Uri, fields: Fie
         Ok(count)
     }
     .await;
-    finish(to, result, |count| format!("Listenarr is looking for {}. The queue shows what it finds.", text::count(count, "book", "books")))
+    finish(to, result, |count| {
+        format!(
+            "Listenarr is looking for {}. The queue shows what it finds.",
+            text::count(count, "book", "books")
+        )
+    })
 }
 
 async fn books(app: &Shared, is_cutoff: bool) -> Result<Vec<Book>> {
     let mut books = library::all(&app.db).await?;
-    books.retain(|book| if is_cutoff { book.monitored && book.status == Status::Mismatch } else { book.wanted });
+    books.retain(|book| {
+        if is_cutoff {
+            book.monitored && book.status == Status::Mismatch
+        } else {
+            book.wanted
+        }
+    });
     Ok(books)
 }
 
-pub async fn missing(
-    State(app): State<Shared>,
-    frame: Frame,
-) -> Result<Markup> {
+pub async fn missing(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
     let books = books(&app, false).await?;
     Ok(layout::page(
         &frame,
@@ -90,10 +110,7 @@ pub async fn missing(
     ))
 }
 
-pub async fn cutoff(
-    State(app): State<Shared>,
-    frame: Frame,
-) -> Result<Markup> {
+pub async fn cutoff(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
     let books = books(&app, true).await?;
     Ok(layout::page(
         &frame,
