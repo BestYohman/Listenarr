@@ -90,7 +90,7 @@ pub async fn run(app: &Shared) -> Result<()> {
                 mark(app, book).await?;
             }
             // It was not really searched for, so it stays at the front.
-            Err(error) => tracing::warn!("{}: {}", wanted.title, error.message()),
+            Err(error) => tracing::warn!("Book {book} ({}): {}", wanted.title, error.message()),
         }
         searched += 1;
     }

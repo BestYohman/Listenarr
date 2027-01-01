@@ -234,7 +234,7 @@ fn measured(release: &Release, seconds: Option<f64>) -> Option<f64> {
     } else {
         1.0
     };
-    (release.size > 0).then(|| release.size as f64 * 8.0 / 1000.0 / seconds * share)
+    (release.size > 0).then_some(release.size as f64 * 8.0 / 1000.0 / seconds * share)
 }
 
 /// The step of the profile that a release will land on, worked out from its size and the length of the book.

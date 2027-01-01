@@ -148,7 +148,7 @@ pub fn read(path: &Path) -> Option<Media> {
 
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 fn measure(size: u64, seconds: f64) -> Option<i64> {
-    (seconds > 1.0).then(|| (size as f64 * 8.0 / seconds) as i64)
+    (seconds > 1.0).then_some((size as f64 * 8.0 / seconds) as i64)
 }
 
 /// The same off the threads that answer requests, as a large file takes a moment.

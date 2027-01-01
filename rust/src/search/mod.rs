@@ -200,7 +200,7 @@ async fn search_one(
 pub async fn everywhere(app: &App, query: &str, who: Who) -> Result<Found> {
     let query = matching::clean_query(query);
     if query.is_empty() {
-        return Err(Error::bad("There is nothing to search for."));
+        return Err(Error::bad("This book has no title to search for."));
     }
     let settings = Settings::load(&app.db).await?;
     let indexers: Vec<Indexer> = indexers::all(&app.db)

@@ -15,7 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CARGO_TERM_COLOR: always
+  CARGO_TERM_COLOR: never
+  # The same for everyone, so that a newer compiler does not find something else to complain about.
+  RUST_VERSION: 1.97.0
 
 jobs:
   test:
@@ -36,7 +38,7 @@ jobs:
             rust/target
           key: rust-linux-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-linux-
-      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt && rustup default $RUST_VERSION
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
@@ -62,7 +64,7 @@ jobs:
             rust/target
           key: rust-windows-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-windows-
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install $env:RUST_VERSION --profile minimal && rustup default $env:RUST_VERSION
       - run: cargo test --locked
       # The same program with a lower number, to test an update from it.
       - run: cargo build --release --locked && Copy-Item target\release\listenarr.exe $env:RUNNER_TEMP\old.exe
