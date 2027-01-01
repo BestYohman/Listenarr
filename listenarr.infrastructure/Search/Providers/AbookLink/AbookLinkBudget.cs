@@ -16,10 +16,10 @@ public sealed class AbookLinkBudget(TimeProvider clock, string? file, ILogger<Ab
     public const int MostRequestsADay = 200;
 
     /// <summary>The site allows 50.</summary>
-    public const int MostUnlocksADay = 10;
+    public const int MostUnlocksADay = 25;
 
     /// <summary>What lookups must leave for the unlocks.</summary>
-    private const int KeptForUnlocks = 20;
+    private const int KeptForUnlocks = MostUnlocksADay;
 
     /// <summary>A book takes a search or two, a page or two and an unlock.</summary>
     private const int RequestsForABook = 5;

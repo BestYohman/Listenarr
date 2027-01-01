@@ -26,8 +26,9 @@ public sealed class AbookLinkScheduleTests : BaseTests
         }
 
         var gaps = starts.Zip(starts.Skip(1), (one, other) => (other - one).TotalMinutes).ToList();
-        Assert.True(gaps.Count > 300);
-        Assert.All(gaps, gap => Assert.True(gap >= 25));
+        // Enough for all the unlocks of a day, also when some books are not on the site.
+        Assert.InRange(gaps.Count / 30, AbookLinkBudget.MostUnlocksADay + 1, 40);
+        Assert.All(gaps, gap => Assert.True(gap >= 20));
         Assert.True(gaps.Distinct().Count() > 30);
         Assert.All(starts, start => Assert.True(start.TimeOfDay >= AbookLinkSchedule.ShortestQuiet));
         // Midnight here is another one than that of the sites.

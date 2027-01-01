@@ -6,8 +6,8 @@ namespace Listenarr.Infrastructure.Search.Providers.AbookLink;
 /// </summary>
 public sealed class AbookLinkSchedule(TimeProvider clock)
 {
-    public static readonly TimeSpan ShortestGap = TimeSpan.FromMinutes(25);
-    public static readonly TimeSpan LongestGap = TimeSpan.FromMinutes(90);
+    public static readonly TimeSpan ShortestGap = TimeSpan.FromMinutes(20);
+    public static readonly TimeSpan LongestGap = TimeSpan.FromMinutes(60);
     public static readonly TimeSpan ShortestQuiet = TimeSpan.FromMinutes(45);
     public static readonly TimeSpan LongestQuiet = TimeSpan.FromMinutes(180);
     private static readonly TimeSpan ShortestStart = TimeSpan.FromMinutes(5);

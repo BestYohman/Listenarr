@@ -38,23 +38,23 @@ public sealed class AbookLinkBudgetTests : BaseTests
             _clock.Pass(TimeSpan.FromMinutes(1));
         }
 
-        Assert.Equal(180, lookups);
+        Assert.Equal(AbookLinkBudget.MostRequestsADay - AbookLinkBudget.MostUnlocksADay, lookups);
         Assert.False(budget.HasRoomForABook);
         budget.Take(AbookLinkRequest.Unlock);
     }
 
     [Fact]
-    public void Take_UnlocksTenBooksADay()
+    public void Take_UnlocksTwentyFiveBooksADay()
     {
         var budget = Budget();
-        for (var unlock = 0; unlock < 10; unlock++)
+        for (var unlock = 0; unlock < 25; unlock++)
         {
             budget.Take(AbookLinkRequest.Unlock);
             _clock.Pass(TimeSpan.FromMinutes(1));
         }
 
         Assert.False(TryTake(budget, AbookLinkRequest.Unlock));
-        Assert.Contains("10 books a day", budget.Reason, StringComparison.Ordinal);
+        Assert.Contains("25 books a day", budget.Reason, StringComparison.Ordinal);
         Assert.False(budget.HasRoomForABook);
 
         _clock.Pass(TimeSpan.FromHours(24));

@@ -161,14 +161,14 @@ keys. Use **Test** to check the key. Keys expire after a while; the list of inde
 - Automatic searches leave abook.link out. Instead Listenarr looks up one missing book at a time: a monitored book
   without files that the other indexers were asked for first, the newest first, and each at most once in 30 days. A
   search by hand includes abook.link.
-- The books are 25 to 90 minutes apart, at other times every day, and none starts in the first 45 minutes to 3 hours
+- The books are 20 to 60 minutes apart, at other times every day, and none starts in the first 45 minutes to 3 hours
   after midnight, here or in UTC, when the sites start to count a new day. For one book there is a pause of up to 4
   minutes before each step: the page, the unlock, the search for the files and the download. By hand the pauses are 4 to
   12 seconds. Listenarr gives its own name with every request.
 - **Get one book now** in the settings fetches the next book right away, within the same limits.
 - Books can be put first with `PUT /api/v1/abook-link/first`, a list of `audiobookId` and `title`, the title as on the
   blocklist. Such a release comes off the blocklist when it is its turn, and is looked for on NZBKing before the others.
-- Whatever the reason, Listenarr makes at most 10 requests in 5 minutes and 200 a day, and unlocks at most 10 books a
+- Whatever the reason, Listenarr makes at most 10 requests in 5 minutes and 200 a day, and unlocks at most 25 books a
   day. What was used is kept in `config/abook-link.json`, so a restart does not start the count again.
 - When the site asks to slow down, Listenarr waits as long as it says, and at least an hour. The second time within a day
   it turns the indexer off. So it does after 5 errors in a row, whether of abook.link or of the sites with the files, when
@@ -179,7 +179,7 @@ keys. Use **Test** to check the key. Keys expire after a while; the list of inde
 - The files are looked up on NZBIndex, then Binsearch, then NZBKing, but NZBKing first for the books put first. The NZB goes to SABnzbd or NZBGet with its password.
 - NZBKing needs your own free account: the key of its RSS feed for searching, and your name and password for the NZB.
   Enter them in Settings > Indexers > Books from abook.link. The key loses one search each time, and gets one back every
-  hour; Listenarr leaves the last 20 alone, because NZBKing deletes a key that runs out. It gets at most 20 NZB files a
+  hour; Listenarr leaves the last 20 alone, because NZBKing deletes a key that runs out. It gets at most 30 NZB files a
   day. When NZBKing shows a page that Listenarr does not know, such as a check for robots, it stops and tells you.
 - A release whose files are nowhere, or are no longer complete, goes on the blocklist for that book, and on the list
   **Files not found** under the same setting, with the search string, what was searched for, the password and what each

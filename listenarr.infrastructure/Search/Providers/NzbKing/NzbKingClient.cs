@@ -23,7 +23,9 @@ public sealed class NzbKingClient(
     public const string HttpClientName = "nzbking";
     public const int MostSearches = 100;
     public const int MostDownloadsForARelease = 2;
-    public const int MostDownloadsADay = 20;
+
+    /// <summary>One for each book that abook.link unlocks, and a few second tries.</summary>
+    public const int MostDownloadsADay = 30;
 
     /// <summary>What is left for the user's own searches, and to keep the key alive.</summary>
     private const int KeptSearches = 20;

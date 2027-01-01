@@ -20,7 +20,7 @@
     <h3><PhBookOpen aria-hidden="true" /> Books from abook.link</h3>
     <div class="form-body">
       <p class="section-help">
-        Listenarr looks up one missing book at a time, 25 to 90 minutes apart, with pauses between
+        Listenarr looks up one missing book at a time, 20 to 60 minutes apart, with pauses between
         searching, unlocking and downloading. The times are different every day, and never soon
         after midnight. Each book is looked up at most once in 30 days. When abook.link asks to slow
         down, Listenarr waits, and the second time within a day it turns abook.link off. So it does
