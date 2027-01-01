@@ -1,0 +1,59 @@
+{
+    "id": 16,
+    "title": "Opus Only",
+    "authors": [
+        "Gia Hall"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0016",
+    "identifiers": [
+        {
+            "id": 14,
+            "type": "Asin",
+            "value": "b0test0016",
+            "valueNormalized": "B0TEST0016",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Gia Hall/Opus Only",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 1,
+    "added": "2026-11-08T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "tags": [
+        "owned",
+        "loved"
+    ],
+    "files": [
+        {
+            "id": 11,
+            "path": "/books/Gia Hall/Opus Only/Opus Only 11.opus",
+            "size": 57000000,
+            "durationSeconds": 7200,
+            "format": "opus",
+            "container": "OGG",
+            "codec": "opus",
+            "bitrate": 64000,
+            "sampleRate": 44100,
+            "channels": 2,
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        }
+    ],
+    "wanted": false
+}

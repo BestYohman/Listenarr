@@ -1,0 +1,69 @@
+{
+    "id": 2,
+    "title": "a second harbor",
+    "authors": [
+        "Ada Lowell",
+        "Ben Cho"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0002",
+    "identifiers": [
+        {
+            "id": 2,
+            "type": "Asin",
+            "value": "b0test0002",
+            "valueNormalized": "B0TEST0002",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "filePath": "/books/old/second.mp3",
+    "fileSize": 123456,
+    "basePath": "/books/Ada Lowell/a second harbor",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 1,
+    "series": "Harbor Lane",
+    "seriesNumber": "2",
+    "added": "2026-11-03T10:20:30.1234567Z",
+    "seriesMemberships": [
+        {
+            "id": 3,
+            "seriesName": "Harbor Lane",
+            "seriesNumber": "2",
+            "seriesAsin": "B0SER00003",
+            "isPrimary": true,
+            "sortOrder": 0
+        }
+    ],
+    "files": [
+        {
+            "id": 3,
+            "path": "/books/Ada Lowell/a second harbor/a second harbor 3.mp3",
+            "size": 144000000,
+            "durationSeconds": 18000.5,
+            "format": "mp3",
+            "container": "MP3",
+            "codec": "mp3",
+            "bitrate": 64000,
+            "sampleRate": 44100,
+            "channels": 2,
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        }
+    ],
+    "wanted": false
+}

@@ -1,0 +1,17 @@
+[
+    {
+        "id": 4,
+        "audiobookId": 3,
+        "audiobookTitle": "The Last Harbor",
+        "sourceTitle": "The Last Harbor (Broken)",
+        "eventType": "DownloadFailed",
+        "message": "SABnzbd: Aborted",
+        "source": "DownloadMonitor",
+        "timestamp": "2026-11-04T10:20:30.1234567",
+        "notificationSent": false,
+        "outcome": "Failed",
+        "downloadId": "11111111-AAAA-4AAA-8AAA-000000000002",
+        "correlationId": "c0000000000000000000000000000004",
+        "error": "Aborted, cannot be completed"
+    }
+]

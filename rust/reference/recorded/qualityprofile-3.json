@@ -1,0 +1,64 @@
+{
+    "id": 3,
+    "name": "Old Labels",
+    "qualities": [
+        {
+            "quality": "lossless",
+            "allowed": true,
+            "priority": 0,
+            "isLossless": false
+        },
+        {
+            "quality": "M4B",
+            "allowed": true,
+            "priority": 1,
+            "isLossless": false
+        },
+        {
+            "quality": "320kbps",
+            "allowed": true,
+            "priority": 2,
+            "isLossless": false
+        },
+        {
+            "quality": "192kbps",
+            "allowed": true,
+            "priority": 3,
+            "isLossless": false
+        },
+        {
+            "quality": "64kbps",
+            "allowed": true,
+            "priority": 4,
+            "isLossless": false
+        }
+    ],
+    "upgradeAllowed": true,
+    "cutoffQuality": "192kbps",
+    "minimumSize": 0,
+    "maximumSize": 0,
+    "preferredFormats": [
+        "m4b",
+        "mp3",
+        "m4a",
+        "flac",
+        "opus"
+    ],
+    "preferredWords": [
+        "unabridged"
+    ],
+    "mustNotContain": [
+        "abridged sample"
+    ],
+    "mustContain": [],
+    "preferredLanguages": [
+        "English"
+    ],
+    "minimumSeeders": 1,
+    "minimumScore": 0,
+    "isDefault": false,
+    "preferNewerReleases": true,
+    "maximumAge": 0,
+    "createdAt": "2026-11-01T10:20:30.1234567",
+    "updatedAt": "2026-11-02T10:20:30.1234567"
+}

@@ -1,0 +1,28 @@
+{
+    "id": 15,
+    "asin": "B0TEST0015",
+    "identifiers": [
+        {
+            "id": 13,
+            "type": "Asin",
+            "value": "b0test0015",
+            "valueNormalized": "B0TEST0015",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Unknown/None",
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 1,
+    "added": "2026-11-07T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "files": [],
+    "wanted": true
+}

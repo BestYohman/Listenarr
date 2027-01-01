@@ -1,0 +1,51 @@
+{
+    "id": 1,
+    "title": "A Quiet Harbor",
+    "subtitle": "Harbor Lane, Book 1",
+    "authors": [
+        "Ada Lowell"
+    ],
+    "authorAsins": [
+        "B0AUTH0001"
+    ],
+    "imageUrl": "/api/v1/images/B0TEST0001",
+    "publishYear": "2019",
+    "publishedDate": "2019-05-04",
+    "series": "Harbor Lane",
+    "seriesNumber": "1",
+    "description": "<p>The first <b>harbor</b> book.</p>",
+    "added": "2026-11-02T10:20:30.1234567Z",
+    "genres": [
+        "Mystery"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "isbn": [
+        "9780306406157",
+        "0-306-40615-2"
+    ],
+    "asin": "B0TEST0001",
+    "externalIdentifiers": [
+        {
+            "id": 1,
+            "audiobookId": 1,
+            "type": "Asin",
+            "valueRaw": "b0test0001",
+            "valueNormalized": "B0TEST0001",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publisher": "Made-up Press",
+    "language": "english",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "basePath": "/books/Ada Lowell/A Quiet Harbor",
+    "qualityProfileId": 1
+}

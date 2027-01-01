@@ -1,0 +1,39 @@
+{
+    "id": 13,
+    "title": "No Number",
+    "authors": [
+        "Finn Gray"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "openLibraryId": "OL123M",
+    "identifiers": [
+        {
+            "id": 0,
+            "type": "OpenLibraryId",
+            "value": "OL123M",
+            "valueNormalized": "OL123M",
+            "isPrimary": true,
+            "source": "Imported",
+            "createdAt": "2027-01-01T20:10:00.5837823Z",
+            "updatedAt": "2027-01-01T20:10:00.5837823Z"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Finn Gray/No Number",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 1,
+    "added": "2026-11-05T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "files": [],
+    "wanted": true
+}

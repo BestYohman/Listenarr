@@ -1,0 +1,119 @@
+{
+    "id": 1,
+    "title": "A Quiet Harbor",
+    "subtitle": "Harbor Lane, Book 1",
+    "authors": [
+        "Ada Lowell"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "description": "<p>The first <b>harbor</b> book.</p>",
+    "genres": [
+        "Mystery"
+    ],
+    "isbn": "9780306406157",
+    "isbns": [
+        "9780306406157",
+        "0-306-40615-2"
+    ],
+    "asin": "B0TEST0001",
+    "identifiers": [
+        {
+            "id": 1,
+            "type": "Asin",
+            "value": "b0test0001",
+            "valueNormalized": "B0TEST0001",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        },
+        {
+            "id": 0,
+            "type": "Isbn",
+            "value": "0-306-40615-2",
+            "valueNormalized": "0306406152",
+            "isPrimary": false,
+            "source": "Imported",
+            "createdAt": "2027-01-01T20:10:00.484502Z",
+            "updatedAt": "2027-01-01T20:10:00.484502Z"
+        },
+        {
+            "id": 0,
+            "type": "Isbn",
+            "value": "9780306406157",
+            "valueNormalized": "9780306406157",
+            "isPrimary": false,
+            "source": "Imported",
+            "createdAt": "2027-01-01T20:10:00.484502Z",
+            "updatedAt": "2027-01-01T20:10:00.484502Z"
+        }
+    ],
+    "imageUrl": "/api/v1/images/B0TEST0001",
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Ada Lowell/A Quiet Harbor",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 1,
+    "authorAsins": [
+        "B0AUTH0001"
+    ],
+    "series": "Harbor Lane",
+    "seriesNumber": "1",
+    "publishedDate": "2019-05-04",
+    "added": "2026-11-02T10:20:30.1234567Z",
+    "seriesMemberships": [
+        {
+            "id": 1,
+            "seriesName": "Harbor Lane",
+            "seriesNumber": "1",
+            "seriesAsin": "B0SER00001",
+            "isPrimary": true,
+            "sortOrder": 0
+        },
+        {
+            "id": 2,
+            "seriesName": "Harbor World",
+            "seriesNumber": "3",
+            "isPrimary": false,
+            "sortOrder": 1
+        }
+    ],
+    "files": [
+        {
+            "id": 1,
+            "path": "/books/Ada Lowell/A Quiet Harbor/A Quiet Harbor 1.mp3",
+            "size": 144000000,
+            "durationSeconds": 18000.5,
+            "format": "mp3",
+            "container": "MP3",
+            "codec": "mp3",
+            "bitrate": 128000,
+            "sampleRate": 44100,
+            "channels": 2,
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        },
+        {
+            "id": 2,
+            "path": "/books/Ada Lowell/A Quiet Harbor/A Quiet Harbor 2.mp3",
+            "size": 144000000,
+            "durationSeconds": 18000.5,
+            "format": "mp3",
+            "container": "MP3",
+            "codec": "mp3",
+            "bitrate": 64000,
+            "sampleRate": 44100,
+            "channels": 2,
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        }
+    ],
+    "wanted": false
+}

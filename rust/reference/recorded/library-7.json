@@ -1,0 +1,40 @@
+{
+    "id": 7,
+    "title": "Unmonitored One",
+    "authors": [
+        "Dev Anand"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0007",
+    "identifiers": [
+        {
+            "id": 7,
+            "type": "Asin",
+            "value": "b0test0007",
+            "valueNormalized": "B0TEST0007",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Dev Anand/Unmonitored One",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": false,
+    "qualityProfileId": 1,
+    "added": "2026-11-08T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "files": [],
+    "wanted": false
+}

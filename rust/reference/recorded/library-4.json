@@ -1,0 +1,55 @@
+{
+    "id": 4,
+    "title": "Zephyr & Sons",
+    "authors": [
+        "Ben Cho"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0004",
+    "identifiers": [
+        {
+            "id": 4,
+            "type": "Asin",
+            "value": "b0test0004",
+            "valueNormalized": "B0TEST0004",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Ben Cho/Zephyr & Sons",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 2,
+    "added": "2026-11-05T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "files": [
+        {
+            "id": 4,
+            "path": "/books/Ben Cho/Zephyr & Sons/Zephyr & Sons 4.mp3",
+            "size": 144000000,
+            "durationSeconds": 18000.5,
+            "format": "mp3",
+            "container": "MP3",
+            "codec": "mp3",
+            "bitrate": 64000,
+            "sampleRate": 44100,
+            "channels": 2,
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        }
+    ],
+    "wanted": false
+}

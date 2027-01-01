@@ -1,0 +1,77 @@
+{
+    "history": [
+        {
+            "id": 4,
+            "audiobookId": 3,
+            "audiobookTitle": "The Last Harbor",
+            "sourceTitle": "The Last Harbor (Broken)",
+            "eventType": "DownloadFailed",
+            "message": "SABnzbd: Aborted",
+            "source": "DownloadMonitor",
+            "timestamp": "2026-11-04T10:20:30.1234567",
+            "notificationSent": false,
+            "outcome": "Failed",
+            "downloadId": "11111111-AAAA-4AAA-8AAA-000000000002",
+            "correlationId": "c0000000000000000000000000000004",
+            "error": "Aborted, cannot be completed"
+        },
+        {
+            "id": 3,
+            "audiobookId": 1,
+            "audiobookTitle": "A Quiet Harbor",
+            "sourceTitle": "A Quiet Harbor [MP3] [128 Kbps]",
+            "eventType": "Imported",
+            "message": "Download import committed",
+            "source": "DownloadImport",
+            "timestamp": "2026-11-03T10:20:30.1234567",
+            "notificationSent": false,
+            "outcome": "Succeeded",
+            "downloadId": "11111111-AAAA-4AAA-8AAA-000000000003",
+            "correlationId": "c0000000000000000000000000000003"
+        },
+        {
+            "id": 2,
+            "audiobookId": 1,
+            "audiobookTitle": "A Quiet Harbor",
+            "sourceTitle": "A Quiet Harbor [MP3] [128 Kbps]",
+            "eventType": "Grabbed",
+            "message": "Grabbed",
+            "source": "Example Indexer",
+            "timestamp": "2026-11-02T10:20:30.1234567",
+            "notificationSent": false,
+            "outcome": "Requested",
+            "downloadId": "11111111-AAAA-4AAA-8AAA-000000000003",
+            "downloadClientId": "client-1",
+            "correlationId": "c0000000000000000000000000000002"
+        },
+        {
+            "id": 1,
+            "audiobookId": 1,
+            "audiobookTitle": "A Quiet Harbor",
+            "eventType": "Added",
+            "message": "Added to library",
+            "source": "Library",
+            "timestamp": "2026-11-01T10:20:30.1234567",
+            "notificationSent": false,
+            "outcome": "Succeeded",
+            "correlationId": "c0000000000000000000000000000001"
+        }
+    ],
+    "total": 4,
+    "limit": 50,
+    "offset": 0,
+    "downloads": {
+        "11111111-AAAA-4AAA-8AAA-000000000002": {
+            "downloadId": "11111111-AAAA-4AAA-8AAA-000000000002",
+            "indexer": "Other Indexer",
+            "size": 1000,
+            "audiobookId": 3
+        },
+        "11111111-AAAA-4AAA-8AAA-000000000003": {
+            "downloadId": "11111111-AAAA-4AAA-8AAA-000000000003",
+            "indexer": "Example Indexer",
+            "size": 288000000,
+            "audiobookId": 1
+        }
+    }
+}

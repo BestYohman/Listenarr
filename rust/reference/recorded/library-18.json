@@ -1,0 +1,42 @@
+{
+    "id": 18,
+    "title": "Old Path Only",
+    "authors": [
+        "Gia Hall"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0018",
+    "identifiers": [
+        {
+            "id": 16,
+            "type": "Asin",
+            "value": "b0test0018",
+            "valueNormalized": "B0TEST0018",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "filePath": "/books/old/path.m4b",
+    "fileSize": 99,
+    "basePath": "/books/Gia Hall/Old Path Only",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 1,
+    "added": "2026-11-01T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "files": [],
+    "wanted": false
+}

@@ -1,0 +1,16 @@
+{
+    "records": [
+        {
+            "id": 1,
+            "audiobookId": 3,
+            "audiobookTitle": "The Last Harbor",
+            "title": "The Last Harbor (Broken)",
+            "size": 5000,
+            "blockedAt": "2026-11-04T10:20:30.1234567",
+            "reason": "Aborted, cannot be completed"
+        }
+    ],
+    "total": 1,
+    "offset": 0,
+    "limit": 1
+}

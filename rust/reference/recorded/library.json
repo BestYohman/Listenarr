@@ -1,1 +1,613 @@
-[]
+[
+    {
+        "id": 15,
+        "added": "2026-11-07T10:20:30.1234567Z",
+        "asin": "B0TEST0015",
+        "asinRegion": "us",
+        "brokenReasons": [
+            "missing_title",
+            "missing_author"
+        ],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "monitored": true,
+        "basePath": "/books/Unknown/None",
+        "fileCount": 0,
+        "qualityProfileId": 1,
+        "wanted": true,
+        "status": "no-file"
+    },
+    {
+        "id": 1,
+        "title": "A Quiet Harbor",
+        "authors": [
+            "Ada Lowell"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "publishedDate": "2019-05-04",
+        "added": "2026-11-02T10:20:30.1234567Z",
+        "series": "Harbor Lane",
+        "seriesNumber": "1",
+        "seriesMemberships": [
+            {
+                "id": 1,
+                "seriesName": "Harbor Lane",
+                "seriesNumber": "1",
+                "seriesAsin": "B0SER00001",
+                "isPrimary": true,
+                "sortOrder": 0
+            },
+            {
+                "id": 2,
+                "seriesName": "Harbor World",
+                "seriesNumber": "3",
+                "isPrimary": false,
+                "sortOrder": 1
+            }
+        ],
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0001",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "imageUrl": "/api/v1/images/B0TEST0001",
+        "monitored": true,
+        "basePath": "/books/Ada Lowell/A Quiet Harbor",
+        "fileCount": 2,
+        "qualityProfileId": 1,
+        "authorAsins": [
+            "B0AUTH0001"
+        ],
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 2,
+        "title": "a second harbor",
+        "authors": [
+            "Ada Lowell",
+            "Ben Cho"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-03T10:20:30.1234567Z",
+        "series": "Harbor Lane",
+        "seriesNumber": "2",
+        "seriesMemberships": [
+            {
+                "id": 3,
+                "seriesName": "Harbor Lane",
+                "seriesNumber": "2",
+                "seriesAsin": "B0SER00003",
+                "isPrimary": true,
+                "sortOrder": 0
+            }
+        ],
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0002",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Ada Lowell/a second harbor",
+        "filePath": "/books/old/second.mp3",
+        "fileSize": 123456,
+        "fileCount": 1,
+        "qualityProfileId": 1,
+        "wanted": false,
+        "status": "quality-mismatch"
+    },
+    {
+        "id": 14,
+        "title": "Bad Number",
+        "authors": [
+            "Finn Gray"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-06T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "BAD-1",
+        "brokenReasons": [
+            "invalid_asin"
+        ],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Finn Gray/Bad Number",
+        "fileCount": 0,
+        "qualityProfileId": 1,
+        "wanted": true,
+        "status": "no-file"
+    },
+    {
+        "id": 6,
+        "title": "Ebb Tide",
+        "authors": [
+            "Chloé Dupont"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-07T10:20:30.1234567Z",
+        "series": "Tides",
+        "seriesNumber": "0.5",
+        "seriesMemberships": [
+            {
+                "id": 5,
+                "seriesName": "Tides",
+                "seriesNumber": "0.5",
+                "seriesAsin": "B0SER00005",
+                "isPrimary": true,
+                "sortOrder": 0
+            }
+        ],
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0006",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Chloé Dupont/Ebb Tide",
+        "fileCount": 1,
+        "qualityProfileId": 3,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 5,
+        "title": "Éclair Days",
+        "authors": [
+            "Chloé Dupont"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-06T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0005",
+        "asinRegion": "fr",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Chloé Dupont/Éclair Days",
+        "fileCount": 1,
+        "qualityProfileId": 3,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 19,
+        "title": "Empty Profile",
+        "authors": [
+            "Gia Hall"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-02T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0019",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Gia Hall/Empty Profile",
+        "fileCount": 1,
+        "qualityProfileId": 5,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 17,
+        "title": "Lossless Joy",
+        "authors": [
+            "Gia Hall"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-09T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0017",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Gia Hall/Lossless Joy",
+        "fileCount": 1,
+        "qualityProfileId": 3,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 20,
+        "title": "Nearly Enough",
+        "authors": [
+            "Hal Ito"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-03T10:20:30.1234567Z",
+        "series": "Tides",
+        "seriesNumber": "1",
+        "seriesMemberships": [
+            {
+                "id": 6,
+                "seriesName": "Tides",
+                "seriesNumber": "1",
+                "seriesAsin": "B0SER00006",
+                "isPrimary": true,
+                "sortOrder": 0
+            }
+        ],
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0020",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Hal Ito/Nearly Enough",
+        "fileCount": 1,
+        "qualityProfileId": 1,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 13,
+        "title": "No Number",
+        "authors": [
+            "Finn Gray"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-05T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "brokenReasons": [
+            "missing_asin"
+        ],
+        "openLibraryId": "OL123M",
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Finn Gray/No Number",
+        "fileCount": 0,
+        "qualityProfileId": 1,
+        "wanted": true,
+        "status": "no-file"
+    },
+    {
+        "id": 12,
+        "title": "No Profile",
+        "authors": [
+            "Finn Gray"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-04T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0012",
+        "brokenReasons": [
+            "missing_region"
+        ],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Finn Gray/No Profile",
+        "fileCount": 1,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 18,
+        "title": "Old Path Only",
+        "authors": [
+            "Gia Hall"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-01T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0018",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Gia Hall/Old Path Only",
+        "filePath": "/books/old/path.m4b",
+        "fileSize": 99,
+        "fileCount": 0,
+        "qualityProfileId": 1,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 9,
+        "title": "Only Path Known",
+        "authors": [
+            "Eva Stone"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-01T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0009",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Eva Stone/Only Path Known",
+        "fileCount": 1,
+        "qualityProfileId": 1,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 16,
+        "title": "Opus Only",
+        "authors": [
+            "Gia Hall"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-08T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0016",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Gia Hall/Opus Only",
+        "fileCount": 1,
+        "qualityProfileId": 1,
+        "wanted": false,
+        "status": "quality-mismatch"
+    },
+    {
+        "id": 11,
+        "title": "Pinned Quality",
+        "authors": [
+            "Eva Stone"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-03T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0011",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Eva Stone/Pinned Quality",
+        "fileCount": 1,
+        "quality": "AAC 192kbps",
+        "qualityProfileId": 1,
+        "wanted": false,
+        "status": "quality-match"
+    },
+    {
+        "id": 3,
+        "title": "The Last Harbor",
+        "authors": [
+            "Ada Lowell"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-04T10:20:30.1234567Z",
+        "series": "Harbor Lane",
+        "seriesNumber": "10",
+        "seriesMemberships": [
+            {
+                "id": 4,
+                "seriesName": "Harbor Lane",
+                "seriesNumber": "10",
+                "seriesAsin": "B0SER00004",
+                "isPrimary": true,
+                "sortOrder": 0
+            }
+        ],
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0003",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Ada Lowell/The Last Harbor",
+        "fileCount": 0,
+        "qualityProfileId": 1,
+        "wanted": true,
+        "status": "no-file"
+    },
+    {
+        "id": 7,
+        "title": "Unmonitored One",
+        "authors": [
+            "Dev Anand"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-08T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0007",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": false,
+        "basePath": "/books/Dev Anand/Unmonitored One",
+        "fileCount": 0,
+        "qualityProfileId": 1,
+        "wanted": false,
+        "status": "no-file"
+    },
+    {
+        "id": 8,
+        "title": "Waiting To Arrive",
+        "authors": [
+            "Dev Anand"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-09T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0008",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Dev Anand/Waiting To Arrive",
+        "fileCount": 0,
+        "qualityProfileId": 1,
+        "wanted": true,
+        "status": "downloading"
+    },
+    {
+        "id": 10,
+        "title": "Wrong Format",
+        "authors": [
+            "Eva Stone"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-02T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0010",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Eva Stone/Wrong Format",
+        "fileCount": 1,
+        "qualityProfileId": 4,
+        "wanted": false,
+        "status": "quality-mismatch"
+    },
+    {
+        "id": 4,
+        "title": "Zephyr & Sons",
+        "authors": [
+            "Ben Cho"
+        ],
+        "narrators": [
+            "Nora Reed"
+        ],
+        "publishYear": "2019",
+        "added": "2026-11-05T10:20:30.1234567Z",
+        "genres": [
+            "Mystery"
+        ],
+        "asin": "B0TEST0004",
+        "asinRegion": "us",
+        "brokenReasons": [],
+        "publisher": "Made-up Press",
+        "language": "english",
+        "runtime": 600,
+        "monitored": true,
+        "basePath": "/books/Ben Cho/Zephyr & Sons",
+        "fileCount": 1,
+        "qualityProfileId": 2,
+        "wanted": false,
+        "status": "quality-match"
+    }
+]

@@ -1,0 +1,48 @@
+{
+    "id": 9,
+    "title": "Only Path Known",
+    "authors": [
+        "Eva Stone"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0009",
+    "identifiers": [
+        {
+            "id": 9,
+            "type": "Asin",
+            "value": "b0test0009",
+            "valueNormalized": "B0TEST0009",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Eva Stone/Only Path Known",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 1,
+    "added": "2026-11-01T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "files": [
+        {
+            "id": 7,
+            "path": "/books/Eva Stone/Only Path Known/Only Path Known 7.flac",
+            "format": "flac",
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        }
+    ],
+    "wanted": false
+}

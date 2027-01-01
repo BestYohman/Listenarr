@@ -1,0 +1,66 @@
+{
+    "id": 20,
+    "title": "Nearly Enough",
+    "authors": [
+        "Hal Ito"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0020",
+    "identifiers": [
+        {
+            "id": 18,
+            "type": "Asin",
+            "value": "b0test0020",
+            "valueNormalized": "B0TEST0020",
+            "region": "us",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Hal Ito/Nearly Enough",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 1,
+    "series": "Tides",
+    "seriesNumber": "1",
+    "added": "2026-11-03T10:20:30.1234567Z",
+    "seriesMemberships": [
+        {
+            "id": 6,
+            "seriesName": "Tides",
+            "seriesNumber": "1",
+            "seriesAsin": "B0SER00006",
+            "isPrimary": true,
+            "sortOrder": 0
+        }
+    ],
+    "files": [
+        {
+            "id": 14,
+            "path": "/books/Hal Ito/Nearly Enough/Nearly Enough 14.mp3",
+            "size": 144000000,
+            "durationSeconds": 18000.5,
+            "format": "mp3",
+            "container": "MP3",
+            "codec": "mp3",
+            "bitrate": 122000,
+            "sampleRate": 44100,
+            "channels": 2,
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        }
+    ],
+    "wanted": false
+}

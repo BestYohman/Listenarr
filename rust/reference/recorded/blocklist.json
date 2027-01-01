@@ -1,0 +1,33 @@
+{
+    "records": [
+        {
+            "id": 3,
+            "audiobookId": 3,
+            "audiobookTitle": "The Last Harbor",
+            "title": "The Last Harbor [MP3]",
+            "size": 7000000,
+            "blockedAt": "2026-11-06T10:20:30.1234567",
+            "reason": "Nobody shared any of this torrent in 6 hours"
+        },
+        {
+            "id": 2,
+            "audiobookId": 1,
+            "audiobookTitle": "A Quiet Harbor",
+            "title": "A Quiet Harbor 32k",
+            "blockedAt": "2026-11-05T10:20:30.1234567",
+            "reason": "Batch skipped because the entire release is not a strict quality upgrade"
+        },
+        {
+            "id": 1,
+            "audiobookId": 3,
+            "audiobookTitle": "The Last Harbor",
+            "title": "The Last Harbor (Broken)",
+            "size": 5000,
+            "blockedAt": "2026-11-04T10:20:30.1234567",
+            "reason": "Aborted, cannot be completed"
+        }
+    ],
+    "total": 3,
+    "offset": 0,
+    "limit": 50
+}

@@ -1,0 +1,53 @@
+{
+    "id": 12,
+    "title": "No Profile",
+    "authors": [
+        "Finn Gray"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0012",
+    "identifiers": [
+        {
+            "id": 12,
+            "type": "Asin",
+            "value": "b0test0012",
+            "valueNormalized": "B0TEST0012",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Finn Gray/No Profile",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "added": "2026-11-04T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "files": [
+        {
+            "id": 10,
+            "path": "/books/Finn Gray/No Profile/No Profile 10.mp3",
+            "size": 144000000,
+            "durationSeconds": 18000.5,
+            "format": "mp3",
+            "container": "MP3",
+            "codec": "mp3",
+            "bitrate": 32000,
+            "sampleRate": 44100,
+            "channels": 2,
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        }
+    ],
+    "wanted": false
+}

@@ -1,1 +1,434 @@
-[]
+[
+    {
+        "id": 1,
+        "name": "Any",
+        "description": "Takes anything",
+        "qualities": [
+            {
+                "quality": "FLAC",
+                "allowed": true,
+                "priority": 0,
+                "codec": "FLAC",
+                "isLossless": true
+            },
+            {
+                "quality": "AAC 192kbps",
+                "allowed": true,
+                "priority": 1,
+                "codec": "AAC",
+                "bitrate": 192,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 VBR",
+                "allowed": true,
+                "priority": 2,
+                "codec": "MP3",
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 192kbps",
+                "allowed": true,
+                "priority": 3,
+                "codec": "MP3",
+                "bitrate": 192,
+                "isLossless": false
+            },
+            {
+                "quality": "AAC 128kbps",
+                "allowed": true,
+                "priority": 4,
+                "codec": "AAC",
+                "bitrate": 128,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 128kbps",
+                "allowed": true,
+                "priority": 5,
+                "codec": "MP3",
+                "bitrate": 128,
+                "isLossless": false
+            },
+            {
+                "quality": "AAC 64kbps",
+                "allowed": true,
+                "priority": 6,
+                "codec": "AAC",
+                "bitrate": 64,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 64kbps",
+                "allowed": true,
+                "priority": 7,
+                "codec": "MP3",
+                "bitrate": 64,
+                "isLossless": false
+            },
+            {
+                "quality": "OPUS 64kbps",
+                "allowed": false,
+                "priority": 8,
+                "codec": "OPUS",
+                "bitrate": 64,
+                "isLossless": false
+            },
+            {
+                "quality": "AAC 320kbps",
+                "allowed": false,
+                "priority": 9,
+                "isLossless": false
+            },
+            {
+                "quality": "AAC 256kbps",
+                "allowed": false,
+                "priority": 10,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 320kbps",
+                "allowed": false,
+                "priority": 11,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 256kbps",
+                "allowed": false,
+                "priority": 12,
+                "isLossless": false
+            }
+        ],
+        "upgradeAllowed": true,
+        "cutoffQuality": "MP3 128kbps",
+        "minimumSize": 0,
+        "maximumSize": 0,
+        "preferredFormats": [
+            "m4b",
+            "mp3",
+            "m4a",
+            "flac",
+            "opus"
+        ],
+        "preferredWords": [
+            "unabridged"
+        ],
+        "mustNotContain": [
+            "abridged sample"
+        ],
+        "mustContain": [],
+        "preferredLanguages": [
+            "English"
+        ],
+        "minimumSeeders": 1,
+        "minimumScore": 0,
+        "isDefault": true,
+        "preferNewerReleases": true,
+        "maximumAge": 0,
+        "customGroupNames": {
+            "AAC": "Best"
+        },
+        "createdAt": "2026-11-01T10:20:30.1234567",
+        "updatedAt": "2027-01-01T20:10:00.0733029Z"
+    },
+    {
+        "id": 2,
+        "name": "No Upgrades",
+        "qualities": [
+            {
+                "quality": "FLAC",
+                "allowed": true,
+                "priority": 0,
+                "codec": "FLAC",
+                "isLossless": true
+            },
+            {
+                "quality": "AAC 192kbps",
+                "allowed": true,
+                "priority": 1,
+                "codec": "AAC",
+                "bitrate": 192,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 VBR",
+                "allowed": true,
+                "priority": 2,
+                "codec": "MP3",
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 192kbps",
+                "allowed": true,
+                "priority": 3,
+                "codec": "MP3",
+                "bitrate": 192,
+                "isLossless": false
+            },
+            {
+                "quality": "AAC 128kbps",
+                "allowed": true,
+                "priority": 4,
+                "codec": "AAC",
+                "bitrate": 128,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 128kbps",
+                "allowed": true,
+                "priority": 5,
+                "codec": "MP3",
+                "bitrate": 128,
+                "isLossless": false
+            },
+            {
+                "quality": "AAC 64kbps",
+                "allowed": true,
+                "priority": 6,
+                "codec": "AAC",
+                "bitrate": 64,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 64kbps",
+                "allowed": true,
+                "priority": 7,
+                "codec": "MP3",
+                "bitrate": 64,
+                "isLossless": false
+            },
+            {
+                "quality": "OPUS 64kbps",
+                "allowed": false,
+                "priority": 8,
+                "codec": "OPUS",
+                "bitrate": 64,
+                "isLossless": false
+            }
+        ],
+        "upgradeAllowed": false,
+        "cutoffQuality": "FLAC",
+        "minimumSize": 0,
+        "maximumSize": 0,
+        "preferredFormats": [
+            "m4b",
+            "mp3",
+            "m4a",
+            "flac",
+            "opus"
+        ],
+        "preferredWords": [
+            "unabridged"
+        ],
+        "mustNotContain": [
+            "abridged sample"
+        ],
+        "mustContain": [],
+        "preferredLanguages": [
+            "English"
+        ],
+        "minimumSeeders": 1,
+        "minimumScore": 0,
+        "isDefault": false,
+        "preferNewerReleases": true,
+        "maximumAge": 0,
+        "createdAt": "2026-11-01T10:20:30.1234567",
+        "updatedAt": "2026-11-02T10:20:30.1234567"
+    },
+    {
+        "id": 3,
+        "name": "Old Labels",
+        "qualities": [
+            {
+                "quality": "lossless",
+                "allowed": true,
+                "priority": 0,
+                "isLossless": false
+            },
+            {
+                "quality": "M4B",
+                "allowed": true,
+                "priority": 1,
+                "isLossless": false
+            },
+            {
+                "quality": "320kbps",
+                "allowed": true,
+                "priority": 2,
+                "isLossless": false
+            },
+            {
+                "quality": "192kbps",
+                "allowed": true,
+                "priority": 3,
+                "isLossless": false
+            },
+            {
+                "quality": "64kbps",
+                "allowed": true,
+                "priority": 4,
+                "isLossless": false
+            }
+        ],
+        "upgradeAllowed": true,
+        "cutoffQuality": "192kbps",
+        "minimumSize": 0,
+        "maximumSize": 0,
+        "preferredFormats": [
+            "m4b",
+            "mp3",
+            "m4a",
+            "flac",
+            "opus"
+        ],
+        "preferredWords": [
+            "unabridged"
+        ],
+        "mustNotContain": [
+            "abridged sample"
+        ],
+        "mustContain": [],
+        "preferredLanguages": [
+            "English"
+        ],
+        "minimumSeeders": 1,
+        "minimumScore": 0,
+        "isDefault": false,
+        "preferNewerReleases": true,
+        "maximumAge": 0,
+        "createdAt": "2026-11-01T10:20:30.1234567",
+        "updatedAt": "2026-11-02T10:20:30.1234567"
+    },
+    {
+        "id": 4,
+        "name": "Only M4B",
+        "qualities": [
+            {
+                "quality": "FLAC",
+                "allowed": true,
+                "priority": 0,
+                "codec": "FLAC",
+                "isLossless": true
+            },
+            {
+                "quality": "AAC 192kbps",
+                "allowed": true,
+                "priority": 1,
+                "codec": "AAC",
+                "bitrate": 192,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 VBR",
+                "allowed": true,
+                "priority": 2,
+                "codec": "MP3",
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 192kbps",
+                "allowed": true,
+                "priority": 3,
+                "codec": "MP3",
+                "bitrate": 192,
+                "isLossless": false
+            },
+            {
+                "quality": "AAC 128kbps",
+                "allowed": true,
+                "priority": 4,
+                "codec": "AAC",
+                "bitrate": 128,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 128kbps",
+                "allowed": true,
+                "priority": 5,
+                "codec": "MP3",
+                "bitrate": 128,
+                "isLossless": false
+            },
+            {
+                "quality": "AAC 64kbps",
+                "allowed": true,
+                "priority": 6,
+                "codec": "AAC",
+                "bitrate": 64,
+                "isLossless": false
+            },
+            {
+                "quality": "MP3 64kbps",
+                "allowed": true,
+                "priority": 7,
+                "codec": "MP3",
+                "bitrate": 64,
+                "isLossless": false
+            },
+            {
+                "quality": "OPUS 64kbps",
+                "allowed": false,
+                "priority": 8,
+                "codec": "OPUS",
+                "bitrate": 64,
+                "isLossless": false
+            }
+        ],
+        "upgradeAllowed": true,
+        "cutoffQuality": "AAC 128kbps",
+        "minimumSize": 0,
+        "maximumSize": 0,
+        "preferredFormats": [
+            "m4b"
+        ],
+        "preferredWords": [
+            "unabridged"
+        ],
+        "mustNotContain": [
+            "abridged sample"
+        ],
+        "mustContain": [],
+        "preferredLanguages": [
+            "English"
+        ],
+        "minimumSeeders": 1,
+        "minimumScore": 0,
+        "isDefault": false,
+        "preferNewerReleases": true,
+        "maximumAge": 0,
+        "createdAt": "2026-11-01T10:20:30.1234567",
+        "updatedAt": "2026-11-02T10:20:30.1234567"
+    },
+    {
+        "id": 5,
+        "name": "Empty",
+        "qualities": [],
+        "upgradeAllowed": false,
+        "minimumSize": 0,
+        "maximumSize": 0,
+        "preferredFormats": [
+            "m4b",
+            "mp3",
+            "m4a",
+            "flac",
+            "opus"
+        ],
+        "preferredWords": [
+            "unabridged"
+        ],
+        "mustNotContain": [
+            "abridged sample"
+        ],
+        "mustContain": [],
+        "preferredLanguages": [
+            "English"
+        ],
+        "minimumSeeders": 1,
+        "minimumScore": 0,
+        "isDefault": false,
+        "preferNewerReleases": true,
+        "maximumAge": 0,
+        "createdAt": "2026-11-01T10:20:30.1234567",
+        "updatedAt": "2026-11-02T10:20:30.1234567"
+    }
+]

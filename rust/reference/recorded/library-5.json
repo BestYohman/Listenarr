@@ -1,0 +1,55 @@
+{
+    "id": 5,
+    "title": "Éclair Days",
+    "authors": [
+        "Chloé Dupont"
+    ],
+    "narrators": [
+        "Nora Reed"
+    ],
+    "genres": [
+        "Mystery"
+    ],
+    "asin": "B0TEST0005",
+    "identifiers": [
+        {
+            "id": 5,
+            "type": "Asin",
+            "value": "b0test0005",
+            "valueNormalized": "B0TEST0005",
+            "region": "fr",
+            "isPrimary": true,
+            "source": "Provider",
+            "createdAt": "2026-11-03T10:20:30.1234567",
+            "updatedAt": "2026-11-04T10:20:30.1234567"
+        }
+    ],
+    "publishYear": "2019",
+    "publisher": "Made-up Press",
+    "language": "english",
+    "basePath": "/books/Chloé Dupont/Éclair Days",
+    "runtime": 600,
+    "explicit": false,
+    "abridged": false,
+    "monitored": true,
+    "qualityProfileId": 3,
+    "added": "2026-11-06T10:20:30.1234567Z",
+    "seriesMemberships": [],
+    "files": [
+        {
+            "id": 5,
+            "path": "/books/Chloé Dupont/Éclair Days/Éclair Days 5.m4b",
+            "size": 288000000,
+            "durationSeconds": 36000.25,
+            "format": "m4b",
+            "container": "M4B",
+            "codec": "aac",
+            "bitrate": 127241,
+            "sampleRate": 44100,
+            "channels": 2,
+            "source": "import",
+            "createdAt": "2026-11-05T10:20:30.1234567"
+        }
+    ],
+    "wanted": false
+}
