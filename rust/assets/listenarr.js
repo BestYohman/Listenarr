@@ -2,12 +2,15 @@
 'use strict'
 
 // Dates in the time of the reader
-for (const time of document.querySelectorAll('time[datetime]')) {
-  const at = new Date(time.dateTime)
-  if (!Number.isNaN(at.getTime())) {
-    time.textContent = at.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+const showTimes = (part) => {
+  for (const time of part.querySelectorAll('time[datetime]')) {
+    const at = new Date(time.dateTime)
+    if (!Number.isNaN(at.getTime())) {
+      time.textContent = at.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+    }
   }
 }
+showTimes(document)
 
 // The menu on a phone
 const button = document.getElementById('menu-button')
@@ -179,7 +182,9 @@ if (live && 'EventSource' in window) {
     if (!answer.ok || answer.redirected) return
     const page = new DOMParser().parseFromString(await answer.text(), 'text/html')
     const fresh = page.querySelector('[data-live]')
-    if (fresh) live.replaceChildren(...fresh.childNodes)
+    if (!fresh) return
+    live.replaceChildren(...fresh.childNodes)
+    showTimes(live)
   }
   const news = new EventSource('/live')
   news.addEventListener('message', () => {

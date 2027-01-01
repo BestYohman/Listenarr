@@ -11,8 +11,9 @@ use crate::{
     catalog::{follow, shelf::Kind},
     downloads::{cleanup, monitor, queue},
     import::{self, recycle},
-    routes,
+    organize, routes, scan,
     search::automatic::{self, Outcome},
+    watched::{self, Which},
 };
 
 struct Place {
@@ -39,6 +40,7 @@ impl Place {
                 app.catalog.audible = Some(format!("{base}/shop"));
                 app.catalog.audnexus = Some(format!("{base}/nexus"));
                 app.abook.is_hurried = true;
+                app.watches.is_hurried = true;
                 app.abook.sites = abook::Sites {
                     abook: format!("{base}/abook"),
                     nzb_index: format!("{base}/index"),
@@ -399,4 +401,128 @@ async fn stops_when_abook_link_asks_for_it() {
     // A search by hand does not get around the pause either.
     place.ok("GET", &format!("/api/v1/library/{book}/releases"), json!(null)).await;
     assert_eq!(place.world.asked("/abook/"), 1);
+}
+
+#[tokio::test]
+async fn takes_books_from_the_watched_folders() {
+    let place = Place::new().await;
+    let (failed, dropped) = (place.home.0.join("by hand"), place.home.0.join("drop"));
+    std::fs::create_dir_all(&failed).unwrap();
+    std::fs::create_dir_all(&dropped).unwrap();
+    place
+        .ok("PUT", "/api/v1/upgrades/settings", json!({ "watchedFolder": failed, "deleteImportedFromWatchedFolder": true, "autoImportFolder": dropped, "deleteImportedFromAutoImportFolder": true }))
+        .await;
+    let missing = place.book("B0LAMP0001").await;
+    // One that is missing, one that is not wanted, and two that can be anything.
+    mp3(&failed.join("Jo Inkwell - The Lamp Keeper (2024)").join("book.mp3"), 64, 60);
+    std::fs::write(failed.join("Jo Inkwell - The Lamp Keeper (2024)").join("info.nfo"), "x").unwrap();
+    mp3(&failed.join("Mara Tide - A Quiet Harbour").join("book.mp3"), 64, 60);
+    mp3(&dropped.join("Mara Tide").join("A Quiet Harbour").join("CD1").join("01.mp3"), 64, 30);
+    mp3(&dropped.join("Mara Tide").join("A Quiet Harbour").join("CD2").join("01.mp3"), 64, 30);
+    mp3(&dropped.join("Something nobody knows.mp3"), 64, 60);
+    let turn = || async {
+        watched::run(&place.app, Which::Failed).await.unwrap();
+        watched::run(&place.app, Which::Drop).await.unwrap();
+        import::run(&place.app).await.unwrap();
+    };
+    turn().await;
+    assert_eq!(place.files(missing).await.len(), 1, "{:?}", place.app.watches.report(Which::Failed));
+    let report = place.app.watches.report(Which::Drop);
+    let harbour = place.ok("GET", "/api/v1/library/by-asin/B0OTHER001", json!(null)).await;
+    assert_eq!(harbour["monitored"], false, "{report:?}");
+    let files = place.files(harbour["id"].as_i64().unwrap()).await;
+    assert_eq!(files.len(), 2);
+    turn().await;
+    let left: Vec<PathBuf> = [&failed, &dropped].into_iter().flat_map(|folder| import::walk(folder).unwrap()).collect();
+    assert_eq!(left, [failed.join("Mara Tide - A Quiet Harbour").join("book.mp3"), dropped.join("Something nobody knows.mp3")]);
+    assert!(!dropped.join("Mara Tide").exists());
+
+    // Somebody says which book the last one is.
+    let report = place.app.watches.report(Which::Drop);
+    let line = report.items.iter().find(|item| item.choose_id.is_some()).unwrap();
+    let (_, page) = open(&place.router, "/library-import").await;
+    assert!(page.contains("Choose the book"), "{page}");
+    let id = line.choose_id.clone().unwrap();
+    let (_, page) = open(&place.router, &format!("/library-import/choose/{id}?search=lamp+thief")).await;
+    assert!(page.contains("This one"), "{page}");
+    let body = Body::from("asin=B0LAMP0002&region=us");
+    let chosen = request("POST", &format!("/library-import/choose/{id}")).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded").body(body).unwrap();
+    assert_eq!(send(&place.router, chosen).await.0, StatusCode::SEE_OTHER);
+    turn().await;
+    let thief = place.ok("GET", "/api/v1/library/by-asin/B0LAMP0002", json!(null)).await;
+    assert_eq!(place.files(thief["id"].as_i64().unwrap()).await.len(), 1, "{:?}", place.app.watches.report(Which::Drop));
+}
+
+#[tokio::test]
+async fn organizes_scans_and_takes_in() {
+    let place = Place::new().await;
+    let other = place.home.0.join("second library");
+    std::fs::create_dir_all(&other).unwrap();
+    place.ok("POST", "/api/v1/rootfolders", json!({ "name": "Second", "path": other })).await;
+    let strange = place.library.join("old stuff").join("Jo Inkwell - The Lamp Keeper");
+    mp3(&strange.join("z2.mp3"), 64, 30);
+    mp3(&strange.join("z1.mp3"), 64, 30);
+    std::fs::write(strange.join("cover.jpg"), "picture").unwrap();
+    scan::run(&place.app).await.unwrap();
+    let report = place.app.scans.report();
+    assert_eq!(report.strays.len(), 1);
+    scan::take_in_all(&place.app);
+    for _ in 0..100 {
+        if place.app.scans.report().strays.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let book = place.ok("GET", "/api/v1/library/by-asin/B0LAMP0001", json!(null)).await;
+    let id = book["id"].as_i64().unwrap();
+    assert_eq!(Path::new(book["basePath"].as_str().unwrap()), strange);
+    assert_eq!(place.files(id).await.len(), 2, "{:?}", place.app.scans.report());
+
+    // The names and the folder of the settings
+    let (_, page) = open(&place.router, &format!("/audiobooks/{id}/organize")).await;
+    assert!(page.contains("The Lamp Keeper 01.mp3") && page.contains("cover.jpg"), "{page}");
+    assert_eq!(organize::organize(&place.app, id, None).await.unwrap(), 3);
+    let folder = place.library.join("Jo Inkwell").join("The Lamp Keeper");
+    assert!(folder.join("cover.jpg").is_file() && folder.join("The Lamp Keeper 02.mp3").is_file() && !place.library.join("old stuff").exists());
+    assert_eq!(organize::organize(&place.app, id, None).await.unwrap(), 0);
+    assert_eq!(organize::organize(&place.app, id, Some(&other)).await.unwrap(), 3);
+    let files = place.files(id).await;
+    assert!(files.iter().all(|(path, _)| Path::new(path).starts_with(&other) && Path::new(path).is_file()), "{files:?}");
+    assert!(!place.library.join("Jo Inkwell").exists());
+
+    // A file more and a file less
+    let folder = other.join("Jo Inkwell").join("The Lamp Keeper");
+    std::fs::remove_file(folder.join("The Lamp Keeper 01.mp3")).unwrap();
+    mp3(&folder.join("extra.mp3"), 128, 20);
+    let scanned = scan::book(&place.app, id).await.unwrap();
+    assert_eq!((scanned.added, scanned.gone), (1, 1));
+    // A library folder that is away takes no book with it.
+    std::fs::rename(&other, place.home.0.join("away")).unwrap();
+    assert!(scan::book(&place.app, id).await.is_err());
+    scan::run(&place.app).await.unwrap();
+    assert!(place.app.scans.report().gone.is_empty());
+    assert_eq!(place.files(id).await.len(), 2);
+    let health = place.ok("GET", "/api/v1/system/health", json!(null)).await;
+    assert!(health.to_string().contains("Second"), "{health}");
+}
+
+#[tokio::test]
+async fn an_interrupted_move_is_undone() {
+    let place = Place::new().await;
+    let id = place.book("B0LAMP0001").await;
+    let folder = place.library.join("Jo Inkwell").join("The Lamp Keeper");
+    // As it looks when the power went while the second file was moved.
+    mp3(&folder.join("b.mp3"), 64, 10);
+    let temporary = place.library.join("new").join(".listenarr-move-x-0.part");
+    mp3(&temporary, 64, 10);
+    let going = json!({ "book": id, "steps": [
+        { "from": folder.join("a.mp3"), "temporary": temporary, "to": place.library.join("new").join("a.mp3"), "is_copied": false },
+        { "from": folder.join("b.mp3"), "temporary": place.library.join("new").join("t.part"), "to": place.library.join("new").join("b.mp3"), "is_copied": false },
+    ] });
+    let moves = place.home.0.join("config").join("moves");
+    std::fs::create_dir_all(&moves).unwrap();
+    std::fs::write(moves.join("x.json"), going.to_string()).unwrap();
+    organize::recover(&place.app).await.unwrap();
+    assert!(folder.join("a.mp3").is_file() && folder.join("b.mp3").is_file() && !temporary.exists());
+    assert!(std::fs::read_dir(&moves).unwrap().next().is_none());
 }

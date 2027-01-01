@@ -186,7 +186,16 @@ pub async fn recover(app: &App) -> Result<()> {
         };
         let status: Option<i64> =
             sqlx::query_scalar("SELECT Status FROM Downloads WHERE Id = ?").bind(&journal.download).fetch_optional(&app.db).await?;
-        if status == Some(crate::downloads::status::MOVED) {
+        // Files that were chosen by hand belong to no download. There the database knows the files themselves.
+        let mut is_written = status == Some(crate::downloads::status::MOVED);
+        if status.is_none() && !journal.new.is_empty() && journal.old.is_empty() {
+            let known: i64 = sqlx::query_scalar("SELECT count(*) FROM AudiobookFiles WHERE Path = ?")
+                .bind(journal.new[0].to.to_string_lossy())
+                .fetch_one(&app.db)
+                .await?;
+            is_written = known > 0;
+        }
+        if is_written {
             journal.forget(app);
             continue;
         }

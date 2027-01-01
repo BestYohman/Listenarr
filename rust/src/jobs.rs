@@ -13,9 +13,10 @@ use crate::{
     dates::Moment,
     downloads::{cleanup, monitor},
     error::Result,
-    history, import,
+    history, import, scan,
     search::automatic,
     settings::Settings,
+    watched::{self, Which},
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -31,11 +32,26 @@ pub enum Job {
     Import,
     Cleanup,
     Recycle,
+    Scan,
+    Watched,
+    Dropped,
     History,
 }
 
-pub const ALL: [Job; 9] =
-    [Job::Monitor, Job::Import, Job::Cleanup, Job::Search, Job::Abook, Job::Authors, Job::Series, Job::Recycle, Job::History];
+pub const ALL: [Job; 12] = [
+    Job::Monitor,
+    Job::Import,
+    Job::Cleanup,
+    Job::Search,
+    Job::Abook,
+    Job::Watched,
+    Job::Dropped,
+    Job::Authors,
+    Job::Series,
+    Job::Recycle,
+    Job::Scan,
+    Job::History,
+];
 
 impl Job {
     pub fn key(self) -> &'static str {
@@ -48,6 +64,9 @@ impl Job {
             Self::Import => "import",
             Self::Cleanup => "cleanup",
             Self::Recycle => "recycle",
+            Self::Scan => "scan",
+            Self::Watched => "watched",
+            Self::Dropped => "dropped",
             Self::History => "history",
         }
     }
@@ -62,6 +81,9 @@ impl Job {
             Self::Import => "Import finished downloads",
             Self::Cleanup => "Clean up after imports",
             Self::Recycle => "Put replaced copies into the recycle bin",
+            Self::Scan => "Look through the library folders",
+            Self::Watched => "Look into the folder for failed books",
+            Self::Dropped => "Look into the automatic import folder",
             Self::History => "Forget old history",
         }
     }
@@ -75,11 +97,12 @@ impl Job {
     fn first(self) -> Duration {
         match self {
             Self::Monitor | Self::Import => Duration::from_secs(10),
-            Self::Cleanup => MINUTE,
+            Self::Cleanup | Self::Watched | Self::Dropped => MINUTE,
             Self::Abook | Self::Recycle => 2 * MINUTE,
             Self::Search => 5 * MINUTE,
             Self::Authors | Self::History => 10 * MINUTE,
             Self::Series => 15 * MINUTE,
+            Self::Scan => 30 * MINUTE,
         }
     }
 
@@ -89,12 +112,12 @@ impl Job {
             Self::Search => automatic::interval(&settings),
             Self::Monitor => monitor::interval(&settings),
             Self::Import => Duration::from_secs(20),
-            Self::Abook => MINUTE,
-            Self::Recycle => 2 * MINUTE,
+            Self::Abook | Self::Dropped => MINUTE,
+            Self::Recycle | Self::Watched => 2 * MINUTE,
             Self::Cleanup => 5 * MINUTE,
             // Each author and series is looked at once a day. This only finds the ones whose day is over.
             Self::Authors | Self::Series => HOUR,
-            Self::History => 24 * HOUR,
+            Self::History | Self::Scan => 24 * HOUR,
         }
     }
 
@@ -108,6 +131,9 @@ impl Job {
             Self::Import => import::run(app).await,
             Self::Cleanup => cleanup::run(app).await,
             Self::Recycle => import::recycle::run(app).await,
+            Self::Scan => scan::run(app).await,
+            Self::Watched => watched::run(app, Which::Failed).await,
+            Self::Dropped => watched::run(app, Which::Drop).await,
             Self::History => {
                 let days = Settings::load(&app.db).await?.history_retention_days;
                 if let Some(days) = u64::try_from(days).ok().filter(|days| *days > 0) {

@@ -14,7 +14,7 @@ use tower_http::compression::CompressionLayer;
 use crate::{
     Shared, abook, auth, blocklist, browse,
     catalog::answers,
-    clients, downloads::queue, edit, folders, forms, history, images, indexers, library, live, mappings, notify, pages,
+    clients, downloads::queue, edit, folders, forms, health, history, images, indexers, library, live, logs, mappings, notify, pages,
     profiles, settings, system,
 };
 
@@ -183,6 +183,9 @@ pub fn router(app: Shared) -> Router {
         .route("/filesystem/validate", get(browse::validate))
         .route("/system/storage", get(browse::storage))
         .route("/system/info", get(system::show))
+        .route("/system/health", get(health::index))
+        .route("/system/logs", get(logs::index))
+        .route("/system/logs/download", get(logs::download))
         .route("/system/ready", get(system::ready))
         .fallback(|| async { (StatusCode::NOT_FOUND, "Not in the Rust version yet") });
     let settings_pages = Router::new()
@@ -218,6 +221,12 @@ pub fn router(app: Shared) -> Router {
         .route("/add-new/list", get(pages::add::list).post(pages::add::change_list))
         .route("/add-new/{asin}", get(pages::add::one).post(pages::add::add))
         .route("/collection", get(pages::add::collection).post(pages::add::change_collection))
+        .route("/audiobooks/{id}/organize", get(pages::organize::show).post(pages::organize::act))
+        .route("/library-import", get(pages::takein::show).post(pages::takein::act))
+        .route("/library-import/choose/{id}", get(pages::takein::choose).post(pages::takein::chosen))
+        .route("/library-import/take/{id}", get(pages::takein::take).post(pages::takein::taken))
+        .route("/calendar", get(pages::calendar::show))
+        .route("/logs", get(pages::system::log))
         .route("/activity", get(pages::activity::show).post(pages::activity::act))
         .route("/activity/{id}", get(pages::activity::one).post(pages::activity::change))
         .route("/config/cache/images/{folder}/{file}", get(images::show_kept))
@@ -227,7 +236,7 @@ pub fn router(app: Shared) -> Router {
         .route("/blocklist", get(pages::blocklist::show).post(pages::blocklist::act))
         .route("/wanted", get(pages::wanted::missing).post(pages::wanted::search))
         .route("/wanted/cutoff", get(pages::wanted::cutoff).post(pages::wanted::search))
-        .route("/system", get(pages::system::status))
+        .route("/system", get(pages::system::status).post(pages::system::start))
         .route("/system/about", get(pages::system::about))
         .fallback(pages::not_here_yet)
         .layer(middleware::from_fn(forms::notices))

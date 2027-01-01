@@ -279,3 +279,26 @@ td input[type='checkbox'] { position: static !important; }
   .found > li { flex-wrap: wrap; }
   .found .cover { width: 64px; }
 }
+h2.first { margin-top: 0; }
+
+/* Calendar, health and the log */
+.calendar { table-layout: fixed; min-width: 640px; }
+.calendar td { height: 96px; border: 1px solid #333; }
+.calendar tbody tr:hover { background: none; }
+.calendar .day { color: var(--quiet); }
+.calendar .today { background: #2b3a44; }
+.calendar a { display: block; margin-top: 3px; padding: 1px 6px; overflow: hidden; border-left: 3px solid var(--state); background: #2b2b2b; color: var(--bright); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.health li { padding: 8px 10px; border-left: 4px solid var(--warning); background: #262626; }
+.health li + li { margin-top: 6px; }
+.health .bad { border-color: var(--danger); }
+.health a { color: #fff; }
+.log td { font-size: 13px; }
+.log-warning td:nth-child(2) { color: var(--warning); }
+.log-error td:nth-child(2) { color: var(--danger); }
+@media (max-width: 768px) {
+  .calendar { min-width: 0; }
+  .calendar td { height: auto; border: 0; }
+  .calendar td:not(.full) { display: none; }
+  .calendar tr { border: 0; padding: 0; }
+  .calendar a { white-space: normal; font-size: 14px; }
+}

@@ -4,15 +4,18 @@ pub mod activity;
 pub mod add;
 pub mod blocklist;
 pub mod book;
+pub mod calendar;
 pub mod edit;
 pub mod form;
 pub mod history;
 pub mod layout;
 pub mod library;
 pub mod login;
+pub mod organize;
 pub mod releases;
 pub mod settings;
 pub mod system;
+pub mod takein;
 pub mod wanted;
 
 use axum::{

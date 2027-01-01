@@ -17,6 +17,7 @@ mod error;
 mod files;
 mod folders;
 mod forms;
+mod health;
 mod history;
 mod http;
 mod icons;
@@ -27,17 +28,20 @@ mod jobs;
 mod json;
 mod library;
 mod live;
+mod logs;
 mod mappings;
 mod matching;
 mod memory;
 mod naming;
 mod notify;
+mod organize;
 mod pages;
 mod paths;
 mod profiles;
 mod prowlarr;
 mod quality;
 mod routes;
+mod scan;
 mod search;
 mod secrets;
 mod settings;
@@ -45,11 +49,12 @@ mod system;
 #[cfg(test)]
 mod tests;
 mod text;
+mod watched;
 
 use std::{net::SocketAddr, sync::Arc, time::Instant};
 
 use anyhow::Context;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::config::Config;
 
@@ -75,6 +80,8 @@ pub struct App {
     pub imports: tokio::sync::Notify,
     pub cleanups: tokio::sync::Notify,
     pub jobs: jobs::Jobs,
+    pub watches: watched::Watches,
+    pub scans: scan::Scans,
     news: tokio::sync::broadcast::Sender<()>,
 }
 
@@ -91,6 +98,8 @@ impl App {
             imports: tokio::sync::Notify::new(),
             cleanups: tokio::sync::Notify::new(),
             jobs: jobs::Jobs::default(),
+            watches: watched::Watches::default(),
+            scans: scan::Scans::default(),
             config,
             db,
             attempts: auth::Attempts::default(),
@@ -117,13 +126,13 @@ pub type Shared = Arc<App>;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_env("LISTENARR_LOG").unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
+    let what = EnvFilter::try_from_env("LISTENARR_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::registry().with(what).with(tracing_subscriber::fmt::layer()).with(logs::Keeper).init();
     let options = config::Options::from_args(std::env::args().skip(1))?;
     let config = Config::load(&options)?;
+    if !options.look {
+        logs::keep_in(config.in_config("logs"));
+    }
     let address = SocketAddr::new(config.listen_on(), options.port);
     let db = db::open(&config.database()).await?;
     let app = Arc::new(App::new(config, db, options.look));
@@ -138,6 +147,9 @@ async fn main() -> anyhow::Result<()> {
         // What was going on when it stopped the last time comes first.
         if let Err(error) = import::journal::recover(&app).await {
             tracing::error!("An interrupted import could not be finished: {}", error.message());
+        }
+        if let Err(error) = organize::recover(&app).await {
+            tracing::error!("An interrupted move could not be finished: {}", error.message());
         }
         if let Err(error) = downloads::direct::go_on(&app).await {
             tracing::error!("Downloads could not go on: {}", error.message());

@@ -19,6 +19,7 @@ use crate::{
     icons::{Icon, icon},
     library::{self, Details},
     profiles,
+    scan,
     search::automatic,
     quality::{self, Audio},
     text,
@@ -215,8 +216,16 @@ pub async fn act(State(app): State<Shared>, Path(id): Path<i64>, fields: Fields)
             }
             "search" => Ok(automatic::now(&app, id).await?.text()),
             "refresh" => {
-                let (_, source) = add::refresh(&app, id).await?;
-                Ok(format!("The details are fresh from {source}."))
+                // The files first, as the shops do not always answer.
+                let files = match scan::book(&app, id).await {
+                    Ok(scanned) => scanned.text(),
+                    Err(error) => error.message().to_owned(),
+                };
+                let details = match add::refresh(&app, id).await {
+                    Ok((_, source)) => format!("The details are fresh from {source}."),
+                    Err(error) => error.message().to_owned(),
+                };
+                Ok(format!("{details} {files}"))
             }
             _ => Err(Error::bad("That cannot be done here.")),
         }

@@ -63,6 +63,11 @@ impl Rests {
         length
     }
 
+    /// The ones that rest now, by their names.
+    pub fn all(&self, indexers: &[Indexer]) -> Vec<(String, Duration)> {
+        indexers.iter().filter_map(|indexer| Some((indexer.name.clone(), self.left(indexer.id)?))).collect()
+    }
+
     fn answered(&self, indexer: i64) {
         self.0.lock().unwrap().remove(&indexer);
     }

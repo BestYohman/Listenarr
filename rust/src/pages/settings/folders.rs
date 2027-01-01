@@ -38,7 +38,7 @@ pub async fn list(State(app): State<Shared>, frame: Frame) -> Result<Markup> {
     Ok(layout::page(&frame, PAGE, "Root Folders", &html! {}, &body))
 }
 
-fn page(frame: &Frame, typed: &Typed, problem: Option<&str>) -> Markup {
+fn page(frame: &Frame, typed: &Typed, roots: &[folders::Root], problem: Option<&str>) -> Markup {
     let is_new = typed.id == 0;
     layout::page(frame, PAGE, if is_new { "Add a folder" } else { "Root folder" }, &html! {}, &html! {
         form.settings-form method="post" action={ (PAGE) "/" (typed.id) } {
@@ -52,6 +52,7 @@ fn page(frame: &Frame, typed: &Typed, problem: Option<&str>) -> Markup {
             (form::tick("default", "Put new books here", typed.is_default, ""))
             (form::buttons(PAGE, false, (!is_new).then_some("Take this folder out of Listenarr? Its files stay where they are.")))
         }
+        @if !is_new { (crate::pages::organize::move_all(&format!("{PAGE}/{}", typed.id), roots, typed.id)) }
     })
 }
 
@@ -62,12 +63,29 @@ pub async fn show(State(app): State<Shared>, frame: Frame, Path(id): Path<i64>) 
         let root = folders::one(&app.db, id).await?;
         Typed { id, name: root.name, path: root.path, is_default: root.is_default }
     };
-    Ok(page(&frame, &typed, None))
+    Ok(page(&frame, &typed, &folders::all(&app.db).await?, None))
 }
 
 pub async fn save(State(app): State<Shared>, frame: Frame, Path(id): Path<i64>, fields: Fields) -> Response {
     if fields.get("do") == Some("delete") {
         return finish(PAGE, folders::remove(&app, id).await, |()| "The folder is out of Listenarr. Its files are still there.".to_owned());
+    }
+    if fields.get("do") == Some("move") {
+        let result = async {
+            let root = folders::one(&app.db, id).await?;
+            let target = std::path::PathBuf::from(fields.text("target"));
+            let books: Vec<i64> = crate::library::all(&app.db)
+                .await?
+                .iter()
+                .filter(|book| book.base_path.as_deref().is_some_and(|base| crate::paths::is_in(std::path::Path::new(base), root.folder())))
+                .map(|book| book.id)
+                .collect();
+            let count = books.len();
+            crate::organize::several(&app, books, Some(target));
+            Ok(count)
+        }
+        .await;
+        return finish(PAGE, result, |count| format!("{} being moved, one after the other.", crate::text::count(count, "book is", "books are")));
     }
     let typed = Typed { id, name: fields.text("name"), path: fields.text("path"), is_default: fields.is_ticked("default") };
     let result = async {
@@ -84,6 +102,6 @@ pub async fn save(State(app): State<Shared>, frame: Frame, Path(id): Path<i64>, 
             app.changed();
             done(PAGE, text)
         }
-        Err::<String, crate::error::Error>(error) => page(&frame, &typed, Some(error.message())).into_response(),
+        Err::<String, crate::error::Error>(error) => page(&frame, &typed, &[], Some(error.message())).into_response(),
     }
 }
