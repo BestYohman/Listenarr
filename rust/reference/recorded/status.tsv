@@ -13,6 +13,7 @@
 200	history-search	/api/v1/history?search=harbor
 200	history-types	/api/v1/history?eventTypes=Grabbed,Imported
 200	history-indexer	/api/v1/history?indexer=Example%20Indexer
+200	history-recent	/api/v1/history/recent?limit=3
 200	history-indexers	/api/v1/history/indexers
 200	history-book-3	/api/v1/history/audiobook/3
 200	blocklist	/api/v1/blocklist

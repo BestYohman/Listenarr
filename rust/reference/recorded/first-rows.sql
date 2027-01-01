@@ -69,9 +69,9 @@ INSERT INTO __EFMigrationsHistory VALUES('20261112054132_AddQualityProfileUpgrad
 INSERT INTO __EFMigrationsHistory VALUES('20261119022628_AddAudiobookAddedDate','10.0.8');
 INSERT INTO __EFMigrationsHistory VALUES('20261121052354_AddMonitoringQualityProfile','10.0.8');
 INSERT INTO __EFMigrationsHistory VALUES('20261210142131_AddMovePlacementCoordinates','10.0.8');
-INSERT INTO ApiConfigurations VALUES('433b577a-3db4-40e8-86c3-c007bf6258cd','Audible','https://api.audible.com','','metadata',1,1,'{}','{}',NULL,'2027-01-01 20:09:55',NULL);
-INSERT INTO ApiConfigurations VALUES('342fe716-9fd2-4c84-a46e-32b4c07079dd','Audnexus','https://api.audnex.us','','metadata',1,2,'{}','{}',NULL,'2027-01-01 20:09:55',NULL);
-INSERT INTO RootFolders VALUES(1,'Default','/tmp/app',1,'2027-01-01 20:09:56.3947794',NULL,'Auto','listenarr-directory-v1:7b3b31d220b42a250a6785b7d506aeba:7b3b31d220b42a250a6785b7d506aeba9334dc77dedc1ad9b63598dea0d53530',NULL,1,'v1:root:s:D75B6C3B0007E70845B739C2C7AFE797A80311811E7A74948EF4B989486B07AF','Valid','Sensitive',0,0,'RetainSource');
+INSERT INTO ApiConfigurations VALUES('a6ddb4f5-f10d-4393-a00a-5cd31e89c833','Audible','https://api.audible.com','','metadata',1,1,'{}','{}',NULL,'2027-01-01 20:32:22',NULL);
+INSERT INTO ApiConfigurations VALUES('87321a12-ce6a-4d04-b60c-bfb28a0f18a8','Audnexus','https://api.audnex.us','','metadata',1,2,'{}','{}',NULL,'2027-01-01 20:32:22',NULL);
+INSERT INTO RootFolders VALUES(1,'Default','/tmp/app',1,'2027-01-01 20:32:24.2730433',NULL,'Auto','listenarr-directory-v1:7c9b9658801ecbb9bb037cf76ea6f468:7c9b9658801ecbb9bb037cf76ea6f4688c91a1352c06bab3830327870a0fe8ed',NULL,1,'v1:root:s:D75B6C3B0007E70845B739C2C7AFE797A80311811E7A74948EF4B989486B07AF','Valid','Sensitive',0,0,'RetainSource');
 INSERT INTO ApplicationSettings VALUES(1,'.mp3|.flac|.m4a|.m4b|.ogg','https://api.audnex.us',2,'english','us',NULL,NULL,0,NULL,NULL,NULL,'request','audiobook',NULL,10,1,1,1,1,0,1,'book-added|book-downloading|book-available|book-completed',1,0,1,'{Title}','{Author}/{Series}/{Title}','',3,3,30,'{Title}-{DiskNumber:00}-{ChapterNumber:00}','/tmp/app/',30,NULL,NULL,NULL,NULL,0,2,'','[]',0,2,5,24,1);
 INSERT INTO sqlite_sequence VALUES('AudiobookExternalIdentifiers',0);
 INSERT INTO sqlite_sequence VALUES('ApplicationSettings',1);

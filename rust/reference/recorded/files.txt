@@ -2,5 +2,5 @@ config/appsettings/appsettings.json
 config/config.json
 config/config.json.bak
 config/database/listenarr.db
-config/dataprotection-keys/key-a183c0b5-a134-451c-b1e9-945ac6a1f018.xml
+config/dataprotection-keys/key-489eafa2-2fd4-4baf-bacf-7b61d0052c97.xml
 config/logs/listenarr-20270101.log

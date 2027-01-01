@@ -1,0 +1,39 @@
+[
+    {
+        "id": 7,
+        "audiobookId": 4,
+        "audiobookTitle": "Zephyr & Sons",
+        "eventType": "QualitySkipped",
+        "message": "Not an upgrade",
+        "source": "DownloadImport",
+        "timestamp": "2026-11-06T10:20:30.1234567",
+        "notificationSent": false,
+        "outcome": "Skipped",
+        "correlationId": "c0000000000000000000000000000007"
+    },
+    {
+        "id": 6,
+        "audiobookTitle": "Gone Book",
+        "eventType": "Deleted",
+        "message": "Deleted from library",
+        "source": "Library",
+        "timestamp": "2026-11-05T10:20:30.1234567",
+        "notificationSent": false,
+        "outcome": "Succeeded",
+        "correlationId": "c0000000000000000000000000000006"
+    },
+    {
+        "id": 5,
+        "audiobookId": 8,
+        "audiobookTitle": "Waiting To Arrive",
+        "sourceTitle": "Waiting To Arrive [M4B] [64 Kbps]",
+        "eventType": "Grabbed",
+        "message": "Grabbed",
+        "source": "Example Indexer",
+        "timestamp": "2026-11-05T10:20:30.1234567",
+        "notificationSent": false,
+        "outcome": "Requested",
+        "downloadId": "11111111-AAAA-4AAA-8AAA-000000000001",
+        "correlationId": "c0000000000000000000000000000005"
+    }
+]
