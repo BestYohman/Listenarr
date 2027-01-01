@@ -252,8 +252,11 @@ git merge upstream/canary
 ```
 
 Every published build is installed by the copies that update themselves. A build is published when the first
-line of a commit message contains `[release]` and all its tests pass, including a real update on Windows. The
-lines under the first one become the release notes.
+line of a commit message contains `[release]` and all its tests pass, including a real update on Windows. What was
+added to [WHATS-NEW.md](WHATS-NEW.md) since the release before it becomes the release notes.
+
+Do not use GitHub's **Sync fork** button on this branch. It brings in the original project's changes untested, and when
+they clash with the ones here it offers to discard this fork's commits.
 
 If upstream ever adds an updater of its own, the test `ForkUpdateSourceTests` fails after the merge. Remove
 that feature before you publish a build, because it would put the original version over this one.
