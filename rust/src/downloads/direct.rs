@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, atomic::Ordering},
     time::Duration,
 };
 
@@ -17,17 +17,49 @@ use crate::{
     http,
     naming::safe,
     search::release::Part,
+    settings::Settings,
 };
 
 const TRIES: u32 = 5;
 
 /// The ones that run now, so that they can be stopped.
 #[derive(Default)]
-pub struct Running(Mutex<HashMap<String, tokio::task::AbortHandle>>);
+pub struct Running {
+    tasks: Mutex<HashMap<String, tokio::task::AbortHandle>>,
+    /// Those that have their turn. The others wait.
+    busy: std::sync::atomic::AtomicUsize,
+}
+
+/// Gives the place back, however the download ends.
+struct Turn<'a>(&'a Running);
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        self.0.busy.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 impl Running {
+    async fn turn(&self, db: &sqlx::SqlitePool) -> Turn<'_> {
+        loop {
+            let most = Settings::load(db)
+                .await
+                .map_or(3, |settings| settings.max_concurrent_downloads);
+            let most = usize::try_from(most).unwrap_or(1).max(1);
+            let taken = self
+                .busy
+                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |busy| {
+                    (busy < most).then_some(busy + 1)
+                });
+            if taken.is_ok() {
+                return Turn(self);
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
+
     pub fn is_busy(&self) -> bool {
-        !self.0.lock().unwrap().is_empty()
+        !self.tasks.lock().unwrap().is_empty()
     }
 }
 
@@ -86,19 +118,26 @@ fn run(app: &Shared, id: String) {
     let task = {
         let (app, id) = (app.clone(), id.clone());
         tokio::spawn(async move {
-            let result = fetch_all(&app, &id).await;
-            app.direct.0.lock().unwrap().remove(&id);
+            let result = {
+                let _turn = app.direct.turn(&app.db).await;
+                fetch_all(&app, &id).await
+            };
+            app.direct.tasks.lock().unwrap().remove(&id);
             if let Err(error) = finish(&app, &id, result).await {
                 tracing::error!("A download could not be finished: {}", error.message());
             }
             app.changed();
         })
     };
-    app.direct.0.lock().unwrap().insert(id, task.abort_handle());
+    app.direct
+        .tasks
+        .lock()
+        .unwrap()
+        .insert(id, task.abort_handle());
 }
 
 pub async fn stop(app: &Shared, download: &Download) {
-    let running = app.direct.0.lock().unwrap().remove(&download.id);
+    let running = app.direct.tasks.lock().unwrap().remove(&download.id);
     if let Some(running) = running {
         running.abort();
     }

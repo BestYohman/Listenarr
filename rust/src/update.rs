@@ -325,10 +325,15 @@ async fn change_over(app: &Shared, program: &Path, build: u32) -> Result<()> {
         ))
     });
     // Held until this program has ended.
-    let turn = app.files_turn.lock().await;
-    while app.direct.is_busy() {
-        tokio::time::sleep(Duration::from_secs(2)).await;
-    }
+    let turn = loop {
+        let turn = app.files_turn.lock().await;
+        if !app.direct.is_busy() {
+            break turn;
+        }
+        // Imports go on while a download of its own is running.
+        drop(turn);
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    };
     let before = place.join("before.db");
     let _ = tokio::fs::remove_file(&before).await;
     sqlx::query("VACUUM INTO ?")
