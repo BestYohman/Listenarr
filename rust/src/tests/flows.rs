@@ -943,6 +943,7 @@ async fn organizes_scans_and_takes_in() {
     assert_eq!(place.files(id).await.len(), 2);
     let health = place.ok("GET", "/api/v1/system/health", json!(null)).await;
     assert!(health.to_string().contains("Second"), "{health}");
+    std::fs::rename(place.home.0.join("away"), &other).unwrap();
 }
 
 #[tokio::test]

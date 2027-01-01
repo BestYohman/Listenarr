@@ -16,7 +16,9 @@ listenarr --look                   changes nothing, and runs on port 4546 beside
 
 Stop the C# version first, unless you use `--look`. Two versions must never work on the same downloads and files at once.
 
-To go back, stop it and start the C# version again. The database and the settings have the same form.
+To go back, stop it and start the C# version again. The database and the settings have the same form, which GitHub checks
+with every change (`reference/back.sh`). A library folder that was added with the Rust version has to be confirmed there
+once, under Settings, Root Folders.
 
 It looks for new builds twice a day and installs them by itself. System, Updates turns that off.
 
