@@ -16,6 +16,7 @@ full=[rung("FLAC",0,"FLAC",None,True),rung("AAC 192kbps",1,"AAC",192),rung("MP3 
 legacy=[rung("lossless",0),rung("M4B",1),rung("320kbps",2),rung("192kbps",3),rung("64kbps",4)]
 def prof(i,n,qs,cut,up=True,fmts=("m4b","mp3","m4a","flac","opus"),default=False):
     ins("QualityProfiles",Id=i,Name=n,Description=None if i>1 else "Takes anything",CutoffQuality=cut,MinimumSize=0,MaximumSize=0,MinimumSeeders=1,IsDefault=default,PreferNewerReleases=True,MaximumAge=0,CreatedAt=T%1,UpdatedAt=T%2,Qualities=qs,PreferredFormats=list(fmts),PreferredWords=["unabridged"],MustNotContain=["abridged sample"],MustContain=[],PreferredLanguages=["English"],MinimumScore=0,CustomGroupNames={"AAC":"Best"} if i==1 else None,UpgradeAllowed=up)
+out.append('DELETE FROM "RootFolders"; DELETE FROM "QualityProfiles";')
 prof(1,"Any",full,"MP3 128kbps",default=True)
 prof(2,"No Upgrades",full,"FLAC",up=False)
 prof(3,"Old Labels",legacy,"192kbps")
