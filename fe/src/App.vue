@@ -474,6 +474,14 @@
                 <span>Updates</span>
               </RouterLink>
               <RouterLink
+                to="/system/about"
+                class="nav-subitem"
+                :class="{ active: route.path === '/system/about' }"
+                @click="closeMobileMenu"
+              >
+                <span>About</span>
+              </RouterLink>
+              <RouterLink
                 to="/logs"
                 class="nav-subitem"
                 :class="{ active: route.path === '/logs' }"

@@ -25,6 +25,7 @@
     </div>
     <!-- Sonarr keeps updates under System; the same section also stays in Settings → General. -->
     <UpdatesSection hide-heading />
+    <p><RouterLink to="/system/about">What has changed in this version</RouterLink></p>
   </div>
 </template>
 
@@ -37,6 +38,11 @@ import UpdatesSection from '@/components/settings/UpdatesSection.vue'
 .system-updates-view {
   padding: 1em;
   color: #e6eef8;
+}
+
+.system-updates-view > p a {
+  color: #5dade2;
+  text-decoration: underline;
 }
 
 .page-header h1 {

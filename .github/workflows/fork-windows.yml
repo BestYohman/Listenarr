@@ -261,6 +261,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # With the tags, to see what was added to the list of changes since the last release.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: windows
@@ -270,14 +274,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          # The text under the first line of the commit says what is new. The app links to it.
-          {
-            printf '%s\n' "$COMMIT_MESSAGE" | tail -n +2 | grep -viE '^(co-authored-by|claude-session):' || true
-            echo
-            echo "Unofficial Windows build of this fork. See FORK.md for how to install it and how it updates itself."
-          } > notes.md
+          # What is new comes from WHATS-NEW.md, which the About page shows as well.
+          ./scripts/ci/release-notes.sh "${{ github.run_number }}" "$COMMIT_MESSAGE" > notes.md
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' listenarr.api/Listenarr.Api.csproj)"
           gh release create "upgrades-${{ github.run_number }}" \
             out/listenarr-upgrades-win-x64.zip out/listenarr-upgrades-win-x64.zip.sha256 \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Upgrade build ${{ github.run_number }}" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Listenarr $version with upgrades, build ${{ github.run_number }}" \
             --notes-file notes.md

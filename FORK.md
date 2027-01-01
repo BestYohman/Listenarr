@@ -6,6 +6,8 @@ Listenarr project.
 
 It is a test build. Back up your books, and try it on copies of a few of them before your real library.
 
+[WHATS-NEW.md](WHATS-NEW.md) lists what changed in each release. The app shows it under System > About.
+
 ## Installing on Windows
 
 1. Download `listenarr-upgrades-win-x64.zip` from the newest

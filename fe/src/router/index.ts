@@ -130,6 +130,12 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/system/about',
+    name: 'system-about',
+    component: () => import('../views/system/SystemAboutView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/logs',
     name: 'logs',
     component: () => import('../views/activity/LogsView.vue'),

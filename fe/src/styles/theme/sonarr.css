@@ -482,7 +482,8 @@ html:not(#_) .btn-success {
       .calendar-view,
       .logs-view,
       .system-view,
-      .system-updates-view
+      .system-updates-view,
+      .system-about-view
     ) {
     padding: 0 20px 20px;
   }
@@ -498,7 +499,8 @@ html:not(#_) .btn-success {
       .calendar-view,
       .logs-view,
       .system-view,
-      .system-updates-view
+      .system-updates-view,
+      .system-about-view
     )
     > :is(.page-header, .page-header-with-actions) {
     margin: 0 -20px 20px;

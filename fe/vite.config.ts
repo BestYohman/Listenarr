@@ -77,6 +77,8 @@ export default defineConfig(({ mode }): UserConfig => {
     server: {
       // Use a fixed port so local development URLs remain stable
       port: 5173,
+      // The About page shows the list of changes that is kept next to this folder
+      fs: { allow: ['..'] },
       proxy: {
         '/api': {
           target: apiTarget,
