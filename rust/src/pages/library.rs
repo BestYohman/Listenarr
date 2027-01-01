@@ -3,17 +3,18 @@
 use std::collections::BTreeMap;
 
 use axum::{
-    Extension,
     extract::{Query, State},
 };
+use axum::response::Response;
 use maud::{Markup, html};
 use serde::Deserialize;
 
 use super::{Frame, address, empty, layout};
 use crate::{
+    edit::{self, Change},
+    forms::{Fields, finish},
     Shared,
-    auth::Visitor,
-    error::Result,
+    error::{Error, Result},
     icons::{Icon, icon},
     library::{self, Book},
     quality::Status,
@@ -29,6 +30,7 @@ pub struct View {
     sort: String,
     author: String,
     series: String,
+    choose: bool,
 }
 
 pub fn label(status: Status) -> &'static str {
@@ -169,18 +171,32 @@ fn cover(image: Option<&str>) -> Markup {
     }
 }
 
-fn card(book: &Book) -> Markup {
+fn inside(book: &Book) -> Markup {
+    html! {
+        (cover(book.image.as_deref()))
+        span.words {
+            strong { (book.title()) }
+            span { (book.author()) }
+            span.hidden { (label(book.status)) @if !book.monitored { ", not monitored" } }
+        }
+    }
+}
+
+/// A book that is ticked instead of opened.
+fn choice(book: &Book) -> Markup {
     html! {
         li {
-            a.card.{ "is-" (book.status.name()) } href={ "/audiobooks/" (book.id) } {
-                (cover(book.image.as_deref()))
-                span.words {
-                    strong { (book.title()) }
-                    span { (book.author()) }
-                    span.hidden { (label(book.status)) @if !book.monitored { ", not monitored" } }
-                }
+            label.card.{ "is-" (book.status.name()) } {
+                input type="checkbox" name="id" value=(book.id);
+                (inside(book))
             }
         }
+    }
+}
+
+fn card(book: &Book) -> Markup {
+    html! {
+        li { a.card.{ "is-" (book.status.name()) } href={ "/audiobooks/" (book.id) } { (inside(book)) } }
     }
 }
 
@@ -273,12 +289,74 @@ fn group_list(groups: &[(String, Group)], name: &str) -> Markup {
     }
 }
 
+fn with_choice(address: &str) -> String {
+    format!("{address}{}choose=true", if address.contains('?') { '&' } else { '?' })
+}
+
+/// The books with boxes, and what to do with the ticked ones.
+async fn choose(db: &sqlx::SqlitePool, books: &[Book], back: &str) -> Result<Markup> {
+    let mut profiles: Vec<_> = crate::profiles::all(db).await?.into_values().collect();
+    profiles.sort_by_key(|profile| profile.name.to_lowercase());
+    Ok(html! {
+        form.choose method="post" action="/audiobooks" {
+            input type="hidden" name="back" value=(back);
+            ul.cards { @for book in books { (choice(book)) } }
+            footer.legend {
+                button.button #choose-all type="button" { "All" }
+                label { "Monitored " select name="monitored" { option value="" { "No change" } option value="yes" { "Yes" } option value="no" { "No" } } }
+                label { "Profile " select name="profile" {
+                    option value="" { "No change" }
+                    @for profile in &profiles { option value=(profile.id) { (profile.name) } }
+                } }
+                button.button.primary name="do" value="change" { "Change" }
+                button.button name="do" value="search" { "Search" }
+                button.button.danger name="do" value="remove" data-ask="Remove the ticked books from Listenarr? Their files stay on the disk." { "Remove" }
+            }
+        }
+    })
+}
+
+pub async fn change(State(app): State<Shared>, fields: Fields) -> Response {
+    let ids = fields.numbers("id");
+    let back = crate::auth::safe_return(fields.get("back")).to_owned();
+    let result: Result<String> = async {
+        if ids.is_empty() {
+            return Err(Error::bad("Tick at least one book."));
+        }
+        let (mut done, mut problem) = (0, None);
+        let change = Change {
+            monitored: match fields.get("monitored") {
+                Some("yes") => Some(true),
+                Some("no") => Some(false),
+                _ => None,
+            },
+            quality_profile_id: fields.filled("profile").and_then(|id| id.parse().ok()),
+            ..Change::default()
+        };
+        for id in &ids {
+            let result = match fields.get("do") {
+                Some("remove") => edit::remove(&app, *id, edit::HowToRemove::default()).await.map(|_| ()),
+                Some("change") => edit::change(&app, *id, &change).await,
+                _ => return Err(Error::bad("That cannot be done here.")),
+            };
+            match result {
+                Ok(()) => done += 1,
+                Err(error) => problem = Some(error.message().to_owned()),
+            }
+        }
+        let what = if fields.get("do") == Some("remove") { "removed" } else { "changed" };
+        let text = format!("{} {what}.", text::count(done, "book", "books"));
+        Ok(problem.map_or_else(|| text.clone(), |problem| format!("{text} Not all of them: {problem}")))
+    }
+    .await;
+    finish(&back, result, |text| text)
+}
+
 pub async fn show(
     State(app): State<Shared>,
-    Extension(visitor): Extension<Visitor>,
+    frame: Frame,
     Query(view): Query<View>,
 ) -> Result<Markup> {
-    let frame = Frame::of(&app, visitor).await?;
     let all = library::all(&app.db).await?;
     let is_empty = all.is_empty();
     let mut books: Vec<Book> = all.into_iter().filter(|book| view.matches(book)).collect();
@@ -323,6 +401,8 @@ pub async fn show(
             }),
             "series",
         )
+    } else if view.choose {
+        choose(&app.db, &books, &view.address(&[])).await?
     } else {
         html! { ul.cards { @for book in &books { (card(book)) } } (legend(&books)) }
     };
@@ -331,6 +411,11 @@ pub async fn show(
             a.button href=(view.address(&[("search", "")])) { "Search: " (view.search) span.hidden { ". Clear" } " ×" }
         }
         span.space {}
+        @if !is_group {
+            a.plain href=(if view.choose { view.address(&[]) } else { with_choice(&view.address(&[])) }) {
+                (icon(Icon::CheckSquare)) span { @if view.choose { "Stop choosing" } @else { "Choose books" } }
+            }
+        }
         (choices("Filter", Icon::Funnel, "show", &view.show, &SHOWS, &view))
         @if !is_group && view.series.is_empty() {
             (choices("Sort", Icon::SortAscending, "sort", &view.sort, &SORTS, &view))

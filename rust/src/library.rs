@@ -382,7 +382,7 @@ fn is_isbn(text: &str) -> bool {
 }
 
 /// As `AudiobookIdentifierNormalizer.cs` writes it, or `None` when it is not one.
-fn normalize(kind: &str, value: &str) -> Option<String> {
+pub fn normalize(kind: &str, value: &str) -> Option<String> {
     let value = value.trim();
     if value.is_empty() {
         return None;
@@ -551,7 +551,7 @@ pub async fn details(db: &SqlitePool, id: i64) -> Result<Option<Details>> {
     }))
 }
 
-fn identifiers_answer(identifiers: &[Identifier]) -> Value {
+pub fn identifiers_answer(identifiers: &[Identifier]) -> Value {
     identifiers
         .iter()
         .map(|item| {
@@ -571,9 +571,11 @@ fn identifiers_answer(identifiers: &[Identifier]) -> Value {
 }
 
 pub async fn show(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
-    let book = details(&app.db, id)
-        .await?
-        .ok_or(Error::NotFound("Audiobook not found"))?;
+    let book = details(&app.db, id).await?.ok_or_else(|| Error::not_found("Audiobook not found"))?;
+    Ok(Json(details_answer(id, &book)))
+}
+
+pub fn details_answer(id: i64, book: &Details) -> Value {
     let text = |column| Value::from(book.text(column));
     let words = |column| Value::from(book.words(column));
     let number = |column| Value::from(get::<Option<i64>>(&book.row, column));
@@ -601,7 +603,7 @@ pub async fn show(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json
             ])
         })
         .collect();
-    Ok(Json(object([
+    object([
         ("id", id.into()),
         ("title", text("Title")),
         ("subtitle", text("Subtitle")),
@@ -643,7 +645,7 @@ pub async fn show(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json
         ("tags", words("Tags")),
         ("files", files),
         ("wanted", book.is_wanted().into()),
-    ])))
+    ])
 }
 
 /// C# writes 7200 where Rust would write 7200.0.
@@ -659,7 +661,7 @@ fn whole_when_whole(number: f64) -> Value {
 pub async fn identifiers_of(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
     let book = details(&app.db, id)
         .await?
-        .ok_or(Error::NotFound("Audiobook not found"))?;
+        .ok_or_else(|| Error::not_found("Audiobook not found"))?;
     Ok(Json(
         json!({ "audiobookId": id, "identifiers": identifiers_answer(&book.identifiers) }),
     ))

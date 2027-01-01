@@ -1,6 +1,6 @@
 //! Books that are missing, and ones that could be better.
 
-use axum::{Extension, extract::State};
+use axum::{extract::State};
 use maud::{Markup, html};
 
 use super::{
@@ -10,7 +10,6 @@ use super::{
 };
 use crate::{
     Shared,
-    auth::Visitor,
     error::Result,
     icons::Icon,
     library::{self, Book},
@@ -47,9 +46,8 @@ fn list(books: &[Book], nothing: &str) -> Markup {
 
 pub async fn missing(
     State(app): State<Shared>,
-    Extension(visitor): Extension<Visitor>,
+    frame: Frame,
 ) -> Result<Markup> {
-    let frame = Frame::of(&app, visitor).await?;
     let mut books = library::all(&app.db).await?;
     books.retain(|book| book.wanted);
     Ok(layout::page(
@@ -63,9 +61,8 @@ pub async fn missing(
 
 pub async fn cutoff(
     State(app): State<Shared>,
-    Extension(visitor): Extension<Visitor>,
+    frame: Frame,
 ) -> Result<Markup> {
-    let frame = Frame::of(&app, visitor).await?;
     let mut books = library::all(&app.db).await?;
     books.retain(|book| book.monitored && book.status == Status::Mismatch);
     Ok(layout::page(

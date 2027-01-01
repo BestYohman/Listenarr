@@ -3,17 +3,17 @@
 use std::collections::BTreeMap;
 
 use axum::{
-    Extension,
     extract::{Query, State},
 };
+use axum::response::Response;
 use maud::{Markup, html};
 use serde::Deserialize;
 
-use super::{Frame, address, empty, layout, pager, time};
+use super::{Frame, form, address, empty, layout, pager, time};
 use crate::{
     Shared,
-    auth::Visitor,
     error::Result,
+    forms::{Fields, finish},
     history::{self, Entry, Facts, Filter},
     icons::{Icon, icon},
 };
@@ -86,10 +86,9 @@ pub fn happening(entry: &Entry, facts: &BTreeMap<String, Facts>) -> Markup {
 
 pub async fn show(
     State(app): State<Shared>,
-    Extension(visitor): Extension<Visitor>,
+    frame: Frame,
     Query(view): Query<View>,
 ) -> Result<Markup> {
-    let frame = Frame::of(&app, visitor).await?;
     let events = KINDS
         .iter()
         .find(|(kind, ..)| *kind == view.kind)
@@ -120,13 +119,16 @@ pub async fn show(
             label { span { "Search" } input type="search" name="search" value=(view.search); }
             button.button type="submit" { "Show" }
         }
+        @if page.total > 0 {
+            (form::action("/history", "Clear", &[("do", "clear")], Some("Remove the whole history? Your books and downloads stay.")))
+        }
     };
     let body = html! {
         @if page.entries.is_empty() {
             (empty(Icon::ClockCounterClockwise, "Nothing here", "No event fits this filter."))
         } @else {
             div.table { table {
-                thead { tr { th { "Event" } th { "Book" } th { "Release" } th { "Indexer" } th { "Quality" } th { "Date" } } }
+                thead { tr { th { "Event" } th { "Book" } th { "Release" } th { "Indexer" } th { "Quality" } th { "Date" } th { span.hidden { "Remove" } } } }
                 tbody {
                     @for entry in &page.entries {
                         @let facts = from(entry, &facts);
@@ -143,6 +145,7 @@ pub async fn show(
                             td { (facts.and_then(|facts| facts.indexer.as_deref()).unwrap_or_default()) }
                             td { (facts.and_then(|facts| facts.quality.as_deref()).unwrap_or_default()) }
                             td.date { (time(&entry.at)) }
+                            td { (form::action("/history", "Remove", &[("id", &entry.id.to_string())], None)) }
                         }
                     }
                 }
@@ -156,6 +159,19 @@ pub async fn show(
         ])))
     };
     Ok(layout::page(&frame, "/history", "History", &tools, &body))
+}
+
+pub async fn act(State(app): State<Shared>, fields: Fields) -> Response {
+    let result: Result<u64> = async {
+        let query = if fields.get("do") == Some("clear") {
+            sqlx::query("DELETE FROM History")
+        } else {
+            sqlx::query("DELETE FROM History WHERE Id = ?").bind(fields.number("id")?)
+        };
+        Ok(query.execute(&app.db).await?.rows_affected())
+    }
+    .await;
+    finish("/history", result, |count| format!("{count} removed."))
 }
 
 #[cfg(test)]

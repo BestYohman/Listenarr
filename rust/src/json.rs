@@ -28,3 +28,29 @@ pub fn date(text: &str) -> String {
 pub fn utc_date(text: &str) -> String {
     format!("{}Z", date(text))
 }
+
+/// `ApiKey` as `apiKey`.
+pub fn camel(name: &str) -> String {
+    let mut letters = name.chars();
+    letters.next().map(|letter| letter.to_ascii_lowercase()).into_iter().chain(letters).collect()
+}
+
+/// Renames every field, and leaves out the ones without a value.
+pub fn camel_case(value: Value) -> Value {
+    match value {
+        Value::Object(fields) => Value::Object(
+            fields
+                .into_iter()
+                .filter(|(_, value)| !value.is_null())
+                .map(|(name, value)| (camel(&name), camel_case(value)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.into_iter().map(camel_case).collect()),
+        other => other,
+    }
+}
+
+/// One part of some JSON that is kept as text, whatever the case of its name.
+pub fn find<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
+    value.as_object()?.iter().find(|(known, _)| known.eq_ignore_ascii_case(name)).map(|(_, value)| value)
+}

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool, sqlite::SqliteRow};
 
 use crate::{
-    Shared,
+    App, Shared,
     db::get,
     error::{Error, Result},
     json::{date, object},
@@ -92,6 +92,73 @@ impl Entry {
             ("error", self.error.clone().into()),
         ])
     }
+}
+
+/// Something that happened just now.
+#[derive(Clone, Debug)]
+pub struct Event<'a> {
+    pub book: Option<i64>,
+    pub book_title: Option<String>,
+    pub source_title: Option<String>,
+    pub event: &'a str,
+    pub message: Option<String>,
+    pub source: &'a str,
+    pub data: Option<Value>,
+    /// As in `OUTCOMES`.
+    pub outcome: &'a str,
+    pub download: Option<String>,
+    pub client: Option<String>,
+    pub correlation: Option<String>,
+    /// The same thing is only written once.
+    pub key: Option<String>,
+    pub error: Option<String>,
+}
+
+impl Default for Event<'_> {
+    fn default() -> Self {
+        Self {
+            book: None,
+            book_title: None,
+            source_title: None,
+            event: "",
+            message: None,
+            source: "",
+            data: None,
+            outcome: "Succeeded",
+            download: None,
+            client: None,
+            correlation: None,
+            key: None,
+            error: None,
+        }
+    }
+}
+
+pub async fn add(db: &mut sqlx::SqliteConnection, event: &Event<'_>) -> Result<()> {
+    let outcome = OUTCOMES.iter().position(|known| *known == event.outcome).unwrap_or(1);
+    sqlx::query(
+        "INSERT OR IGNORE INTO History (AudiobookId, AudiobookTitle, SourceTitle, EventType, Message, Source, Timestamp, Data,
+            Outcome, DownloadId, DownloadClientId, CorrelationId, IdempotencyKey, Error)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(event.book)
+    .bind(&event.book_title)
+    .bind(&event.source_title)
+    .bind(event.event)
+    .bind(&event.message)
+    .bind(event.source)
+    .bind(crate::dates::now())
+    .bind(event.data.as_ref().map(Value::to_string))
+    .bind(i64::try_from(outcome)?)
+    // The C# version writes these in capitals here, and looks for them that way.
+    .bind(event.download.as_ref().map(|id| id.to_uppercase()))
+    .bind(&event.client)
+    .bind(event.correlation.clone().unwrap_or_else(|| crate::settings::new_id().replace('-', "")))
+    .bind(&event.key)
+    .bind(&event.error)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// Where a download came from.
@@ -441,7 +508,7 @@ pub async fn recent(
 ) -> Result<Json<Vec<Value>>> {
     let limit = filter.limit.unwrap_or(50);
     if limit < 0 {
-        return Err(Error::BadRequest("The limit cannot be negative"));
+        return Err(Error::bad("The limit cannot be negative"));
     }
     let rows = sqlx::query("SELECT * FROM History ORDER BY Timestamp DESC LIMIT ?")
         .bind(limit)
@@ -450,4 +517,55 @@ pub async fn recent(
     Ok(Json(
         rows.iter().map(|row| Entry::read(row).answer()).collect(),
     ))
+}
+
+pub async fn remove(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
+    let removed = sqlx::query("DELETE FROM History WHERE Id = ?").bind(id).execute(&app.db).await?;
+    if removed.rows_affected() == 0 {
+        return Err(Error::not_found("History entry not found"));
+    }
+    Ok(Json(json!({ "message": "History entry deleted successfully", "id": id })))
+}
+
+pub async fn clear(State(app): State<Shared>) -> Result<Json<Value>> {
+    let removed = sqlx::query("DELETE FROM History").execute(&app.db).await?.rows_affected();
+    Ok(Json(json!({ "message": "History cleared", "deletedCount": removed })))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Older {
+    days: Option<u64>,
+}
+
+pub async fn forget_older(db: &SqlitePool, days: u64) -> Result<u64> {
+    let before = crate::dates::ago(std::time::Duration::from_secs(days * 86_400));
+    Ok(sqlx::query("DELETE FROM History WHERE Timestamp < ?").bind(before).execute(db).await?.rows_affected())
+}
+
+pub async fn clean_up(State(app): State<Shared>, Query(older): Query<Older>) -> Result<Json<Value>> {
+    let removed = forget_older(&app.db, older.days.unwrap_or(90).max(1)).await?;
+    Ok(Json(json!({ "message": "Old history entries deleted", "deletedCount": removed })))
+}
+
+async fn list_where(app: &App, column: &str, value: &str, limit: Option<i64>) -> Result<Json<Vec<Value>>> {
+    let rows = sqlx::query(&format!("SELECT * FROM History WHERE {column} = ? COLLATE NOCASE ORDER BY Timestamp DESC LIMIT ?"))
+        .bind(value)
+        .bind(limit.unwrap_or(50).clamp(1, 500))
+        .fetch_all(&app.db)
+        .await?;
+    Ok(Json(rows.iter().map(|row| Entry::read(row).answer()).collect()))
+}
+
+pub async fn of_type(State(app): State<Shared>, Path(event): Path<String>, Query(filter): Query<Filter>) -> Result<Json<Vec<Value>>> {
+    list_where(&app, "EventType", &event, filter.limit).await
+}
+
+pub async fn of_source(State(app): State<Shared>, Path(source): Path<String>, Query(filter): Query<Filter>) -> Result<Json<Vec<Value>>> {
+    list_where(&app, "Source", &source, filter.limit).await
+}
+
+pub async fn details(State(app): State<Shared>, Path(id): Path<i64>) -> Result<Json<Value>> {
+    let row = sqlx::query("SELECT * FROM History WHERE Id = ?").bind(id).fetch_optional(&app.db).await?;
+    row.map(|row| Json(Entry::read(&row).answer())).ok_or_else(|| Error::not_found("History entry not found"))
 }

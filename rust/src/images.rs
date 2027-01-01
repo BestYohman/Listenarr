@@ -49,9 +49,24 @@ async fn find(app: &App, identifier: &str) -> Option<(PathBuf, &'static str)> {
     None
 }
 
+/// Removes a cover that no book uses any more.
+pub async fn forget(app: &App, identifier: &str) {
+    while let Some((path, _)) = find(app, identifier).await {
+        if let Err(error) = tokio::fs::remove_file(&path).await {
+            tracing::warn!("{} could not be removed: {error}", path.display());
+            return;
+        }
+    }
+}
+
+pub async fn delete(State(app): State<Shared>, Path(identifier): Path<String>) -> StatusCode {
+    forget(&app, &identifier).await;
+    StatusCode::NO_CONTENT
+}
+
 pub async fn show(State(app): State<Shared>, Path(identifier): Path<String>) -> Result<Response> {
     if file_name(&identifier).is_none() {
-        return Err(Error::BadRequest("Invalid identifier"));
+        return Err(Error::bad("Invalid identifier"));
     }
     let Some((path, kind)) = find(&app, &identifier).await else {
         // Not kept for long: the cover can still arrive.

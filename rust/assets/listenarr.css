@@ -182,3 +182,71 @@ tbody tr:hover { background: #292929; }
   td.date { color: var(--quiet); }
 }
 @media (prefers-reduced-motion: no-preference) { #menu { transition: transform 0.15s; } }
+
+/* Forms */
+.settings-form { max-width: 860px; }
+.field { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 4px 20px; align-items: start; margin-bottom: 16px; }
+.field > label { padding-top: 7px; text-align: right; }
+.field input:not([type='checkbox']), .field select, .field textarea { width: 100%; max-width: 520px; }
+:where(textarea) { padding: 8px 9px; border: 1px solid #666; border-radius: 4px; background: #333; color: var(--bright); font: inherit; }
+.field input[type='number'] { max-width: 140px; }
+.panel .field input:not([type='checkbox']), .panel .field select, .panel .field textarea { background: #262626; }
+.help { margin: 4px 0 0; color: var(--quiet); font-size: 13px; }
+.help code { color: var(--bright); overflow-wrap: anywhere; }
+.tick { display: flex; align-items: center; gap: 9px; min-height: 30px; cursor: pointer; }
+input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+fieldset { margin: 0 0 16px 240px; padding: 0; border: 0; }
+legend { padding: 0 0 6px; color: #fff; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0 240px; }
+.danger { border-color: #8d3030; color: #ff9d9d; }
+.buttons .danger { margin-left: auto; }
+.danger:hover { border-color: var(--danger); background: #5a2626; }
+.steps ol { max-width: 420px; }
+.steps li { display: flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-bottom: 0; background: #2b2b2b; }
+.steps li:last-child { border-bottom: 1px solid var(--line); }
+.steps .tick { flex: 1; }
+.steps button, .browse button { display: grid; place-items: center; width: 34px; height: 34px; border: 0; background: none; color: var(--bright); font-size: 16px; cursor: pointer; }
+.steps button:hover { color: var(--blue); }
+.browse { display: flex; gap: 6px; max-width: 520px; }
+.browse input { flex: 1; }
+.browse button { width: auto; padding: 0 12px; border: 1px solid #555; border-radius: 4px; background: #333; font-size: 14px; }
+.notice { margin: 0; padding: 12px 20px; border-left: 4px solid var(--success); background: #2b2b2b; color: #fff; white-space: pre-line; }
+.notice.problem { border-color: var(--danger); }
+.worked { margin: 0 0 16px; padding: 10px; border-left: 4px solid var(--success); background: #262626; color: #fff; }
+.panel + .panel, .settings + .panel { margin-top: 24px; }
+.action { display: inline; }
+.key { width: 100%; max-width: 480px; font-family: monospace; }
+.settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
+.setting { display: flex; flex-direction: column; gap: 4px; height: 100%; min-height: 104px; padding: 14px 16px; border-radius: 4px; background: var(--card); color: var(--text); box-shadow: 0 0 10px #111; overflow-wrap: anywhere; }
+.setting:hover { box-shadow: 0 0 12px #000, 0 0 0 1px #666; }
+.setting strong { color: #fff; font-size: 17px; font-weight: 400; }
+.setting .tag { margin-top: auto; align-self: start; }
+.off { opacity: 0.65; }
+.add { align-items: center; justify-content: center; color: var(--quiet); font-size: 15px; text-align: center; }
+.add svg { font-size: 30px; }
+
+dialog { width: min(560px, calc(100vw - 32px)); max-height: 80vh; padding: 0; border: 0; border-radius: 6px; background: #2b2b2b; color: var(--text); box-shadow: 0 8px 40px #000; }
+dialog::backdrop { background: rgb(0 0 0 / 60%); }
+dialog > div { padding: 20px; }
+dialog h2 { margin: 0 0 12px; }
+dialog .buttons { margin-left: 0; justify-content: flex-end; }
+.places { max-height: 45vh; margin: 12px 0; overflow-y: auto; border: 1px solid var(--line); }
+.places button { display: block; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid #383838; background: none; color: var(--bright); text-align: left; cursor: pointer; }
+.places button:hover { background: #3a3a3a; }
+
+/* Choosing several books */
+.choose .card { position: relative; display: block; cursor: pointer; }
+.choose input[type='checkbox'] { position: absolute; top: 8px; left: 8px; width: 24px; height: 24px; }
+.choose li:has(:checked) .card { box-shadow: 0 0 0 2px var(--blue); }
+.choose .legend { align-items: center; }
+
+@media (max-width: 768px) {
+  .field { grid-template-columns: minmax(0, 1fr); }
+  .field > label { padding: 0; text-align: left; }
+  .field > span:empty { display: none; }
+  fieldset, .buttons { margin-left: 0; }
+}
+.tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.tools a, .tools button, .plain { display: inline-flex; align-items: center; gap: 6px; padding: 8px 9px; border: 0; background: none; color: var(--bright); cursor: pointer; }
+.tools a:hover, .tools button:hover, .plain:hover { color: var(--blue); }
+.tools svg, .plain svg { font-size: 18px; }

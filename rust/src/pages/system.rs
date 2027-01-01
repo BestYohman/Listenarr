@@ -1,12 +1,11 @@
 //! How this program is doing, and what it is.
 
-use axum::{Extension, extract::State};
+use axum::{extract::State};
 use maud::{Markup, html};
 
 use super::{Frame, layout};
 use crate::{
     Shared,
-    auth::Visitor,
     error::Result,
     system::{self, VERSION},
     text,
@@ -14,9 +13,8 @@ use crate::{
 
 pub async fn status(
     State(app): State<Shared>,
-    Extension(visitor): Extension<Visitor>,
+    frame: Frame,
 ) -> Result<Markup> {
-    let frame = Frame::of(&app, visitor).await?;
     let info = system::info(&app).await?;
     let body = html! {
         section.panel {
@@ -34,11 +32,7 @@ pub async fn status(
     Ok(layout::page(&frame, "/system", "Status", &html! {}, &body))
 }
 
-pub async fn about(
-    State(app): State<Shared>,
-    Extension(visitor): Extension<Visitor>,
-) -> Result<Markup> {
-    let frame = Frame::of(&app, visitor).await?;
+pub async fn about(frame: Frame) -> Result<Markup> {
     let body = html! {
         section.panel {
             p {

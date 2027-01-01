@@ -56,7 +56,15 @@ const MENU: &[Section] = &[
         name: "Settings",
         icon: Icon::Gear,
         path: "/settings",
-        pages: &[],
+        pages: &[
+            ("Root Folders", "/settings/folders"),
+            ("Indexers", "/settings/indexers"),
+            ("Clients", "/settings/clients"),
+            ("Quality Profiles", "/settings/profiles"),
+            ("Notifications", "/settings/notifications"),
+            ("Discord Bot", "/settings/discord"),
+            ("General", "/settings/general"),
+        ],
     },
     Section {
         name: "System",
@@ -180,6 +188,12 @@ pub fn page(frame: &Frame, path: &str, title: &str, tools: &Markup, body: &Marku
                 (menu(frame, path))
                 main #content tabindex="-1" {
                     div.toolbar { h1 { (title) } (tools) }
+                    @if frame.look {
+                        p.notice { "This one only shows your library. Nothing can be changed here." }
+                    }
+                    @if let Some(notice) = &frame.notice {
+                        p.notice.problem[notice.is_problem] role=(if notice.is_problem { "alert" } else { "status" }) { (notice.text) }
+                    }
                     div.page { (body) }
                 }
             }

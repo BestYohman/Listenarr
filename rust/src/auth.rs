@@ -23,9 +23,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
-use time::{OffsetDateTime, PrimitiveDateTime, macros::format_description};
+use time::OffsetDateTime;
 
-use crate::{App, Shared, db::get, error::Result, pages};
+use crate::{App, Shared, dates, db::get, error::{Error, Result}, pages};
 
 const COOKIE: &str = "listenarr_session";
 const ROUNDS: u32 = 100_000;
@@ -48,6 +48,13 @@ type Who = (IpAddr, String);
 /// Wrong passwords: how many, and until when the next one has to wait.
 #[derive(Default)]
 pub struct Attempts(Mutex<HashMap<Who, (u32, Option<Instant>)>>);
+
+impl Visitor {
+    /// Without a sign-in, whoever is here may do everything.
+    pub fn is_admin(&self) -> bool {
+        !matches!(self, Self::User { is_admin: false, .. })
+    }
+}
 
 impl Attempts {
     fn seconds_to_wait(&self, who: &Who) -> Option<u64> {
@@ -97,21 +104,13 @@ fn is_password(password: &str, stored: &str) -> bool {
     computed.ct_eq(&hash).into()
 }
 
-/// As the C# version writes a date.
-fn stamp(at: OffsetDateTime) -> String {
-    at.format(format_description!(
-        "[year]-[month]-[day] [hour]:[minute]:[second].[subsecond digits:7]"
-    ))
-    .unwrap_or_default()
-}
-
-fn cookie(headers: &HeaderMap) -> Option<&str> {
+pub fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
-        .find_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+        .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
         .filter(|token| !token.is_empty())
 }
 
@@ -129,7 +128,7 @@ async fn visitor(app: &App, headers: &HeaderMap) -> Result<Visitor> {
             return Ok(Visitor::ApiKey);
         }
     }
-    let Some(token) = cookie(headers) else {
+    let Some(token) = cookie(headers, COOKIE) else {
         return Ok(Visitor::Nobody);
     };
     let session =
@@ -146,12 +145,7 @@ async fn visitor(app: &App, headers: &HeaderMap) -> Result<Visitor> {
 }
 
 fn is_in_future(text: &str) -> bool {
-    let whole = text.get(..19).unwrap_or_default();
-    PrimitiveDateTime::parse(
-        whole,
-        format_description!("[year]-[month]-[day] [hour]:[minute]:[second]"),
-    )
-    .is_ok_and(|at| at.assume_utc() > OffsetDateTime::now_utc())
+    dates::read(text).is_some_and(|at| at > OffsetDateTime::now_utc())
 }
 
 /// What anyone may open: the sign-in itself, and what its page is made of.
@@ -218,6 +212,25 @@ pub async fn guard(State(app): State<Shared>, mut request: Request, next: Next) 
                 .into_response()
         };
     }
+    let only_reads = matches!(*request.method(), Method::GET | Method::HEAD) || is_open(&path) || path == "/logout";
+    let refusal = if only_reads {
+        None
+    } else if app.look {
+        Some("This one only shows your library, next to the version that does the work.")
+    } else if visitor.is_admin() {
+        None
+    } else {
+        Some("Only an administrator can change things.")
+    };
+    if let Some(refusal) = refusal {
+        return if path.starts_with("/api/") {
+            (StatusCode::FORBIDDEN, Json(json!({ "message": refusal }))).into_response()
+        } else {
+            let back = request.headers().get(header::REFERER).and_then(|from| from.to_str().ok());
+            let back = back.and_then(|from| from.split_once("://")?.1.split_once('/')).map(|(_, path)| format!("/{path}"));
+            crate::forms::go(safe_return(back.as_deref()), &crate::forms::Notice { is_problem: true, text: refusal.to_owned() })
+        };
+    }
     request.extensions_mut().insert(visitor);
     next.run(request).await
 }
@@ -228,6 +241,11 @@ pub async fn me(axum::Extension(visitor): axum::Extension<Visitor>) -> Json<Valu
         Visitor::ApiKey => json!({ "authenticated": true, "name": "ApiKey" }),
         Visitor::Nobody => json!({ "authenticated": false }),
     })
+}
+
+/// Nothing here needs it: requests of other sites are refused by where they come from. Other programs still ask for it.
+pub async fn antiforgery() -> Json<Value> {
+    Json(json!({ "token": "not-needed" }))
 }
 
 pub async fn bootstrap(State(app): State<Shared>) -> Json<Value> {
@@ -316,9 +334,9 @@ async fn sign_in(app: &App, from: IpAddr, form: &SignIn) -> Result<Outcome> {
     .bind(hash_of(&token))
     .bind(get::<bool>(&user, "IsAdmin"))
     .bind(form.remember_me)
-    .bind(stamp(now))
-    .bind(stamp(now + lasts))
-    .bind(stamp(now))
+    .bind(dates::stored(now))
+    .bind(dates::stored(now + lasts))
+    .bind(dates::stored(now))
     .execute(&app.db)
     .await?;
     Ok(Outcome::Welcome(Some(HeaderValue::from_str(&format!(
@@ -403,8 +421,49 @@ pub async fn page_sign_in(
         .into_response())
 }
 
+/// Adds a person, or gives a known one a new password. Everyone is an administrator, as in the C# version.
+pub async fn set_password(db: &sqlx::SqlitePool, name: &str, password: &str) -> Result<()> {
+    let name = name.trim().to_owned();
+    if name.is_empty() {
+        return Err(Error::bad("Choose a username."));
+    }
+    if password.chars().count() < 8 {
+        return Err(Error::bad("The password needs at least 8 characters."));
+    }
+    let password = password.to_owned();
+    let stored = tokio::task::spawn_blocking(move || {
+        let salt = rand::random::<[u8; 16]>();
+        let mut hash = [0; 32];
+        pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), &salt, ROUNDS, &mut hash);
+        format!("{}:{}", STANDARD.encode(salt), STANDARD.encode(hash))
+    })
+    .await?;
+    let changed = sqlx::query("UPDATE Users SET PasswordHash = ? WHERE Username = ?").bind(&stored).bind(&name).execute(db).await?;
+    if changed.rows_affected() == 0 {
+        sqlx::query("INSERT INTO Users (Username, PasswordHash, IsAdmin, CreatedAt) VALUES (?, ?, 1, ?)")
+            .bind(&name)
+            .bind(&stored)
+            .bind(dates::now())
+            .execute(db)
+            .await?;
+    } else {
+        // Whoever knew the old password is signed out.
+        sqlx::query("DELETE FROM UserSessions WHERE Username = ?").bind(&name).execute(db).await?;
+    }
+    Ok(())
+}
+
+pub async fn admins(db: &sqlx::SqlitePool) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar("SELECT Username FROM Users WHERE IsAdmin ORDER BY Username").fetch_all(db).await?)
+}
+
+pub async fn list_admins(State(app): State<Shared>) -> Result<Json<Value>> {
+    let admins: Vec<Value> = admins(&app.db).await?.into_iter().map(|name| json!({ "username": name, "isAdmin": true })).collect();
+    Ok(Json(json!(admins)))
+}
+
 async fn end_session(app: &App, headers: &HeaderMap) -> Result<HeaderValue> {
-    if let Some(token) = cookie(headers) {
+    if let Some(token) = cookie(headers, COOKIE) {
         sqlx::query("DELETE FROM UserSessions WHERE TokenHash = ?")
             .bind(hash_of(token))
             .execute(&app.db)
@@ -486,8 +545,8 @@ mod tests {
     #[test]
     fn knows_when_a_session_is_over() {
         let now = OffsetDateTime::now_utc();
-        assert!(is_in_future(&stamp(now + Duration::from_secs(60))));
-        assert!(!is_in_future(&stamp(now - Duration::from_secs(60))));
+        assert!(is_in_future(&dates::stored(now + Duration::from_secs(60))));
+        assert!(!is_in_future(&dates::stored(now - Duration::from_secs(60))));
         assert!(!is_in_future(""));
     }
 }

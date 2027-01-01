@@ -2,50 +2,58 @@
 
 pub mod blocklist;
 pub mod book;
+pub mod edit;
+pub mod form;
 pub mod history;
 pub mod layout;
 pub mod library;
 pub mod login;
+pub mod settings;
 pub mod system;
 pub mod wanted;
 
 use axum::{
-    Extension,
-    extract::State,
-    http::{StatusCode, Uri},
+    extract::FromRequestParts,
+    http::{StatusCode, Uri, request::Parts},
     response::{IntoResponse, Response},
 };
 use maud::{Markup, html};
 
 use crate::{
-    App, Shared,
+    Shared,
     auth::Visitor,
-    error::Result,
+    error::{Error, Result},
+    forms::Notice,
     icons::{Icon, icon},
 };
 
 /// What the frame of every page needs.
 pub struct Frame {
     pub visitor: Visitor,
+    pub notice: Option<Notice>,
+    pub look: bool,
     /// Monitored books without files.
     wanted: i64,
     active: i64,
 }
 
-impl Frame {
-    pub async fn of(app: &App, visitor: Visitor) -> Result<Self> {
+impl FromRequestParts<Shared> for Frame {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, app: &Shared) -> Result<Self> {
         let wanted = sqlx::query_scalar(
             "SELECT count(*) FROM Audiobooks AS a WHERE Monitored AND trim(coalesce(FilePath, '')) = ''
              AND NOT EXISTS (SELECT 1 FROM AudiobookFiles AS f WHERE f.AudiobookId = a.Id)",
         )
         .fetch_one(&app.db)
         .await?;
-        let active =
-            sqlx::query_scalar("SELECT count(*) FROM Downloads WHERE Status IN (0, 1, 2, 5, 8, 9)")
-                .fetch_one(&app.db)
-                .await?;
+        let active = sqlx::query_scalar("SELECT count(*) FROM Downloads WHERE Status IN (0, 1, 2, 5, 8, 9)")
+            .fetch_one(&app.db)
+            .await?;
         Ok(Self {
-            visitor,
+            visitor: parts.extensions.get::<Visitor>().cloned().unwrap_or(Visitor::Nobody),
+            notice: parts.extensions.get::<Option<Notice>>().cloned().flatten(),
+            look: app.look,
             wanted,
             active,
         })
@@ -101,14 +109,9 @@ pub fn address(path: &str, values: &[(&str, &str)]) -> String {
     }
 }
 
-pub async fn not_here_yet(
-    State(app): State<Shared>,
-    Extension(visitor): Extension<Visitor>,
-    uri: Uri,
-) -> Result<Response> {
+pub async fn not_here_yet(frame: Frame, uri: Uri) -> Response {
     let path = uri.path();
     let is_known = layout::is_known(path);
-    let frame = Frame::of(&app, visitor).await?;
     let body = if is_known {
         empty(
             Icon::Info,
@@ -122,24 +125,7 @@ pub async fn not_here_yet(
             "Use the menu to find what you were looking for.",
         )
     };
-    let status = if is_known {
-        StatusCode::OK
-    } else {
-        StatusCode::NOT_FOUND
-    };
-    Ok((
-        status,
-        layout::page(
-            &frame,
-            path,
-            if is_known {
-                "Not here yet"
-            } else {
-                "Not found"
-            },
-            &html! {},
-            &body,
-        ),
-    )
-        .into_response())
+    let (status, title) =
+        if is_known { (StatusCode::OK, "Not here yet") } else { (StatusCode::NOT_FOUND, "Not found") };
+    (status, layout::page(&frame, path, title, &html! {}, &body)).into_response()
 }

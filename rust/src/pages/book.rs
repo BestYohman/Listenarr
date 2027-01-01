@@ -1,7 +1,6 @@
 //! One book.
 
 use axum::{
-    Extension,
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -10,10 +9,11 @@ use maud::{Markup, html};
 
 use super::{Frame, address, empty, history::happening, layout, library::label, time};
 use crate::{
+    edit::{self, Change},
+    forms::{Fields, finish},
     Shared,
-    auth::Visitor,
     db::get,
-    error::Result,
+    error::{Error, Result},
     history,
     icons::{Icon, icon},
     library::{self, Details},
@@ -70,10 +70,9 @@ fn files(book: &Details) -> Markup {
 
 pub async fn show(
     State(app): State<Shared>,
-    Extension(visitor): Extension<Visitor>,
+    frame: Frame,
     Path(id): Path<i64>,
 ) -> Result<Response> {
-    let frame = Frame::of(&app, visitor).await?;
     let Some(book) = library::details(&app.db, id).await? else {
         let body = empty(
             Icon::Question,
@@ -180,5 +179,41 @@ pub async fn show(
             }
         }
     };
-    Ok(layout::page(&frame, "/audiobooks/0", &title, &html! {}, &body).into_response())
+    let to = format!("/audiobooks/{id}");
+    let tools = html! {
+        span.space {}
+        div.tools {
+            (button(&to, "search", Icon::MagnifyingGlass, "Search"))
+            a href={ (to) "/releases" } { (icon(Icon::User)) span { "Choose a release" } }
+            (button(&to, "monitor", if is_monitored { Icon::BookmarkFill } else { Icon::Bookmark }, if is_monitored { "Monitored" } else { "Not monitored" }))
+            (button(&to, "refresh", Icon::ArrowsClockwise, "Refresh"))
+            a href={ (to) "/organize" } { (icon(Icon::FolderOpen)) span { "Organize" } }
+            a href={ (to) "/edit" } { (icon(Icon::PencilSimple)) span { "Edit" } }
+            a href={ (to) "/remove" } { (icon(Icon::Trash)) span { "Remove" } }
+        }
+    };
+    Ok(layout::page(&frame, "/audiobooks/0", &title, &tools, &body).into_response())
+}
+
+fn button(to: &str, act: &str, sign: Icon, label: &str) -> Markup {
+    html! {
+        form method="post" action=(to) { button name="do" value=(act) { (icon(sign)) span { (label) } } }
+    }
+}
+
+pub async fn act(State(app): State<Shared>, Path(id): Path<i64>, fields: Fields) -> Response {
+    let to = format!("/audiobooks/{id}");
+    let result: Result<String> = async {
+        match fields.get("do").unwrap_or_default() {
+            "monitor" => {
+                let was: bool = sqlx::query_scalar("SELECT Monitored FROM Audiobooks WHERE Id = ?").bind(id).fetch_one(&app.db).await?;
+                let change = Change { monitored: Some(!was), ..Change::default() };
+                edit::change(&app, id, &change).await?;
+                Ok(if was { "Not monitored any more. It is not searched." } else { "Monitored. It is searched, and upgraded." }.to_owned())
+            }
+            _ => Err(Error::bad("That cannot be done here.")),
+        }
+    }
+    .await;
+    finish(&to, result, |text| text)
 }
