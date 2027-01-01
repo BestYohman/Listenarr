@@ -113,12 +113,19 @@ mod tests {
 
     #[test]
     fn reads_a_typed_folder() {
-        assert_eq!(
-            typed_folder(" /books//new/ ").unwrap(),
-            Path::new("/books/new")
-        );
+        let (typed, expected) = if cfg!(windows) {
+            (" C:/books//new\\ ", "C:\\books\\new")
+        } else {
+            (" /books//new/ ", "/books/new")
+        };
+        assert_eq!(typed_folder(typed).unwrap(), Path::new(expected));
+        if cfg!(windows) {
+            let shared = typed_folder(r"\\nas\books\new").unwrap();
+            assert_eq!(shared, Path::new(r"\\nas\books\new"));
+        }
         assert!(typed_folder("books").is_err());
         assert!(typed_folder("/books/../etc").is_err());
+        assert!(typed_folder(r"C:\books\..\other").is_err());
         assert!(typed_folder("").is_err());
     }
 }
