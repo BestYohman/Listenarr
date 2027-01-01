@@ -203,6 +203,8 @@ export interface NzbKingStatus {
   userName: string
   hasPassword: boolean
   searchesLeft: number
+  searchesToday: number
+  mostSearchesADay: number
   downloadsToday: number
   mostDownloadsADay: number
   problem?: string | null

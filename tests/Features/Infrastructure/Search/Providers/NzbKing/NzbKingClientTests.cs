@@ -48,19 +48,27 @@ public sealed class NzbKingClientTests : BaseTests
     }
 
     [Fact]
-    public async Task SearchAsync_KeepsTheLastTwentySearches()
+    public async Task SearchAsync_StopsAtTwentyFourADaySoThatTheKeyNeverRunsOut()
     {
         var site = Site();
         var client = SetUp(site);
-        for (var search = 0; search < 80; search++)
+        for (var search = 0; search < 24; search++)
         {
             await client.SearchAsync("Example", CancellationToken.None);
         }
 
         await Assert.ThrowsAsync<NzbKingException>(() => client.SearchAsync("Example", CancellationToken.None));
 
-        Assert.Equal(80, site.Requests.Count);
-        Assert.Contains("last 20", client.ReasonToWait, StringComparison.Ordinal);
+        Assert.Equal(24, site.Requests.Count);
+        Assert.Contains("24 times a day", client.ReasonToWait, StringComparison.Ordinal);
+        Assert.Equal(24, client.Status.SearchesToday);
+
+        // What the last search found can still be fetched.
+        Assert.Equal(Nzb, Encoding.UTF8.GetString(await client.DownloadAsync("abc123", CancellationToken.None)));
+
+        _clock.Pass(TimeSpan.FromHours(24));
+        Assert.Null(client.ReasonToWait);
+        Assert.Equal(100, client.Status.SearchesLeft);
     }
 
     [Fact]

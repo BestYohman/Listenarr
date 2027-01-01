@@ -176,10 +176,11 @@ keys. Use **Test** to check the key. Keys expire after a while; the list of inde
 - A book is unlocked when Listenarr is about to download it. That thanks the poster in your name.
 - The search string is cleaned before it is used: `_ABOOK` at the end, and `abook.link - ` or `abook.ws-` in front, are
   not part of the names of the files.
-- The files are looked up on NZBIndex, then Binsearch, then NZBKing, but NZBKing first for the books put first. The NZB goes to SABnzbd or NZBGet with its password.
+- The files are looked up on NZBIndex, then Binsearch, then NZBKing, but NZBKing first for the books put first. The NZB
+  goes to SABnzbd or NZBGet with its password.
 - NZBKing needs your own free account: the key of its RSS feed for searching, and your name and password for the NZB.
   Enter them in Settings > Indexers > Books from abook.link. The key loses one search each time, and gets one back every
-  hour; Listenarr leaves the last 20 alone, because NZBKing deletes a key that runs out. It gets at most 30 NZB files a
+  hour. NZBKing deletes a key that runs out, so Listenarr searches at most 24 times a day. It gets at most 30 NZB files a
   day. When NZBKing shows a page that Listenarr does not know, such as a check for robots, it stops and tells you.
 - A release whose files are nowhere, or are no longer complete, goes on the blocklist for that book, and on the list
   **Files not found** under the same setting, with the search string, what was searched for, the password and what each

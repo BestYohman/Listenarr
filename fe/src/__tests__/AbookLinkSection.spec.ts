@@ -44,7 +44,9 @@ const overview = (nzbKing = {}, notFound = 0, usage = {}, plan = {}) => ({
     hasFeedKey: false,
     userName: '',
     hasPassword: false,
-    searchesLeft: 100,
+    searchesLeft: 98,
+    searchesToday: 2,
+    mostSearchesADay: 24,
     downloadsToday: 0,
     mostDownloadsADay: 20,
     ...nzbKing,
@@ -118,6 +120,14 @@ describe('AbookLinkSection', () => {
     expect((wrapper.find('#nzbking-password').element as HTMLInputElement).value).toBe('')
     expect((wrapper.find('#nzbking-key').element as HTMLInputElement).value).toBe('')
     expect(wrapper.findAll('[role="status"]')[1]!.text()).toBe('Saved.')
+  })
+
+  it('shows what was used of the NZBKing account', async () => {
+    api.getAbookLinkOverview.mockResolvedValue(overview(setUp))
+    const wrapper = await open()
+
+    expect(wrapper.text()).toContain('2 of 24 searches and 0 of 20 NZB files')
+    expect(wrapper.text()).toContain('about 98 of 100 searches left')
   })
 
   it('says what is wrong when the test fails', async () => {

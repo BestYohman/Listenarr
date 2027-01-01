@@ -22,13 +22,14 @@ public sealed class NzbKingClient(
 {
     public const string HttpClientName = "nzbking";
     public const int MostSearches = 100;
+
+    /// <summary>The key gets one search back every hour, so this can never use it up.</summary>
+    public const int MostSearchesADay = 24;
     public const int MostDownloadsForARelease = 2;
 
     /// <summary>One for each book that abook.link unlocks, and a few second tries.</summary>
     public const int MostDownloadsADay = 30;
 
-    /// <summary>What is left for the user's own searches, and to keep the key alive.</summary>
-    private const int KeptSearches = 20;
     private const string Host = "nzbking.com";
     private const string Site = $"https://{Host}";
     private const string FeedHost = $"www.{Host}";
@@ -43,19 +44,28 @@ public sealed class NzbKingClient(
 
     public bool IsSetUp => store.State.IsSetUp;
 
-    /// <summary>Why NZBKing cannot be used at the moment, or null.</summary>
+    /// <summary>Why NZBKing cannot be asked for another release at the moment, or null.</summary>
     public string? ReasonToWait
     {
         get
         {
             var state = store.State;
-            var now = clock.GetUtcNow();
             return state.KeyRefused ? "NZBKing no longer accepts your feed key. Make a new one there and enter it in Settings, Indexers."
-                : state.SignInRefused ? "NZBKing did not accept your name and password. Enter them again in Settings, Indexers."
-                : state.PausedUntil > now ? state.PausedBecause
-                : SearchesLeft(state, now) <= KeptSearches
-                    ? $"Listenarr keeps the last {KeptSearches} NZBKing searches for you. Another one comes free every hour."
-                : DownloadsToday(state, now) >= MostDownloadsADay
+                : Recent(state.Searched) >= MostSearchesADay
+                    ? $"Listenarr searches NZBKing at most {MostSearchesADay} times a day, so that your key never runs out. Try again later."
+                : ReasonNotToDownload;
+        }
+    }
+
+    // Apart from the searches: what the last one of the day found can still be fetched.
+    private string? ReasonNotToDownload
+    {
+        get
+        {
+            var state = store.State;
+            return state.SignInRefused ? "NZBKing did not accept your name and password. Enter them again in Settings, Indexers."
+                : state.PausedUntil > clock.GetUtcNow() ? state.PausedBecause
+                : Recent(state.Downloads) >= MostDownloadsADay
                     ? $"Listenarr gets at most {MostDownloadsADay} NZB files a day from NZBKing. Try again later."
                 : null;
         }
@@ -72,7 +82,9 @@ public sealed class NzbKingClient(
                 state.UserName,
                 state.Password.Length > 0,
                 (int)SearchesLeft(state, now),
-                DownloadsToday(state, now),
+                Recent(state.Searched),
+                MostSearchesADay,
+                Recent(state.Downloads),
                 MostDownloadsADay,
                 state.IsSetUp ? ReasonToWait : null);
         }
@@ -129,13 +141,13 @@ public sealed class NzbKingClient(
 
     public async Task<IReadOnlyList<NzbKingPost>> SearchAsync(string words, CancellationToken cancellationToken)
     {
-        ThrowWhenWaiting();
+        ThrowWhen(ReasonToWait);
         return (await ReadFeedAsync(words, cancellationToken)).Posts;
     }
 
     public async Task<byte[]> DownloadAsync(string id, CancellationToken cancellationToken)
     {
-        ThrowWhenWaiting();
+        ThrowWhen(ReasonNotToDownload);
         for (var attempt = 1; ; attempt++)
         {
             var cookie = store.State.Cookie;
@@ -186,7 +198,8 @@ public sealed class NzbKingClient(
         store.Update(state => state with
         {
             Searches = Math.Max(0, SearchesLeft(state, now) - 1),
-            SearchesAt = now
+            SearchesAt = now,
+            Searched = [.. state.Searched.Where(at => now - at < Day), now]
         });
         using var response = await SendAsync(
             () => new HttpRequestMessage(
@@ -298,9 +311,9 @@ public sealed class NzbKingClient(
         }
     }
 
-    private void ThrowWhenWaiting()
+    private static void ThrowWhen(string? reason)
     {
-        if (ReasonToWait is { } reason)
+        if (reason != null)
         {
             throw new NzbKingException(reason);
         }
@@ -409,5 +422,9 @@ public sealed class NzbKingClient(
         MostSearches,
         state.Searches + (state.SearchesAt is { } at ? Math.Max(0, (now - at).TotalHours) : 0));
 
-    private static int DownloadsToday(NzbKingState state, DateTimeOffset now) => state.Downloads.Count(at => now - at < Day);
+    private int Recent(List<DateTimeOffset> times)
+    {
+        var now = clock.GetUtcNow();
+        return times.Count(at => now - at < Day);
+    }
 }

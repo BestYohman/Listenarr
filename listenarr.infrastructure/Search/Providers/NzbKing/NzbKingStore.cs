@@ -18,6 +18,7 @@ internal sealed record NzbKingState
     public bool SignInRefused { get; init; }
     public DateTimeOffset? PausedUntil { get; init; }
     public string? PausedBecause { get; init; }
+    public List<DateTimeOffset> Searched { get; init; } = [];
     public List<DateTimeOffset> Downloads { get; init; } = [];
 
     public bool IsSetUp => FeedKey.Length > 0 && UserName.Length > 0 && Password.Length > 0;

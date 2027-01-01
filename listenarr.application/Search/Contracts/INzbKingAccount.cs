@@ -6,6 +6,8 @@ public sealed record NzbKingStatus(
     string UserName,
     bool HasPassword,
     int SearchesLeft,
+    int SearchesToday,
+    int MostSearchesADay,
     int DownloadsToday,
     int MostDownloadsADay,
     string? Problem);

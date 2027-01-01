@@ -229,7 +229,9 @@ const nzbKing = computed(() => {
   if (!account || !canTest.value) return 'It is not set up yet.'
   return (
     account.problem ||
-    `${account.searchesLeft} of 100 searches left, and ${account.downloadsToday} of ${account.mostDownloadsADay} NZB files used today.`
+    `In the last 24 hours: ${account.searchesToday} of ${account.mostSearchesADay} searches and ` +
+      `${account.downloadsToday} of ${account.mostDownloadsADay} NZB files. ` +
+      `Your key has about ${account.searchesLeft} of 100 searches left.`
   )
 })
 
