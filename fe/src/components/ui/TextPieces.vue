@@ -30,3 +30,15 @@ import type { Piece } from '@/utils/whatsNew'
 
 defineProps<{ pieces: Piece[] }>()
 </script>
+
+<style scoped>
+strong {
+  font-weight: 700;
+}
+
+a {
+  padding: 0;
+  color: #5dade2;
+  text-decoration: underline;
+}
+</style>

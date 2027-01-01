@@ -39,6 +39,9 @@ namespace Listenarr.Application.Search.Upgrades
         // sizes and running times can no longer be compared with it.
         private const double RunningTimeTolerance = 0.10;
 
+        // Indexers round sizes, and a release can hold a cover besides the audio.
+        private const double SameSizeTolerance = 0.005;
+
         private const string UnknownQuality = "Unknown";
 
         /// <summary>
@@ -145,6 +148,8 @@ namespace Listenarr.Application.Search.Upgrades
                         ? $"'{release.Quality}' is not better than the existing '{current.Rung!.Quality}'"
                         : best != null && !QualityMatcher.SoundsAtLeastAsGood(rank.EffectiveKbps, sound)
                             ? $"'{release.Quality}' would not sound as good as the existing copy"
+                            : IsSameSize(release, files)
+                                ? "It is as large as the existing copy, so these are most likely the same files"
                             : WasTried(release, tried)
                                 ? "This release was already downloaded for this book"
                                 : null;
@@ -187,6 +192,21 @@ namespace Listenarr.Application.Search.Upgrades
             .Select(ReleaseIdentity.ForGrabbed)
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Listings name a round bitrate, such as 64 kbps for files that average 54. The size gives away that such a release
+        /// is the copy that is already there.
+        /// </summary>
+        private static bool IsSameSize(SearchResult release, IReadOnlyCollection<AudiobookFile> files)
+        {
+            if (files.Count == 0 || files.Any(file => file.Size is not > 0))
+            {
+                return false;
+            }
+
+            var owned = files.Sum(file => file.Size!.Value);
+            return Math.Abs(release.Size - owned) <= owned * SameSizeTolerance;
+        }
 
         private static bool WasTried(SearchResult release, HashSet<string> tried) =>
             ReleaseIdentity.For(release) is { } identity && tried.Contains(identity);

@@ -16,6 +16,7 @@ This is an unofficial version of [Listenarr](https://github.com/Listenarrs/Liste
 ## January 1, 2027
 
 - New: an About page under System with this list. Every release on GitHub now says what changed too.
+- Fixed: a release that holds the same files as the copy you have is no longer downloaded as an upgrade.
 - NZBKing is searched at most 24 times a day, so that your key can never run out.
 
 ## December 31, 2026

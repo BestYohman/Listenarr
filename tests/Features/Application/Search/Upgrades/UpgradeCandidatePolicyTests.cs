@@ -99,6 +99,23 @@ namespace Listenarr.Tests.Features.Application.Search.Upgrades
             Assert.Same(other, Select([tried, other], 64, Grabbed(tried, DownloadStatus.Moved)).Best);
         }
 
+        [Theory]
+        [InlineData(1.0001, false)]
+        [InlineData(0.997, false)]
+        [InlineData(1.05, true)]
+        public void Select_LeavesOutACopyOfTheFilesThatAreThere(double releaseSize, bool isTaken)
+        {
+            var candidate = Candidate("The Book 192", "MP3 192kbps", 80);
+            var file = File(64);
+            file.Size = (long)(candidate.SearchResult.Size / releaseSize);
+
+            var selection = UpgradeCandidatePolicy.Select(
+                new AutomaticSearchAssessment("target", [candidate]), Profile(), [file], []);
+
+            Assert.Equal(isTaken, selection.Best != null);
+            Assert.Equal(!isTaken, selection.Rejections.Any(rejection => rejection.Reason.Contains("same files", StringComparison.Ordinal)));
+        }
+
         [Fact]
         public void Select_LeavesFailedDownloadsToTheBlocklist()
         {
