@@ -5,7 +5,7 @@ Listenarr as one small program. [PORTING.md](PORTING.md) says what it does and w
 
 ## Using it
 
-Put `listenarr.exe` into the folder of the C# version, next to `config`, and start it. It opens http://localhost:4545.
+Put `listenarr.exe` into the folder of the C# version, next to `config`, and start it. It is at http://localhost:4545.
 
 ```
 listenarr --data "D:\Listenarr"    the folder that holds config, when it is another one

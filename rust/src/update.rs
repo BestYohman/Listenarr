@@ -173,22 +173,37 @@ fn read_releases(answer: &Value) -> Option<Release> {
         .max_by_key(|release| release.build)
 }
 
-pub async fn check(app: &App) -> Result<()> {
+/// The releases of the C# version are in the same list, so there can be more than one page.
+async fn newest() -> Result<Option<Release>> {
+    const PAGE: usize = 100;
     let address = feed().map_or_else(
-        || format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=100"),
+        || format!("https://api.github.com/repos/{REPOSITORY}/releases"),
         |feed| format!("{feed}/releases.json"),
     );
-    let result = async {
+    let mut newest: Option<Release> = None;
+    for page in 1..=5 {
         let response = http::CLIENT
-            .get(address)
+            .get(format!("{address}?per_page={PAGE}&page={page}"))
             .header("Accept", "application/vnd.github+json")
             .send()
             .await?
             .error_for_status()?;
-        let bytes = http::read(response, 16 << 20).await?;
-        Ok::<_, Error>(read_releases(&serde_json::from_slice(&bytes)?))
+        let answer: Value = serde_json::from_slice(&http::read(response, 16 << 20).await?)?;
+        let found = read_releases(&answer);
+        if found.as_ref().map(|release| release.build)
+            > newest.as_ref().map(|release| release.build)
+        {
+            newest = found;
+        }
+        if answer.as_array().is_none_or(|all| all.len() < PAGE) {
+            break;
+        }
     }
-    .await;
+    Ok(newest)
+}
+
+pub async fn check(app: &App) -> Result<()> {
+    let result = newest().await;
     match result {
         Ok(latest) => {
             app.updates.change(|state| {
