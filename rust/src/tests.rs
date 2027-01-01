@@ -1,0 +1,361 @@
+//! Compares the answers with the ones recorded from the C# version, which had the same database.
+
+use std::{
+    net::{Ipv4Addr, SocketAddr},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
+};
+
+use axum::{
+    Router,
+    body::Body,
+    extract::ConnectInfo,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+use crate::{App, auth, config::Config, db, routes};
+
+const RECORDED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/reference/recorded");
+
+/// Answers of later stages.
+const LATER: [&str; 4] = ["downloads", "settings", "rootfolders", "library-by-asin"];
+
+/// A copy of the database in a folder of its own, which is removed afterwards.
+struct Home(PathBuf);
+
+impl Home {
+    fn new() -> Self {
+        let folder =
+            std::env::temp_dir().join(format!("listenarr-test-{:016x}", rand::random::<u64>()));
+        let database = folder.join("config").join("database");
+        std::fs::create_dir_all(&database).unwrap();
+        std::fs::copy(
+            Path::new(RECORDED).join("test.db"),
+            database.join("listenarr.db"),
+        )
+        .unwrap();
+        Self(folder)
+    }
+
+    async fn router(&self, settings: Value) -> Router {
+        let config = Config::for_test(self.0.clone(), settings);
+        let db = db::open(&config.database()).await.unwrap();
+        let attempts = auth::Attempts::default();
+        routes::router(Arc::new(App {
+            config,
+            db,
+            attempts,
+            started: Instant::now(),
+        }))
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn request(method: &str, address: &str) -> axum::http::request::Builder {
+    Request::builder()
+        .method(method)
+        .uri(address)
+        .header(header::HOST, "localhost:4546")
+        .extension(ConnectInfo(SocketAddr::from((Ipv4Addr::LOCALHOST, 5000))))
+}
+
+async fn send(
+    router: &Router,
+    request: Request<Body>,
+) -> (StatusCode, axum::http::HeaderMap, String) {
+    let answer = router.clone().oneshot(request).await.unwrap();
+    let (head, body) = answer.into_parts();
+    let body = body.collect().await.unwrap().to_bytes();
+    (
+        head.status,
+        head.headers,
+        String::from_utf8_lossy(&body).into_owned(),
+    )
+}
+
+async fn open(router: &Router, address: &str) -> (StatusCode, String) {
+    let (status, _, body) =
+        send(router, request("GET", address).body(Body::empty()).unwrap()).await;
+    (status, body)
+}
+
+/// Identifiers that are only in the book's own fields are made on every request, with the time of the request.
+fn without_times_of_the_request(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(without_times_of_the_request),
+        Value::Object(fields) => {
+            if fields.get("id") == Some(&json!(0)) && fields.contains_key("valueNormalized") {
+                for time in ["createdAt", "updatedAt"] {
+                    assert!(fields[time].as_str().unwrap().ends_with('Z'));
+                    fields[time] = "the time of the request".into();
+                }
+            }
+            fields.values_mut().for_each(without_times_of_the_request);
+        }
+        _ => {}
+    }
+}
+
+/// Where two answers differ, in a form that can be read.
+fn differences(at: &str, expected: &Value, actual: &Value, all: &mut Vec<String>) {
+    match (expected, actual) {
+        (Value::Object(expected), Value::Object(actual)) => {
+            let names = |fields: &serde_json::Map<String, Value>| {
+                fields.keys().cloned().collect::<Vec<_>>()
+            };
+            if names(expected) != names(actual) {
+                all.push(format!(
+                    "{at}: fields {:?}, not {:?}",
+                    names(actual),
+                    names(expected)
+                ));
+            }
+            for (name, expected) in expected {
+                if let Some(actual) = actual.get(name) {
+                    differences(&format!("{at}.{name}"), expected, actual, all);
+                }
+            }
+        }
+        (Value::Array(expected), Value::Array(actual)) if expected.len() == actual.len() => {
+            for (number, (expected, actual)) in expected.iter().zip(actual).enumerate() {
+                differences(&format!("{at}[{number}]"), expected, actual, all);
+            }
+        }
+        _ if expected != actual => all.push(format!("{at}: {actual}, not {expected}")),
+        _ => {}
+    }
+}
+
+#[tokio::test]
+async fn answers_like_the_c_sharp_version() {
+    let home = Home::new();
+    let router = home.router(json!({})).await;
+    let statuses = std::fs::read_to_string(Path::new(RECORDED).join("status.tsv")).unwrap();
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for line in statuses.lines() {
+        let [expected_status, name, address] = line.split('\t').collect::<Vec<_>>()[..] else {
+            panic!("Cannot read the line {line}");
+        };
+        if LATER.contains(&name) {
+            continue;
+        }
+        let expected =
+            std::fs::read_to_string(Path::new(RECORDED).join(format!("{name}.json"))).unwrap();
+        let mut expected: Value = serde_json::from_str(&expected).unwrap();
+        let (status, body) = open(&router, address).await;
+        if status.as_str() != expected_status {
+            problems.push(format!("{name}: status {status}, not {expected_status}"));
+            continue;
+        }
+        let mut actual: Value = serde_json::from_str(&body).unwrap();
+        without_times_of_the_request(&mut expected);
+        without_times_of_the_request(&mut actual);
+        if name == "qualityprofiles" {
+            // The C# version was just changing this one, and says so with a "Z" that is gone afterwards.
+            let updated = expected[0]["updatedAt"]
+                .as_str()
+                .unwrap()
+                .trim_end_matches('Z')
+                .to_owned();
+            expected[0]["updatedAt"] = updated.into();
+        }
+        differences(name, &expected, &actual, &mut problems);
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(compared > 35, "Only {compared} answers were compared");
+}
+
+#[tokio::test]
+async fn every_page_opens() {
+    let home = Home::new();
+    let router = home.router(json!({})).await;
+    for (address, expected) in [
+        ("/audiobooks", "20 books"),
+        ("/audiobooks?group=authors", "<h1>Authors</h1>"),
+        ("/audiobooks?group=series", "<h1>Series</h1>"),
+        ("/audiobooks?show=missing&sort=author", "missing"),
+        ("/audiobooks?search=nothing+like+this", "No book fits"),
+        ("/audiobooks/1", "ASIN"),
+        ("/history", "Example Indexer"),
+        ("/history?kind=failed", "ailed"),
+        ("/blocklist", "<td>"),
+        ("/wanted", "<h1>Missing</h1>"),
+        ("/wanted/cutoff", "<h1>Cutoff Unmet</h1>"),
+        ("/system", "Memory"),
+        ("/system/about", "Rust version"),
+        ("/settings", "Not in the Rust version yet"),
+    ] {
+        let (status, body) = open(&router, address).await;
+        assert_eq!(status, StatusCode::OK, "{address}");
+        assert!(body.contains(expected), "{address} has no {expected}");
+    }
+    for id in 1..=20 {
+        assert_eq!(
+            open(&router, &format!("/audiobooks/{id}")).await.0,
+            StatusCode::OK,
+            "book {id}"
+        );
+    }
+    assert_eq!(
+        open(&router, "/audiobooks/999").await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(open(&router, "/nothing").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        open(&router, "/assets/listenarr.css").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        open(&router, "/assets/../Cargo.toml").await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+fn form(address: &str, body: &str) -> Request<Body> {
+    request("POST", address)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::ORIGIN, "http://localhost:4546")
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn signs_in_and_out() {
+    let home = Home::new();
+    let router = home
+        .router(json!({ "AuthenticationRequired": "true", "ApiKey": "the key" }))
+        .await;
+
+    // Nobody sees anything yet.
+    assert_eq!(
+        open(&router, "/api/v1/library").await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, headers, _) = send(
+        &router,
+        request("GET", "/audiobooks/3").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert!(status.is_redirection());
+    assert_eq!(
+        headers[header::LOCATION],
+        "/login?returnTo=%2Faudiobooks%2F3"
+    );
+    assert_eq!(open(&router, "/login").await.0, StatusCode::OK);
+
+    let (_, headers, body) = send(&router, form("/login", "username=Admin&password=wrong")).await;
+    assert!(!headers.contains_key(header::SET_COOKIE));
+    assert!(body.contains("role=\"alert\""));
+
+    let (status, headers, _) = send(
+        &router,
+        form(
+            "/login",
+            "username=Admin&password=correct+horse&returnTo=%2Fhistory",
+        ),
+    )
+    .await;
+    assert!(status.is_redirection());
+    assert_eq!(headers[header::LOCATION], "/history");
+    let cookie = headers[header::SET_COOKIE].to_str().unwrap();
+    assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite"));
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+
+    let signed_in = |address: &str| {
+        request("GET", address)
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(
+        send(&router, signed_in("/api/v1/library")).await.0,
+        StatusCode::OK
+    );
+    let (_, _, body) = send(&router, signed_in("/api/v1/account/me")).await;
+    assert!(body.contains("\"authenticated\":true"), "{body}");
+
+    // Another site cannot sign this person out.
+    let mut other = form("/logout", "");
+    other
+        .headers_mut()
+        .insert(header::COOKIE, cookie.parse().unwrap());
+    other
+        .headers_mut()
+        .insert(header::ORIGIN, "http://elsewhere.example".parse().unwrap());
+    assert_eq!(send(&router, other).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        send(&router, signed_in("/api/v1/library")).await.0,
+        StatusCode::OK
+    );
+
+    let mut out = form("/logout", "");
+    out.headers_mut()
+        .insert(header::COOKIE, cookie.parse().unwrap());
+    assert!(send(&router, out).await.0.is_redirection());
+    assert_eq!(
+        send(&router, signed_in("/api/v1/library")).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // Other apps use the key.
+    let with_key = |key: &str| {
+        request("GET", "/api/v1/library")
+            .header("X-Api-Key", key)
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(send(&router, with_key("the key")).await.0, StatusCode::OK);
+    assert_eq!(
+        send(&router, with_key("a key")).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn shows_a_cover() {
+    let home = Home::new();
+    let folder = home
+        .0
+        .join("config")
+        .join("cache")
+        .join("images")
+        .join("library");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("B0TEST0001.jpg"), "a picture").unwrap();
+    let router = home.router(json!({})).await;
+    let (_, headers, body) = send(
+        &router,
+        request("GET", "/api/v1/images/B0TEST0001")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        (
+            headers[header::CONTENT_TYPE].to_str().unwrap(),
+            body.as_str()
+        ),
+        ("image/jpeg", "a picture")
+    );
+    let (_, headers, _) = send(
+        &router,
+        request("GET", "/api/v1/images/B0TEST9999")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(headers[header::CONTENT_TYPE], "image/svg+xml");
+    let (status, _) = open(&router, "/api/v1/images/..%2F..%2Fconfig").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

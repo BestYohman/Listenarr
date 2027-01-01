@@ -1,0 +1,98 @@
+# Tests the Rust version and builds it for Windows. Runs on the rust branch only.
+name: Rust
+
+on:
+  push:
+    branches: [rust]
+    paths: ['rust/**', '.github/workflows/rust.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-linux-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-linux-
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  windows:
+    name: Windows
+    needs: test
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    env:
+      LISTENARR_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-windows-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-windows-
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Check that it starts, and how much memory it needs
+        run: |
+          $data = "$env:RUNNER_TEMP\listenarr"
+          New-Item -ItemType Directory "$data\config\database" | Out-Null
+          Copy-Item reference\recorded\config.json "$data\config\"
+          Copy-Item reference\recorded\test.db "$data\config\database\listenarr.db"
+          $process = Start-Process target\release\listenarr.exe -ArgumentList '--data', $data, '--port', '4546' -PassThru -NoNewWindow
+          $ok = $false
+          for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
+            Start-Sleep 1
+            try { $ok = (Invoke-RestMethod http://127.0.0.1:4546/api/v1/system/ready).isReady } catch {}
+          }
+          if (-not $ok) { throw 'It did not start' }
+          $process.Refresh()
+          "Memory when started: {0:N0} MB" -f ($process.WorkingSet64 / 1MB)
+          foreach ($page in 'audiobooks', 'audiobooks/1', 'history', 'blocklist', 'wanted', 'system', 'api/v1/library') {
+            $answer = Invoke-WebRequest "http://127.0.0.1:4546/$page"
+            if ($answer.StatusCode -ne 200) { throw "$page answered $($answer.StatusCode)" }
+          }
+          $info = Invoke-RestMethod http://127.0.0.1:4546/api/v1/system/info
+          if ($info.version -ne $env:LISTENARR_BUILD) { throw "Wrong version: $($info.version)" }
+          $process.Refresh()
+          "Memory after opening the pages: {0:N0} MB, and it says {1}" -f ($process.WorkingSet64 / 1MB), $info.memory.usedFormatted
+          "Program size: {0:N1} MB" -f ((Get-Item target\release\listenarr.exe).Length / 1MB)
+          Stop-Process $process.Id
+      - uses: actions/upload-artifact@v4
+        with:
+          name: listenarr-windows
+          path: rust/target/release/listenarr.exe
+          if-no-files-found: error
+          retention-days: 14

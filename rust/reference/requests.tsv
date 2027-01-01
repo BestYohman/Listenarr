@@ -13,6 +13,7 @@ history-page	/api/v1/history?limit=2&offset=1&sortBy=eventType&sortDirection=asc
 history-search	/api/v1/history?search=harbor
 history-types	/api/v1/history?eventTypes=Grabbed,Imported
 history-indexer	/api/v1/history?indexer=Example%20Indexer
+history-recent	/api/v1/history/recent?limit=3
 history-indexers	/api/v1/history/indexers
 history-book-3	/api/v1/history/audiobook/3
 blocklist	/api/v1/blocklist
