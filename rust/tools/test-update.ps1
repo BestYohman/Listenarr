@@ -45,6 +45,12 @@ try {
     Publish-Build $NewBuild $New
     $server = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1' -WorkingDirectory $feed -PassThru -WindowStyle Hidden
     $env:LISTENARR_UPDATE_TEST_FEED = 'http://127.0.0.1:8099'
+    # Python can take a while to start.
+    $isUp = $false
+    for ($i = 0; $i -lt 60 -and -not $isUp; $i++) {
+        try { Invoke-WebRequest 'http://127.0.0.1:8099/releases.json' -TimeoutSec 5 | Out-Null; $isUp = $true } catch { Start-Sleep 1 }
+    }
+    if (-not $isUp) { throw 'The pretend GitHub did not start' }
 
     # With a window, as after a double click. The helper then has to open a new one.
     Start-Process $program -WorkingDirectory $install
