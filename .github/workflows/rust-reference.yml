@@ -4,7 +4,7 @@ name: Rust - record the C# version
 on:
   push:
     branches: [rust]
-    paths: ['rust/reference/*', 'rust/reference/secret/*', '.github/workflows/rust-reference.yml']
+    paths: ['rust/reference/record.sh', 'rust/reference/requests.tsv', 'rust/reference/seed.sql', 'rust/reference/secret/*', '.github/workflows/rust-reference.yml']
   workflow_dispatch:
 
 permissions:
