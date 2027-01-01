@@ -40,3 +40,6 @@ stop
 for f in "$out"/*.json; do python3 -m json.tool --no-ensure-ascii "$f" > "$f.new" 2> /dev/null && mv "$f.new" "$f" || rm -f "$f.new"; done
 cp "$db" "$out/test.db"; sqlite3 "$out/test.db" "PRAGMA journal_mode=DELETE; VACUUM;" > /dev/null
 rm -f "$out/../start.log"
+# A secret as the C# version hides it, with a key that is only for this.
+rm -rf /tmp/secret; cp -r "$here/secret" /tmp/secret
+dotnet run --project /tmp/secret -- "$out/secret"
