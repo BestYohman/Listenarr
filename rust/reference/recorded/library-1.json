@@ -37,8 +37,8 @@
             "valueNormalized": "0306406152",
             "isPrimary": false,
             "source": "Imported",
-            "createdAt": "2027-01-01T21:09:22.9530341Z",
-            "updatedAt": "2027-01-01T21:09:22.9530341Z"
+            "createdAt": "2027-01-01T22:37:54.6463594Z",
+            "updatedAt": "2027-01-01T22:37:54.6463594Z"
         },
         {
             "id": 0,
@@ -47,8 +47,8 @@
             "valueNormalized": "9780306406157",
             "isPrimary": false,
             "source": "Imported",
-            "createdAt": "2027-01-01T21:09:22.9530341Z",
-            "updatedAt": "2027-01-01T21:09:22.9530341Z"
+            "createdAt": "2027-01-01T22:37:54.6463594Z",
+            "updatedAt": "2027-01-01T22:37:54.6463594Z"
         }
     ],
     "imageUrl": "/api/v1/images/B0TEST0001",
