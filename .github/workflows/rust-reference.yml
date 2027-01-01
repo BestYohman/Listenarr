@@ -1,0 +1,37 @@
+# Runs the C# version with made-up books and keeps what it answers, for the Rust version to be compared with.
+name: Rust - record the C# version
+
+on:
+  push:
+    branches: [rust]
+    paths: ['rust/reference/*', '.github/workflows/rust-reference.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rust-reference
+  cancel-in-progress: true
+
+jobs:
+  record:
+    name: Record
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet publish listenarr.api/Listenarr.Api.csproj -c Release -o /tmp/app /p:SkipFrontendBuild=true > /tmp/build.log 2>&1 || { grep -E "error" /tmp/build.log | sort -u | head; exit 1; }
+      - name: Record
+        run: bash rust/reference/record.sh /tmp/app rust/reference/recorded
+      - name: Keep it
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rust/reference/recorded
+          git diff --cached --quiet && exit 0
+          git commit -qm "Record the C# version's answers"
+          for try in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 3; done; exit 1

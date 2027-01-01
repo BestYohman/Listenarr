@@ -1,0 +1,6 @@
+ready	/api/v1/system/ready
+library	/api/v1/library
+settings	/api/v1/configuration/settings
+bootstrap	/api/v1/configuration/bootstrap
+qualityprofiles	/api/v1/qualityprofile
+me	/api/v1/account/me
