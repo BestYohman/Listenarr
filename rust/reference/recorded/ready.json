@@ -1,0 +1,8 @@
+{
+    "isReady": true,
+    "status": "ready",
+    "databaseConnected": true,
+    "migrationsCurrent": true,
+    "filesystemReady": true,
+    "filesystemStatus": "Ready"
+}

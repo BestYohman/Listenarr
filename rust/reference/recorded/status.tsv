@@ -1,0 +1,6 @@
+200	ready	/api/v1/system/ready
+200	library	/api/v1/library
+200	settings	/api/v1/configuration/settings
+200	bootstrap	/api/v1/configuration/bootstrap
+200	qualityprofiles	/api/v1/qualityprofile
+200	me	/api/v1/account/me

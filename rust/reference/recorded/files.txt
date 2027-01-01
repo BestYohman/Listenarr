@@ -1,0 +1,6 @@
+config/appsettings/appsettings.json
+config/config.json
+config/config.json.bak
+config/database/listenarr.db
+config/dataprotection-keys/key-b6625284-f744-47b6-bed3-24868758c67b.xml
+config/logs/listenarr-20270101.log

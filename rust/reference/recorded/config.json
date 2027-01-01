@@ -1,0 +1,26 @@
+{
+    "LogLevel": "Information",
+    "EnableSsl": false,
+    "Port": 5000,
+    "SslPort": 6868,
+    "UrlBase": "/",
+    "BindAddress": "*",
+    "ApiKey": "hidden",
+    "UpdateMechanism": "BuiltIn",
+    "LaunchBrowser": true,
+    "Branch": "main",
+    "InstanceName": "Listenarr",
+    "SyslogPort": null,
+    "AnalyticsEnabled": false,
+    "ApiVersion": "1",
+    "AuthenticationRequired": "false",
+    "AllowNetworkAccessWithoutLogin": false,
+    "SslCertPath": null,
+    "SslCertPassword": null,
+    "Ffmpeg": {
+        "Provider": "gyan",
+        "ReleaseOverride": null,
+        "ChecksumUrl": null,
+        "Arch": null
+    }
+}
