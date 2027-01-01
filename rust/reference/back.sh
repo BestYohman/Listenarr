@@ -26,9 +26,8 @@ for root in "$@"; do
     echo "::error::The C# version did not start on $root"; tail -20 "$answers/start.log"; failed=1; kill "$pid"; continue
   fi
   sleep 5
-  key="$(sed -n 's/.*"[Aa]pi[Kk]ey": *"\([^"]*\)".*/\1/p' "$root/config/config.json" | head -1)"
-  python3 "$here/back.py" old http://127.0.0.1:4545 "$key" "$answers" || { echo "::error::The C# version cannot work with $root"; failed=1; }
-  grep -E 'fail:|crit:|\[ERR|\[FTL' "$answers/start.log" | sort | uniq -c | head -8
+  python3 "$here/back.py" old http://127.0.0.1:4545 "$answers" || { echo "::error::The C# version cannot work with $root"; failed=1; }
+  grep -E -A7 'fail:|crit:|\[ERR|\[FTL' "$answers/start.log" | cut -c1-240 | head -40
   kill "$pid"; wait "$pid" 2> /dev/null
   "$rust" --data "$root" --look > "$answers/rust.log" 2>&1 & pid=$!
   if ! wait_for http://127.0.0.1:4546; then echo "::error::The Rust version did not start again on $root"; cat "$answers/rust.log"; failed=1; continue; fi

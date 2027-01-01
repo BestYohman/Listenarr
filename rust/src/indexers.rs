@@ -338,7 +338,7 @@ impl Indexer {
 }
 
 pub async fn all(db: &SqlitePool) -> Result<Vec<Indexer>> {
-    let rows = sqlx::query("SELECT * FROM Indexers ORDER BY Priority, Name, Id")
+    let rows = sqlx::query("SELECT * FROM Indexers ORDER BY Priority, Name COLLATE NOCASE, Id")
         .fetch_all(db)
         .await?;
     Ok(rows.iter().map(Indexer::read).collect())

@@ -1,6 +1,6 @@
 """Compares what the two versions say about a library that the Rust version worked on. See back.sh.
 
-Usage: back.py old <address> <key> <answers>   asks the C# version, and lets it work on the files
+Usage: back.py old <address> <answers>   asks the C# version, and lets it work on the files
        back.py new <address> <answers>         asks the Rust version, and compares
 """
 import json
@@ -15,13 +15,16 @@ LISTS = ['library', 'history', 'blocklist', 'downloads', 'rootfolders', 'quality
 STATE = {'canMutateFilesystem', 'canPublishNewFiles', 'canReadFilesystem', 'canScanFilesystem', 'storageReason', 'storageState', 'updatedAt'}
 
 
-def ask(address, key=None, body=None, method=None):
+session = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+
+
+def ask(address, token=None, body=None, method=None):
     request = urllib.request.Request(address, method=method, data=None if body is None else json.dumps(body).encode())
     request.add_header('Content-Type', 'application/json')
-    if key:
-        request.add_header('X-Api-Key', key)
+    if token:
+        request.add_header('X-XSRF-TOKEN', token)
     try:
-        with urllib.request.urlopen(request, timeout=60) as answer:
+        with session.open(request, timeout=60) as answer:
             return answer.status, json.loads(answer.read() or b'null')
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode()[:600]
@@ -37,7 +40,13 @@ def differences(old, new, path=''):
             yield f'{path}: {len(old)} in the C# version, {len(new)} in the Rust version'
         for place, (one, other) in enumerate(zip(old, new)):
             yield from differences(one, other, f'{path}[{place}]')
-    elif old != new and not (old in (None, '') and new in (None, '')):
+    elif old == new or old in (None, '') and new in (None, '') or new == 'REDACTED':
+        # The Rust version never shows a key.
+        return
+    elif isinstance(new, str) and new == f'{old}Z':
+        # So that other programs do not take it for local time.
+        return
+    else:
         yield f'{path}: {old!r} in the C# version, {new!r} in the Rust version'
 
 
@@ -51,7 +60,7 @@ def main():
             found += [f'{name}{line}' for line in differences(json.loads((answers / f'{name}.json').read_text()), new)]
         print('\n'.join(found[:30]))
         sys.exit(1 if found else 0)
-    key = rest[0]
+    key = ask(f'{base}/api/v1/antiforgery/token')[1]['token']
     failed = False
     for name in LISTS:
         status, old = ask(f'{base}/api/v1/{name}', key)
@@ -62,7 +71,7 @@ def main():
     # On a real computer the folder is known from before. Here the C# version sees it for the first time.
     for root in ask(f'{base}/api/v1/rootfolders', key)[1]:
         if root.get('confirmationToken'):
-            status, said = ask(f"{base}/api/v1/rootfolders/{root['id']}/confirm-current-folder", key, {'confirmationToken': root['confirmationToken']})
+            status, said = ask(f"{base}/api/v1/rootfolders/{root['id']}/confirm-current-folder", key, {'confirmationToken': root['confirmationToken'], 'expectedCurrentPath': root['path']})
             print(f'Confirming the folder: {status}')
             if status != 200:
                 print(said)
