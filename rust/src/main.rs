@@ -24,6 +24,7 @@ mod json;
 mod library;
 mod live;
 mod mappings;
+mod matching;
 mod memory;
 mod naming;
 mod notify;
