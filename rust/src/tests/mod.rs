@@ -709,6 +709,16 @@ async fn starts_with_a_new_library() {
     }
     let (_, profiles) = open(&router, "/api/v1/qualityprofile").await;
     assert!(profiles.contains("\"isDefault\":true"), "{profiles}");
+    // The library from before is kept once.
+    crate::fresh::keep_copy(&app).await.unwrap();
+    let copy = app
+        .config
+        .database()
+        .with_file_name("listenarr.before-rust.db");
+    let made = std::fs::metadata(&copy).unwrap().modified().unwrap();
+    crate::fresh::keep_copy(&app).await.unwrap();
+    assert_eq!(std::fs::metadata(&copy).unwrap().modified().unwrap(), made);
+    db::open(&copy).await.unwrap().close().await;
     app.db.close().await;
     let _ = std::fs::remove_dir_all(&root);
 }

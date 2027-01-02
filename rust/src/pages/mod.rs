@@ -18,6 +18,11 @@ pub mod system;
 pub mod takein;
 pub mod wanted;
 
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
 use axum::{
     extract::FromRequestParts,
     http::{StatusCode, Uri, request::Parts},
@@ -33,20 +38,38 @@ use crate::{
     icons::{Icon, icon},
 };
 
-/// What the frame of every page needs.
-pub struct Frame {
-    pub visitor: Visitor,
-    pub notice: Option<Notice>,
-    pub look: bool,
+/// Counting the library takes longer than making a page, so the numbers are kept for a while.
+#[derive(Default)]
+pub struct Counts(Mutex<Option<(Instant, Count)>>);
+
+#[derive(Clone, Copy)]
+struct Count {
     /// Monitored books without files.
     wanted: i64,
     active: i64,
 }
 
-impl FromRequestParts<Shared> for Frame {
-    type Rejection = Error;
+impl Counts {
+    /// Something is different, so the next page counts again.
+    pub fn forget(&self) {
+        *self.0.lock().unwrap() = None;
+    }
 
-    async fn from_request_parts(parts: &mut Parts, app: &Shared) -> Result<Self> {
+    async fn now(app: &Shared) -> Result<Count> {
+        let known = *app.counts.0.lock().unwrap();
+        match known {
+            Some((at, count)) if at.elapsed() < Duration::from_secs(20) => Ok(count),
+            // Nobody waits for a number that is only a little old.
+            Some((_, count)) => {
+                let app = app.clone();
+                tokio::spawn(async move { Self::again(&app).await });
+                Ok(count)
+            }
+            None => Self::again(app).await,
+        }
+    }
+
+    async fn again(app: &Shared) -> Result<Count> {
         let wanted = sqlx::query_scalar(
             "SELECT count(*) FROM Audiobooks AS a WHERE Monitored AND trim(coalesce(FilePath, '')) = ''
              AND NOT EXISTS (SELECT 1 FROM AudiobookFiles AS f WHERE f.AudiobookId = a.Id)",
@@ -57,6 +80,26 @@ impl FromRequestParts<Shared> for Frame {
             sqlx::query_scalar("SELECT count(*) FROM Downloads WHERE Status IN (0, 1, 2, 5, 8, 9)")
                 .fetch_one(&app.db)
                 .await?;
+        let count = Count { wanted, active };
+        *app.counts.0.lock().unwrap() = Some((Instant::now(), count));
+        Ok(count)
+    }
+}
+
+/// What the frame of every page needs.
+pub struct Frame {
+    pub visitor: Visitor,
+    pub notice: Option<Notice>,
+    pub look: bool,
+    wanted: i64,
+    active: i64,
+}
+
+impl FromRequestParts<Shared> for Frame {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, app: &Shared) -> Result<Self> {
+        let Count { wanted, active } = Counts::now(app).await?;
         Ok(Self {
             visitor: parts
                 .extensions

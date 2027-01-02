@@ -49,6 +49,28 @@ pub async fn start(options: &Options) -> anyhow::Result<()> {
     )
 }
 
+/// The library as it was before this version did anything with it, made once.
+pub async fn keep_copy(app: &crate::App) -> anyhow::Result<()> {
+    let copy = app
+        .config
+        .database()
+        .with_file_name("listenarr.before-rust.db");
+    if copy.exists() {
+        return Ok(());
+    }
+    // Under another name until it is complete.
+    let unfinished = copy.with_extension("part");
+    let _ = std::fs::remove_file(&unfinished);
+    sqlx::query("VACUUM INTO ?")
+        .bind(unfinished.to_string_lossy())
+        .execute(&app.db)
+        .await
+        .context("No copy of the database could be made, so nothing was started")?;
+    std::fs::rename(&unfinished, &copy)?;
+    tracing::info!("The library as it was is kept in {}", copy.display());
+    Ok(())
+}
+
 /// What a library cannot be without.
 pub async fn fill(db: &sqlx::SqlitePool) -> crate::error::Result<()> {
     let any = Draft {

@@ -73,7 +73,9 @@ fn line(
     let messages = || {
         download
             .block_messages
-            .last()
+            .iter()
+            // The C# version ends with a hint that is of no use here.
+            .rfind(|message| !message.starts_with("See the log of job "))
             .cloned()
             .or_else(|| download.block_reason.clone())
     };

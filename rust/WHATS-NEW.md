@@ -12,4 +12,7 @@ This is Listenarr in Rust: the same library, settings and sign-ins as before, in
 
 ## January 2027
 
+- Downloads that need you say why in the queue, also when the old version stopped them.
+- Before it works on your library for the first time, a copy of the database is kept.
+- Pages come a little faster.
 - The first version.

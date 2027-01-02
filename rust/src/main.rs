@@ -85,6 +85,8 @@ pub struct App {
     pub watches: watched::Watches,
     pub scans: scan::Scans,
     pub updates: update::Updates,
+    /// The numbers in the menu.
+    pub counts: pages::Counts,
     news: tokio::sync::broadcast::Sender<()>,
 }
 
@@ -111,12 +113,14 @@ impl App {
             look,
             files_turn: tokio::sync::Mutex::default(),
             discord: discord::Bot::default(),
+            counts: pages::Counts::default(),
             news: tokio::sync::broadcast::channel(16).0,
         }
     }
 
     /// Tells the open pages that something is different now.
     pub fn changed(&self) {
+        self.counts.forget();
         // Nobody listening is fine.
         let _ = self.news.send(());
     }
@@ -168,6 +172,7 @@ async fn serve() -> anyhow::Result<()> {
         options.port
     );
     if !options.look {
+        fresh::keep_copy(&app).await?;
         // What was going on when it stopped the last time comes first.
         if let Err(error) = import::journal::recover(&app).await {
             tracing::error!(
